@@ -1,0 +1,101 @@
+// /services/authService.js
+import { auth, db } from "../firebase";
+import {
+  createUserWithEmailAndPassword,
+  signOut,
+  sendPasswordResetEmail,
+} from "firebase/auth";
+import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
+
+/**
+ * Helper: Sørger for at subprofilen (owners/providers) findes.
+ */
+async function ensureSubProfile(uid, role) {
+  if (role !== "owner" && role !== "provider") return;
+
+  const col = role === "owner" ? "owners" : "providers";
+  const ref = doc(db, col, uid);
+  const snap = await getDoc(ref);
+  if (snap.exists()) return;
+
+  if (role === "owner") {
+    await setDoc(ref, {
+      boats: [],
+      preferred_harbor: null,
+      created_at: serverTimestamp(),
+    });
+  } else {
+    await setDoc(ref, {
+      company_name: null,
+      vat_number: null,
+      service_area: null,
+      services: [],
+      active: false,
+      created_at: serverTimestamp(),
+    });
+  }
+}
+
+/**
+ * Opret bruger (uden location)
+ */
+export async function signUpUser(email, password, name, role, phone) {
+  const cred = await createUserWithEmailAndPassword(auth, email, password);
+  const user = cred.user;
+
+  const userData = {
+    user_id: user.uid,
+    name,
+    email,
+    phone: phone || null,
+    role,
+    created_at: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  };
+
+  await setDoc(doc(db, "users", user.uid), userData);
+  await ensureSubProfile(user.uid, role);
+
+  return userData;
+}
+
+/**
+ * Hent/Opdater rolle
+ */
+export async function getUserRole(uid) {
+  const snap = await getDoc(doc(db, "users", uid));
+  return snap.exists() ? snap.data().role : null;
+}
+
+export async function updateUserRole(uid, nextRole) {
+  await setDoc(
+    doc(db, "users", uid),
+    { role: nextRole, updated_at: serverTimestamp() },
+    { merge: true }
+  );
+  await ensureSubProfile(uid, nextRole);
+}
+
+/**
+ * Log ud
+ */
+export async function logout() {
+  return await signOut(auth);
+}
+
+/**
+ * Helpers
+ */
+export function getCurrentUser() {
+  return auth.currentUser;
+}
+
+export async function getUserData(uid) {
+  const ref = doc(db, "users", uid);
+  const snap = await getDoc(ref);
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+export async function sendPasswordReset(email) {
+  return await sendPasswordResetEmail(auth, email);
+}
