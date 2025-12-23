@@ -1,4 +1,4 @@
-# HarborHub — Innovation og ny teknologi (BA-BINTO1055U) 2025/2026
+# HarborHub — Innovation og ny teknologi (BA-BINTO1055U) 2025/2026 lll
 
 HarborHub er en mobil applikation (tosidet platform), der forbinder **bådejere** og **mekanikere/værfter** gennem et samlet flow for **opgaveopslag → bud → sammenligning → booking**. Formålet er at reducere friktion, skabe gennemsigtighed og standardisere den ellers fragmenterede kommunikation i maritime serviceforløb.
 
