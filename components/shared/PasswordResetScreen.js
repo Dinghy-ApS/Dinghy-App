@@ -1,23 +1,47 @@
+// /components/auth/PasswordResetScreen.js
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Alert } from "react-native";
-import { sendPasswordReset } from "../../services/authService"; // 👈 bruger service
-import styles from "../../styles/shared/passwordResetStyles";   // 👈 lav en ny stylefil
+import { View, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
+import * as Linking from "expo-linking";
+
+import { supabase } from "../../supabase";
+import styles from "../../styles/shared/passwordResetStyles";
 
 export default function PasswordResetScreen({ navigation }) {
   const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const handleReset = async () => {
-    if (!email) {
+    const trimmed = String(email || "").trim();
+
+    if (!trimmed) {
       Alert.alert("Manglende email", "Skriv din email først.");
       return;
     }
+
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed)) {
+      Alert.alert("Ugyldig email", "Skriv en gyldig email-adresse.");
+      return;
+    }
+
     try {
-      await sendPasswordReset(email);
+      setLoading(true);
+
+      // Deep link tilbage til appen (tilpas path hvis du har en anden reset route)
+      const redirectTo = Linking.createURL("auth/reset");
+
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
+        redirectTo,
+      });
+
+      if (error) throw error;
+
       Alert.alert("Email sendt", "Tjek din indbakke for reset-link.");
       navigation.goBack();
     } catch (err) {
       console.error("Password reset error:", err);
-      Alert.alert("Fejl", err.message);
+      Alert.alert("Fejl", err?.message || "Noget gik galt. Prøv igen.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -35,13 +59,19 @@ export default function PasswordResetScreen({ navigation }) {
         onChangeText={setEmail}
         autoCapitalize="none"
         keyboardType="email-address"
+        editable={!loading}
       />
 
-      <TouchableOpacity style={styles.button} onPress={handleReset}>
-        <Text style={styles.buttonText}>Send reset-link</Text>
+      <TouchableOpacity
+        style={[styles.button, loading && { opacity: 0.7 }]}
+        onPress={handleReset}
+        disabled={loading}
+        activeOpacity={0.85}
+      >
+        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Send reset-link</Text>}
       </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => navigation.goBack()}>
+      <TouchableOpacity onPress={() => navigation.goBack()} disabled={loading} activeOpacity={0.85}>
         <Text style={styles.link}>Tilbage til login</Text>
       </TouchableOpacity>
     </View>

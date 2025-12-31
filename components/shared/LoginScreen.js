@@ -9,11 +9,10 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
-import { signInWithEmailAndPassword } from "firebase/auth";
 
-import { auth } from "../../firebase";
+import { signIn } from "../../services/authService";
 import styles from "../../styles/shared/loginStyles";
-import { Sentry } from "../../sentry";
+import { Sentry } from "../../sentry"; // behold hvis I bruger den
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState("");
@@ -30,11 +29,31 @@ export default function LoginScreen({ navigation }) {
 
     try {
       setIsSubmitting(true);
-      await signInWithEmailAndPassword(auth, cleanEmail, password);
+
+      const { session } = await signIn(cleanEmail, password);
+
+      // Hvis email confirmation er slået til, kan session være null
+      if (!session) {
+        Alert.alert(
+          "Bekræft e-mail",
+          "✅ Konto fundet. Tjek din e-mail og bekræft din konto før du kan logge ind."
+        );
+        return;
+      }
+
       Alert.alert("Success", "✅ Du er logget ind!");
+      // Navigation håndteres typisk af App.js via auth state listener
     } catch (error) {
-      Sentry.Native.captureException(error);
-      Alert.alert("Login fejl", error?.message || "Kunne ikke logge ind.");
+      try {
+        Sentry?.Native?.captureException?.(error);
+      } catch (_) {}
+
+      // Supabase errors har tit en god message
+      const msg =
+        error?.message ||
+        "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen.";
+
+      Alert.alert("Login fejl", msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -42,10 +61,8 @@ export default function LoginScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      {/* Logo */}
       <Image source={require("../../assets/logo.png")} style={styles.logoImage} />
 
-      {/* Email input */}
       <TextInput
         style={styles.input}
         placeholder="E-mail"
@@ -57,7 +74,6 @@ export default function LoginScreen({ navigation }) {
         editable={!isSubmitting}
       />
 
-      {/* Password input */}
       <TextInput
         style={styles.input}
         placeholder="Adgangskode"
@@ -67,20 +83,14 @@ export default function LoginScreen({ navigation }) {
         editable={!isSubmitting}
       />
 
-      {/* Login button */}
       <TouchableOpacity
         style={[styles.loginButton, isSubmitting && styles.loginButtonDisabled]}
         onPress={handleEmailLogin}
         disabled={isSubmitting}
       >
-        {isSubmitting ? (
-          <ActivityIndicator />
-        ) : (
-          <Text style={styles.loginText}>Log ind</Text>
-        )}
+        {isSubmitting ? <ActivityIndicator /> : <Text style={styles.loginText}>Log ind</Text>}
       </TouchableOpacity>
 
-      {/* Links */}
       <TouchableOpacity
         onPress={() => navigation.navigate("PasswordReset")}
         disabled={isSubmitting}
@@ -88,10 +98,7 @@ export default function LoginScreen({ navigation }) {
         <Text style={styles.forgotPassword}>Glemt adgangskode?</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity
-        onPress={() => navigation.navigate("SignUp")}
-        disabled={isSubmitting}
-      >
+      <TouchableOpacity onPress={() => navigation.navigate("SignUp")} disabled={isSubmitting}>
         <Text style={styles.signUpText}>
           Ingen konto? <Text style={{ fontWeight: "bold" }}>Tilmeld</Text>
         </Text>

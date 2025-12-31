@@ -1,115 +1,241 @@
+// /styles/mechanics/jobsFeedStyles.js
 import { StyleSheet } from "react-native";
 
-export default StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F3F4F6" },
+const COLORS = {
+  bg: "#F3F4F6",
+  card: "#FFFFFF",
+  text: "#111827",
+  sub: "#6B7280",
+  border: "#E5E7EB",
+  accent: "#184E6E",
+  accent2: "#0B5FA5",
+  noticeBg: "#E6F2FF",
+  noticeText: "#0B5FA5",
+  radiusBg: "#FDF3E7",
+  radiusText: "#B45309",
+};
 
-  /* Header + segmented */
+const styles = StyleSheet.create({
+  __colors: {
+    filterIcon: COLORS.accent2,
+  },
+
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+  },
+
   header: {
-    paddingTop: 10,
     paddingHorizontal: 16,
-    paddingBottom: 6,
-    backgroundColor: "#F3F4F6",
+    paddingTop: 8,
+    paddingBottom: 10,
+    backgroundColor: COLORS.bg,
   },
+
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+
+  topRowSpacer: {
+    width: 86, // matcher filter-pillens bredde ca. så titlen centreres
+  },
+
   headerTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    marginBottom: 8,
+    fontSize: 22,
+    fontWeight: "900",
+    color: COLORS.text,
   },
+
+  filterBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+
+  filterBtnText: {
+    color: COLORS.accent2,
+    fontWeight: "900",
+  },
+
   segment: {
     flexDirection: "row",
-    backgroundColor: "#E5E7EB",
-    borderRadius: 10,
-    padding: 3,
     alignSelf: "flex-start",
+    backgroundColor: "#E5E7EB",
+    borderRadius: 14,
+    padding: 4,
   },
-  segmentBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-  },
-  segmentBtnActive: {
-    backgroundColor: "white",
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  segmentText: { fontWeight: "600", color: "#374151" },
-  segmentTextActive: { color: "#111827" },
 
-  /* Notices */
+  segmentBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+
+  segmentBtnActive: {
+    backgroundColor: "#FFFFFF",
+  },
+
+  segmentText: {
+    color: "#374151",
+    fontWeight: "800",
+  },
+
+  segmentTextActive: {
+    color: COLORS.text,
+  },
+
   notice: {
     marginHorizontal: 16,
-    marginTop: 8,
-    padding: 10,
-    borderRadius: 10,
-    backgroundColor: "#E6F1F8",
+    marginTop: 6,
+    backgroundColor: COLORS.noticeBg,
+    borderRadius: 12,
+    padding: 12,
   },
-  noticeText: { color: "#0B5FA5" },
+
+  noticeText: {
+    color: COLORS.noticeText,
+    fontWeight: "700",
+    lineHeight: 18,
+  },
 
   radiusNotice: {
     marginHorizontal: 16,
-    marginTop: 8,
-    padding: 10,
-    borderRadius: 10,
-    backgroundColor: "#FFF7ED",
+    marginTop: 10,
+    backgroundColor: COLORS.radiusBg,
+    borderRadius: 12,
+    padding: 12,
   },
-  radiusNoticeText: { color: "#9A3412" },
 
-  /* List */
-  listContent: { padding: 16, paddingBottom: 32 },
-  card: {
-    backgroundColor: "white",
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
+  radiusNoticeText: {
+    color: COLORS.radiusText,
+    fontWeight: "700",
   },
+
+  listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 140,
+    paddingTop: 10,
+  },
+
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    marginBottom: 12,
+  },
+
   cardImage: {
     width: "100%",
     height: 160,
-    borderRadius: 12,
+    borderRadius: 14,
     marginBottom: 10,
-    backgroundColor: "#D1D5DB",
   },
-  cardTitle: { fontSize: 18, fontWeight: "800", marginBottom: 2, color: "#0F172A" },
-  cardRow: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 4 },
-  cardPrice: { fontSize: 16, fontWeight: "700", color: "#0B3B57" },
-  cardRating: { fontSize: 14, fontWeight: "600", color: "#F59E0B" },
-  cardDesc: { color: "#4B5563", marginBottom: 8 },
-  cardMeta: { color: "#6B7280", marginBottom: 2 },
+
+  cardTitle: {
+    fontSize: 20,
+    fontWeight: "900",
+    color: COLORS.text,
+    marginBottom: 6,
+  },
+
+  cardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 6,
+  },
+
+  cardPrice: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+
+  cardRating: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: COLORS.text,
+  },
+
+  cardDesc: {
+    color: COLORS.sub,
+    marginTop: 2,
+    marginBottom: 8,
+    lineHeight: 18,
+  },
+
+  cardMeta: {
+    color: COLORS.sub,
+    marginTop: 2,
+  },
 
   btnPrimary: {
-    marginTop: 10,
-    backgroundColor: "#184E6E",
+    marginTop: 12,
+    backgroundColor: COLORS.accent,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 14,
     alignItems: "center",
   },
-  btnPrimaryText: { color: "white", fontWeight: "700" },
 
-  /* Map */
-  mapWrap: { flex: 1, margin: 16, borderRadius: 16, overflow: "hidden" },
-  map: { flex: 1 },
+  btnPrimaryText: {
+    color: "#FFFFFF",
+    fontWeight: "900",
+    fontSize: 16,
+  },
+
+  mapWrap: {
+    flex: 1,
+  },
+
+  map: {
+    flex: 1,
+  },
 
   loader: {
     flex: 1,
+    backgroundColor: COLORS.bg,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#F3F4F6",
+    gap: 10,
   },
-  loaderText: { color: "#6B7280" },
+
+  loaderText: {
+    color: COLORS.sub,
+    fontWeight: "700",
+  },
 
   emptyWrap: {
     flex: 1,
+    backgroundColor: COLORS.bg,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
+    padding: 24,
   },
-  emptyTitle: { fontSize: 18, fontWeight: "800", marginBottom: 6 },
-  emptySubtitle: { color: "#6B7280", textAlign: "center" },
+
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "900",
+    color: COLORS.text,
+    marginBottom: 6,
+    textAlign: "center",
+  },
+
+  emptySubtitle: {
+    color: COLORS.sub,
+    textAlign: "center",
+    lineHeight: 18,
+  },
 });
+
+export default styles;

@@ -1,105 +1,241 @@
 // /services/requestsService.js
-import { db } from "../firebase";
-import {
-  collection,
-  addDoc,
-  query,
-  where,
-  getDocs,
-  doc,
-  updateDoc,
-  getDoc,
-  serverTimestamp,
-  limit,
-  onSnapshot,
-  orderBy,
-  setDoc,
-} from "firebase/firestore";
+import { supabase } from "../supabase";
 
 /* =========================
    Helpers
 ========================= */
 
-function withId(docSnap) {
-  return { id: docSnap.id, ...docSnap.data() };
+const T = {
+  serviceRequests: "service_requests",
+  bids: "bids",
+  profiles: "profiles",
+  providers: "providers",
+};
+
+function normalizeSupabaseError(error, fallback = "Ukendt fejl") {
+  if (!error) return null;
+  const e = new Error(error?.message || fallback);
+  e.original = error;
+  e.code = error?.code;
+  return e;
 }
 
+function toIntOrNull(v) {
+  if (v == null) return null;
+  const n = typeof v === "number" ? v : parseInt(String(v), 10);
+  return Number.isFinite(n) ? n : null;
+}
 
-/** Opret en ny service request
- *  - Gemmer hele payload (fx image, deadlineType, specificTime)
- *  - Normaliserer vigtige felter
+/**
+ * Hydrate service_request:
+ * - flader payload ud så UI kan læse felter som før
+ * - giver kompat felter: acceptedProviderId, acceptedBidId, acceptedPrice, acceptedAt
  */
-export async function addRequest(ownerId, boatId, data) {
-  const ref = collection(db, "service_requests");
+function hydrateRequest(row) {
+  if (!row) return null;
 
-  const payload = {
+  const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+  const merged = { ...payload, ...row };
+
+  // kompat mapping (så dine components ikke crasher)
+  const providerId =
+    merged.acceptedProviderId ??
+    merged.accepted_provider_id ??
+    merged.provider_id ??
+    null;
+
+  const acceptedBidId =
+    merged.acceptedBidId ??
+    merged.accepted_bid_id ??
+    merged.accepted_bid ??
+    null;
+
+  const acceptedPrice =
+    merged.acceptedPrice ??
+    merged.accepted_price ??
+    null;
+
+  const acceptedAt =
+    merged.acceptedAt ??
+    merged.accepted_at ??
+    null;
+
+  // billed-felt kompat (nogle steder bruger imageUrl/image)
+  const image =
+    merged.image ??
+    merged.imageUrl ??
+    merged.image_url ??
+    null;
+
+  return {
+    ...merged,
+
+    // standardiser “accepted*” felter som appen allerede bruger
+    acceptedProviderId: providerId,
+    acceptedBidId,
+    acceptedPrice,
+    acceptedAt,
+
+    // behold også provider_id så nye steder kan bruge det
+    provider_id: merged.provider_id ?? providerId,
+
+    // unify image
+    image,
+    imageUrl: merged.imageUrl ?? merged.image_url ?? image,
+  };
+}
+
+function hydrateBid(row) {
+  if (!row) return null;
+  const status = String(row.status || "").toLowerCase();
+  return {
+    ...row,
+    accepted: status === "accepted",
+  };
+}
+
+/** Merge vilkårlige felter ind i payload (jsonb) */
+async function mergeRequestPayload(requestId, patch = {}) {
+  if (!requestId) return;
+
+  const { data: cur, error: curErr } = await supabase
+    .from(T.serviceRequests)
+    .select("id,payload")
+    .eq("id", requestId)
+    .maybeSingle();
+
+  if (curErr) throw normalizeSupabaseError(curErr, "Kunne ikke hente request (payload)");
+
+  const prev = cur?.payload && typeof cur.payload === "object" ? cur.payload : {};
+  const nextPayload = { ...prev, ...patch };
+
+  const { error: upErr } = await supabase
+    .from(T.serviceRequests)
+    .update({ payload: nextPayload })
+    .eq("id", requestId);
+
+  if (upErr) throw normalizeSupabaseError(upErr, "Kunne ikke opdatere request payload");
+}
+
+/* =========================
+   CREATE – Requests
+========================= */
+
+/**
+ * Opret en ny service request
+ * - gem alt (image/deadlineType/specificTime etc.) i payload jsonb
+ * - normaliser vigtige felter på rækken (status/owner/boat/provider)
+ */
+export async function addRequest(ownerId, boatId, data = {}) {
+  if (!ownerId) throw new Error("ownerId mangler");
+
+  const normalized = {
     owner_id: ownerId,
-    boat_id: boatId,
+    boat_id: boatId || null,
 
-    // tag alt med fra skærmen (image, deadlineType, specificTime mm.)
-    ...data,
-
-    service_type: data?.service_type ?? "",
-    description: data?.description ?? "",
-    budget:
-      typeof data?.budget === "string"
-        ? parseInt(data.budget, 10)
-        : data?.budget ?? null,
+    // feed/queries bygger på status + provider_id
     status: data?.status ?? "open",
+    provider_id: null,
 
-    created_at: serverTimestamp(),
-    updated_at: serverTimestamp(),
+    // payload: alt fra skærmen + normaliserede felter så UI kan læse dem direkte
+    payload: {
+      ...data,
+      owner_id: ownerId,
+      boat_id: boatId || null,
+      status: data?.status ?? "open",
+      service_type: data?.service_type ?? "",
+      service_name: data?.service_name ?? null,
+      description: data?.description ?? "",
+      budget: typeof data?.budget === "string" ? toIntOrNull(data.budget) : toIntOrNull(data?.budget),
+    },
   };
 
-  const docRef = await addDoc(ref, payload);
-  return docRef.id;
+  const { data: row, error } = await supabase
+    .from(T.serviceRequests)
+    .insert(normalized)
+    .select("id")
+    .single();
+
+  if (error) throw normalizeSupabaseError(error, "Kunne ikke oprette service request");
+  return row?.id;
 }
 
 /* =========================
    READ – Requests
 ========================= */
 
-/** Hent alle requests for en bestemt owner (bådejer) */
 export async function getRequestsByOwner(ownerId) {
-  const ref = collection(db, "service_requests");
-  const q = query(ref, where("owner_id", "==", ownerId));
-  const snap = await getDocs(q);
-  return snap.docs.map(withId);
+  if (!ownerId) return [];
+
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .select("*")
+    .eq("owner_id", ownerId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw normalizeSupabaseError(error, "Kunne ikke hente owner requests");
+  return (data || []).map(hydrateRequest);
 }
 
-/** Hent én service request */
 export async function getServiceRequest(id) {
   if (!id) return null;
-  const snap = await getDoc(doc(db, "service_requests", id));
-  return snap.exists() ? withId(snap) : null;
+
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw normalizeSupabaseError(error, "Kunne ikke hente service request");
+  return hydrateRequest(data);
 }
 
-/** Hent alle åbne requests (til fx feed) */
 export async function getOpenRequests(max = 100) {
-  const ref = collection(db, "service_requests");
-  const q = query(ref, where("status", "==", "open"), limit(max));
-  const snap = await getDocs(q);
-  return snap.docs.map(withId);
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .select("*")
+    .eq("status", "open")
+    .is("provider_id", null)
+    .order("created_at", { ascending: false })
+    .limit(max);
+
+  if (error) throw normalizeSupabaseError(error, "Kunne ikke hente åbne requests");
+  return (data || []).map(hydrateRequest);
 }
 
-/** Live-lyt på åbne service_requests (til fx feed) */
+/** Live-lyt på åbne service_requests */
 export function listenOpenServiceRequests(callback, errorCallback) {
-  const q = query(
-    collection(db, "service_requests"),
-    where("status", "==", "open"),
-    limit(200)
-  );
+  let alive = true;
 
-  return onSnapshot(
-    q,
-    (snap) => {
-      const requests = snap.docs.map(withId);
-      callback(requests);
-    },
-    (error) => {
-      if (errorCallback) errorCallback(error);
+  const fetchLatest = async () => {
+    try {
+      const list = await getOpenRequests(200);
+      if (alive) callback?.(list);
+    } catch (e) {
+      errorCallback?.(e);
     }
-  );
+  };
+
+  fetchLatest();
+
+  // Lyt bredt og fetch (robust ift. at records kan “forlade” filteret)
+  const channel = supabase
+    .channel("sr_open_feed")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: T.serviceRequests },
+      () => fetchLatest()
+    )
+    .subscribe((status) => {
+      if (status === "CHANNEL_ERROR") {
+        errorCallback?.(new Error("Realtime channel fejl (open feed)"));
+      }
+    });
+
+  return () => {
+    alive = false;
+    supabase.removeChannel(channel);
+  };
 }
 
 /* =========================
@@ -107,151 +243,223 @@ export function listenOpenServiceRequests(callback, errorCallback) {
 ========================= */
 
 export async function updateRequestStatus(requestId, status) {
-  const ref = doc(db, "service_requests", requestId);
-  await updateDoc(ref, {
-    status,
-    updated_at: serverTimestamp(),
-  });
+  if (!requestId) return;
+
+  const { error } = await supabase
+    .from(T.serviceRequests)
+    .update({ status })
+    .eq("id", requestId);
+
+  if (error) throw normalizeSupabaseError(error, "Kunne ikke opdatere status");
+
+  // hold payload i sync (så UI altid finder status, selv hvis den læser fra payload)
+  await mergeRequestPayload(requestId, { status }).catch(() => {});
 }
 
-/** Opdater en service request med vilkårlige felter */
-export async function updateServiceRequest(id, data) {
-  await updateDoc(doc(db, "service_requests", id), {
-    ...data,
-    updated_at: serverTimestamp(),
-  });
+/** Opdater en service request med vilkårlige felter (går i payload) */
+export async function updateServiceRequest(id, data = {}) {
+  if (!id) return;
+
+  // hvis du vil opdatere “rigtige” kolonner også, kan du udvide her:
+  const patchCols = {};
+  if (data?.status) patchCols.status = data.status;
+  if (data?.provider_id !== undefined) patchCols.provider_id = data.provider_id;
+
+  if (Object.keys(patchCols).length > 0) {
+    const { error } = await supabase.from(T.serviceRequests).update(patchCols).eq("id", id);
+    if (error) throw normalizeSupabaseError(error, "Kunne ikke opdatere request");
+  }
+
+  // alt andet -> payload merge
+  await mergeRequestPayload(id, data);
 }
 
 /* =========================
    Providers / profiler
 ========================= */
 
-/** Hent provider-profil (bruges bl.a. til at vise navn/email på bud) */
+/**
+ * Hent provider-profil (bruges til navn/email)
+ * Returnerer format der matcher din UI: { companyName, displayName, email, ... }
+ */
 export async function getProvider(uid) {
   if (!uid) return null;
-  const snap = await getDoc(doc(db, "providers", uid));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+
+  // 1) profiles
+  const { data: prof, error: profErr } = await supabase
+    .from(T.profiles)
+    .select("id,email,full_name,phone")
+    .eq("id", uid)
+    .maybeSingle();
+
+  if (profErr) throw normalizeSupabaseError(profErr, "Kunne ikke hente profil");
+
+  // 2) providers
+  const { data: prov, error: provErr } = await supabase
+    .from(T.providers)
+    .select("profile_id,company_name,vat_number,active,services,geo")
+    .eq("profile_id", uid)
+    .maybeSingle();
+
+  if (provErr) throw normalizeSupabaseError(provErr, "Kunne ikke hente provider");
+
+  return {
+    id: uid,
+    email: prof?.email ?? null,
+    displayName: prof?.full_name ?? null,
+    phone: prof?.phone ?? null,
+    companyName: prov?.company_name ?? null,
+    ...prov,
+  };
 }
 
 /* =========================
    Bids
 ========================= */
 
-/** Afgiv bud på en opgave */
 export async function addBid(jobId, providerId, price, message) {
+  if (!jobId) throw new Error("jobId mangler");
   if (!providerId) throw new Error("Provider ID mangler");
 
-  const ref = collection(db, "service_requests", jobId, "bids");
-  await addDoc(ref, {
+  const payload = {
+    service_request_id: jobId,
     provider_id: providerId,
     price: Number(price),
-    message: message || "",
-    created_at: serverTimestamp(),
-    accepted: false,
-  });
+    message: message || null,
+    status: "active",
+  };
+
+  const { error } = await supabase.from(T.bids).insert(payload);
+  if (error) throw normalizeSupabaseError(error, "Kunne ikke afgive bud");
 }
 
-/** Hent bud for et job, sorteret nyeste først */
 export async function getBids(jobId) {
-  const ref = collection(db, "service_requests", jobId, "bids");
-  const q = query(ref, orderBy("created_at", "desc"));
-  const snap = await getDocs(q);
+  if (!jobId) return [];
 
-  return snap.docs.map((d) => {
-    const data = d.data();
-    return {
-      id: d.id,
-      ...data,
-      created_at: data.created_at || null,
-      accepted: !!data.accepted,
-    };
-  });
+  const { data, error } = await supabase
+    .from(T.bids)
+    .select("*")
+    .eq("service_request_id", jobId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw normalizeSupabaseError(error, "Kunne ikke hente bud");
+  return (data || []).map(hydrateBid);
 }
 
-/** Accepter et specifikt bid
- *  - Opdaterer request med acceptedBidId, acceptedProviderId, acceptedPrice, status="assigned"
- *  - Marker selve bid-subdoc som accepted=true
- *  - (Valgfrit) Opretter reference under provider, så det er let at vise “tildelte opgaver”
+/**
+ * Accept bid:
+ * - service_requests: status="assigned", provider_id=providerId
+ * - payload sync: acceptedBidId/acceptedProviderId/acceptedPrice/acceptedAt
+ * - bids: set valgt bid status="accepted" + resten "rejected" (valgfrit men anbefalet)
  */
 export async function acceptBid(jobId, bidId) {
   if (!jobId || !bidId) throw new Error("jobId/bidId mangler.");
 
-  // 1) Hent buddet for at kende provider og pris
-  const bidRef = doc(db, "service_requests", jobId, "bids", bidId);
-  const bidSnap = await getDoc(bidRef);
-  if (!bidSnap.exists()) throw new Error("Bud findes ikke.");
-  const bid = bidSnap.data();
+  // 1) hent bid for provider/pris
+  const { data: bid, error: bErr } = await supabase
+    .from(T.bids)
+    .select("*")
+    .eq("id", bidId)
+    .eq("service_request_id", jobId)
+    .maybeSingle();
+
+  if (bErr) throw normalizeSupabaseError(bErr, "Kunne ikke hente bud");
+  if (!bid) throw new Error("Bud findes ikke.");
+
   const providerId = bid.provider_id || null;
   const price = typeof bid.price === "number" ? bid.price : Number(bid.price || 0);
 
-  // 2) Opdater selve requesten
-  const requestRef = doc(db, "service_requests", jobId);
-  await updateDoc(requestRef, {
+  // 2) opdater request “kolonner”
+  const { error: rErr } = await supabase
+    .from(T.serviceRequests)
+    .update({
+      status: "assigned",
+      provider_id: providerId,
+    })
+    .eq("id", jobId);
+
+  if (rErr) throw normalizeSupabaseError(rErr, "Kunne ikke opdatere request");
+
+  // 3) sync til payload (så UI stadig kan læse acceptedProviderId osv.)
+  await mergeRequestPayload(jobId, {
+    status: "assigned",
     acceptedBidId: bidId,
     acceptedProviderId: providerId,
     acceptedPrice: price,
-    acceptedAt: serverTimestamp(),
-    status: "assigned",
-    updated_at: serverTimestamp(),
+    acceptedAt: new Date().toISOString(),
   });
 
-  // 3) Marker buddet som accepteret
-  await updateDoc(bidRef, {
-    accepted: true,
-  });
+  // 4) marker valgte bid accepted
+  const { error: accErr } = await supabase
+    .from(T.bids)
+    .update({ status: "accepted" })
+    .eq("id", bidId);
 
-  //    Så det er nemt at vise på mekanikerens profil / “Mine opgaver”
-  if (providerId) {
-    const assignedRef = doc(db, "providers", providerId, "assigned_jobs", jobId);
-    await setDoc(assignedRef, {
-      job_id: jobId,
-      accepted_bid_id: bidId,
-      price,
-      status: "assigned",
-      assigned_at: serverTimestamp(),
-    });
-  }
+  if (accErr) throw normalizeSupabaseError(accErr, "Kunne ikke acceptere bud");
+
+  // 5) (anbefalet) afvis alle andre aktive bids
+  await supabase
+    .from(T.bids)
+    .update({ status: "rejected" })
+    .eq("service_request_id", jobId)
+    .neq("id", bidId)
+    .eq("status", "active");
 
   return true;
 }
 
-// === Hent tildelte jobs for en provider (mekaniker) ===
+/* =========================
+   Assigned jobs (provider)
+========================= */
+
 export async function getAssignedJobsForProvider(providerId) {
   if (!providerId) return [];
 
-  // Vi bruger den reference, acceptBid skriver til:
-  // providers/{providerId}/assigned_jobs/{jobId}
-  const assignedRef = collection(db, "providers", providerId, "assigned_jobs");
-  const assignedSnap = await getDocs(assignedRef);
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .select("*")
+    .eq("provider_id", providerId)
+    .order("updated_at", { ascending: false });
 
-  const rows = [];
-  for (const d of assignedSnap.docs) {
-    const { job_id } = d.data() || {};
-    if (!job_id) continue;
-    const jobSnap = await getDoc(doc(db, "service_requests", job_id));
-    if (jobSnap.exists()) {
-      rows.push({ id: jobSnap.id, ...jobSnap.data() });
-    }
-  }
-  return rows;
+  if (error) throw normalizeSupabaseError(error, "Kunne ikke hente tildelte jobs");
+  return (data || []).map(hydrateRequest);
 }
+
+/**
+ * Live-lyt på providerens assigned jobs
+ * (lyt bredt + fetchLatest så cancel -> open også opdaterer listen korrekt)
+ */
 export function listenAssignedJobs(providerId, callback, errorCallback) {
   if (!providerId) return () => {};
-  const assignedRef = collection(db, "providers", providerId, "assigned_jobs");
-  return onSnapshot(
-    assignedRef,
-    async (snap) => {
-      const rows = [];
-      for (const d of snap.docs) {
-        const { job_id } = d.data() || {};
-        if (!job_id) continue;
-        const jobSnap = await getDoc(doc(db, "service_requests", job_id));
-        if (jobSnap.exists()) {
-          rows.push({ id: jobSnap.id, ...jobSnap.data() });
-        }
+
+  let alive = true;
+
+  const fetchLatest = async () => {
+    try {
+      const list = await getAssignedJobsForProvider(providerId);
+      if (alive) callback?.(list);
+    } catch (e) {
+      errorCallback?.(e);
+    }
+  };
+
+  fetchLatest();
+
+  const channel = supabase
+    .channel(`sr_assigned_${providerId}`)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: T.serviceRequests },
+      () => fetchLatest()
+    )
+    .subscribe((status) => {
+      if (status === "CHANNEL_ERROR") {
+        errorCallback?.(new Error("Realtime channel fejl (assigned jobs)"));
       }
-      callback(rows);
-    },
-    (err) => errorCallback?.(err)
-  );
+    });
+
+  return () => {
+    alive = false;
+    supabase.removeChannel(channel);
+  };
 }

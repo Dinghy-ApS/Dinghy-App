@@ -4,18 +4,20 @@ const { defineSecret } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const Stripe = require("stripe");
-const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
 
 admin.initializeApp();
 const db = admin.firestore();
 
-// 🔑 Secrets (defineret i Firebase CLI)
+// 🔑 Secrets (Firebase CLI)
 const STRIPE_SECRET_KEY = defineSecret("STRIPE_SECRET_KEY");
 const STRIPE_WEBHOOK_SECRET = defineSecret("STRIPE_WEBHOOK_SECRET");
+const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
+
+// ✅ OpenAI (CommonJS)
 const OpenAI = require("openai");
 
 /**
- * Helper til CORS (kun nødvendigt for createPaymentIntent, ikke webhook)
+ * Helper til CORS
  */
 function allowCORS(req, res) {
   res.set("Access-Control-Allow-Origin", "*");
@@ -28,6 +30,7 @@ function allowCORS(req, res) {
   return false;
 }
 
+// ✅ Export deleteUserData fra egen fil (EU region styres i filen via setGlobalOptions)
 exports.deleteUserData = require("./deleteUserData").deleteUserData;
 
 /**
@@ -44,7 +47,6 @@ exports.createPaymentIntent = onRequest(
 
       const { amount, jobId, providerId, ownerId } = req.body || {};
 
-      // Hard fail hvis noget mangler
       if (
         !Number.isFinite(Number(amount)) ||
         Number(amount) <= 0 ||
@@ -54,17 +56,14 @@ exports.createPaymentIntent = onRequest(
       ) {
         logger.error("❌ createPaymentIntent: Mangler/ugyldige felter", req.body);
         return res.status(400).send({
-          error:
-            "Mangler jobId, providerId, ownerId eller beløb (>0). Betaling blev IKKE oprettet.",
+          error: "Mangler jobId, providerId, ownerId eller beløb (>0).",
         });
       }
 
-      // Stripe client med runtime secret
       const stripe = new Stripe(STRIPE_SECRET_KEY.value(), {
         apiVersion: "2024-06-20",
       });
 
-      // Opret PaymentIntent
       const pi = await stripe.paymentIntents.create({
         amount: Number(amount),
         currency: "dkk",
@@ -72,10 +71,7 @@ exports.createPaymentIntent = onRequest(
         automatic_payment_methods: { enabled: true },
       });
 
-      logger.info(
-        `✅ PaymentIntent oprettet for job ${jobId} / provider ${providerId} / amount ${amount}`
-      );
-
+      logger.info(`✅ PaymentIntent oprettet: ${pi.id}`);
       res.json({ clientSecret: pi.client_secret });
     } catch (error) {
       logger.error("Error creating PaymentIntent:", error);
@@ -85,7 +81,7 @@ exports.createPaymentIntent = onRequest(
 );
 
 /**
- * Stripe webhook (sætter job → paid, opretter payouts osv.)
+ * Stripe webhook
  */
 exports.stripeWebhook = onRequest(
   { region: "us-central1", secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET] },
@@ -98,7 +94,7 @@ exports.stripeWebhook = onRequest(
 
       const sig = req.headers["stripe-signature"];
       event = stripe.webhooks.constructEvent(
-        req.rawBody, // rawBody til signatur
+        req.rawBody,
         sig,
         STRIPE_WEBHOOK_SECRET.value()
       );
@@ -111,13 +107,11 @@ exports.stripeWebhook = onRequest(
       switch (event.type) {
         case "payment_intent.succeeded": {
           const pi = event.data.object;
-          logger.info("✅ PaymentIntent succeeded:", pi.id);
 
           const { jobId, providerId, ownerId } = pi.metadata || {};
-          const grossAmount = pi.amount_received; // i øre
-          const netAmount = Math.round(Number(grossAmount || 0) * 0.9); // 90% til provider
+          const grossAmount = pi.amount_received;
+          const netAmount = Math.round(Number(grossAmount || 0) * 0.9);
 
-          // 1) Gem betaling
           await db.collection("payments").doc(pi.id).set({
             status: "succeeded",
             amount: grossAmount,
@@ -128,31 +122,23 @@ exports.stripeWebhook = onRequest(
             createdAt: admin.firestore.Timestamp.now(),
           });
 
-          // 2) Opret payout til provider
           if (providerId && Number.isFinite(netAmount)) {
-            const payoutRef = db
+            await db
               .collection("providers")
               .doc(providerId)
               .collection("payouts")
-              .doc(pi.id);
-
-            await payoutRef.set({
-              amount: netAmount,
-              currency: pi.currency,
-              jobId: jobId || null,
-              paymentIntentId: pi.id,
-              createdAt: admin.firestore.Timestamp.now(),
-            });
-
-            logger.info(
-              `💸 Payout -> provider ${providerId}: ${netAmount} ${pi.currency}`
-            );
+              .doc(pi.id)
+              .set({
+                amount: netAmount,
+                currency: pi.currency,
+                jobId: jobId || null,
+                paymentIntentId: pi.id,
+                createdAt: admin.firestore.Timestamp.now(),
+              });
           }
 
-          // 3) Opdater job → paid
           if (jobId) {
-            const jobRef = db.collection("service_requests").doc(jobId);
-            await jobRef.update({
+            await db.collection("service_requests").doc(jobId).update({
               status: "paid",
               paid: true,
               paidAt: admin.firestore.Timestamp.now(),
@@ -164,9 +150,7 @@ exports.stripeWebhook = onRequest(
               },
               updated_at: admin.firestore.Timestamp.now(),
             });
-            logger.info(`🔄 Job ${jobId} sat til "paid"`);
 
-            // 4) Opdater providerens assigned_jobs
             if (providerId) {
               const assignedRef = db
                 .collection("providers")
@@ -181,20 +165,17 @@ exports.stripeWebhook = onRequest(
                   paid: true,
                   paidAt: admin.firestore.Timestamp.now(),
                 });
-                logger.info(
-                  `🔄 Assigned job ${jobId} for provider ${providerId} sat til "paid"`
-                );
               }
             }
           }
+
           break;
         }
 
         case "payment_intent.payment_failed": {
           const pi = event.data.object;
-          logger.warn("❌ PaymentIntent failed:", pi.id);
-
           const { jobId, providerId, ownerId } = pi.metadata || {};
+
           await db.collection("payments").doc(pi.id).set({
             status: "failed",
             amount: pi.amount,
@@ -219,14 +200,20 @@ exports.stripeWebhook = onRequest(
   }
 );
 
+/**
+ * Chat function (OpenAI)
+ */
 exports.chat = onRequest(
   { region: "us-central1", cors: ["*"], secrets: [OPENAI_API_KEY] },
   async (req, res) => {
     try {
-      if (req.method !== "POST") return res.status(405).send("Method Not Allowed");
+      if (req.method !== "POST") {
+        return res.status(405).json({ error: "Method Not Allowed" });
+      }
 
       const { messages = [] } = req.body || {};
-      const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() }); // 👈 brug secret
+
+      const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
 
       const completion = await client.chat.completions.create({
         model: "gpt-4o-mini",
@@ -234,10 +221,16 @@ exports.chat = onRequest(
         temperature: 0.2,
       });
 
-      res.json({ reply: completion.choices?.[0]?.message ?? { role: "assistant", content: "Ingen svar" } });
+      res.json({
+        reply:
+          completion.choices?.[0]?.message || {
+            role: "assistant",
+            content: "Ingen svar",
+          },
+      });
     } catch (e) {
       logger.error(e);
-      res.status(500).json({ error: "OpenAI fejl" });
+      res.status(500).json({ error: String(e?.message || e) });
     }
   }
 );

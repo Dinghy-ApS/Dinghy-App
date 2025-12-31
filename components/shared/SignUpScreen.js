@@ -8,27 +8,26 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
-import { sendEmailVerification } from "firebase/auth";
-import { signUpUser } from "../../services/authService";
-import { auth } from "../../firebase";
 
-// styles
+import { signUpUser } from "../../services/authService";
 import styles from "../../styles/shared/signUpStyles";
 
 export default function SignUpScreen({ navigation }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [role, setRole] = useState("owner"); // default = owner
+  const [role, setRole] = useState("owner"); // 'owner' | 'provider'
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
 
   const validate = () => {
-    if (!name.trim()) return "Skriv dit navn.";
-    if (!email.trim()) return "Skriv din e-mail.";
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()))
-      return "Ugyldig e-mail.";
-    if (password.length < 6) return "Adgangskoden skal være mindst 6 tegn.";
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+
+    if (!cleanName) return "Skriv dit navn.";
+    if (!cleanEmail) return "Skriv din e-mail.";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return "Ugyldig e-mail.";
+    if ((password || "").length < 6) return "Adgangskoden skal være mindst 6 tegn.";
     return null;
   };
 
@@ -39,38 +38,24 @@ export default function SignUpScreen({ navigation }) {
       return;
     }
 
+    const cleanEmail = email.trim();
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+
     try {
       setLoading(true);
 
-      // Opret bruger + profil i Firestore
-      await signUpUser(
-        email.trim(),
-        password,
-        name.trim(),
-        role,
-        phone.trim()
-      );
+      // Opret auth user (DB trigger opretter profiles + owners/providers)
+      await signUpUser(cleanEmail, password, cleanName, role, cleanPhone);
 
-      // Send e-mail-verifikation
-      try {
-        if (auth.currentUser) {
-          await sendEmailVerification(auth.currentUser);
-        }
-      } catch (_) {
-        // Ignorér — fx hvis der allerede er sendt / rate-limit
-      }
+      Alert.alert("Konto oprettet", `✅ Bruger oprettet som ${role}.`);
 
-      Alert.alert(
-        "Konto oprettet",
-        `✅ Bruger oprettet som ${role}. Tjek din e-mail for at bekræfte før du fortsætter.`
-      );
-
-      // Ingen navigation her – App.js håndterer redirect via onAuthStateChanged
+      // Ingen navigation her hvis App/Root lytter på auth state.
+      // Hvis I vil sende dem til login manuelt, kan I gøre:
+      // navigation.replace("LoginScreen");
     } catch (error) {
       console.error("SignUp Error:", error);
-      const msg =
-        error?.message || "Der opstod en fejl under oprettelse. Prøv igen.";
-      Alert.alert("Fejl", msg);
+      Alert.alert("Fejl", error?.message || "Der opstod en fejl. Prøv igen.");
     } finally {
       setLoading(false);
     }
@@ -120,7 +105,6 @@ export default function SignUpScreen({ navigation }) {
         editable={!loading}
       />
 
-      {/* Role Selection */}
       <Text style={styles.label}>Vælg din rolle:</Text>
       <View style={styles.roleContainer}>
         <TouchableOpacity
@@ -134,19 +118,11 @@ export default function SignUpScreen({ navigation }) {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[
-            styles.roleButton,
-            role === "provider" && styles.roleButtonActive,
-          ]}
+          style={[styles.roleButton, role === "provider" && styles.roleButtonActive]}
           onPress={() => setRole("provider")}
           disabled={loading}
         >
-          <Text
-            style={[
-              styles.roleText,
-              role === "provider" && styles.roleTextActive,
-            ]}
-          >
+          <Text style={[styles.roleText, role === "provider" && styles.roleTextActive]}>
             Mekaniker
           </Text>
         </TouchableOpacity>
@@ -157,11 +133,17 @@ export default function SignUpScreen({ navigation }) {
         onPress={handleSignUp}
         disabled={loading}
       >
-        {loading ? <ActivityIndicator /> : <Text style={styles.buttonText}>Opret konto</Text>}
+        {loading ? (
+          <ActivityIndicator />
+        ) : (
+          <Text style={styles.buttonText}>Opret konto</Text>
+        )}
       </TouchableOpacity>
 
-      {/* Link til login for eksisterende brugere */}
-      <TouchableOpacity onPress={() => navigation.navigate("LoginScreen")} disabled={loading}>
+      <TouchableOpacity
+        onPress={() => navigation.navigate("LoginScreen")}
+        disabled={loading}
+      >
         <Text style={styles.link}>Har du allerede en konto? Log ind</Text>
       </TouchableOpacity>
     </View>

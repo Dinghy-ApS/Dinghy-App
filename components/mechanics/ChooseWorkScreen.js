@@ -13,8 +13,8 @@ import {
   UIManager,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { getAuth } from "firebase/auth";
 
+import { supabase } from "../../supabase";
 import styles from "../../styles/mechanics/chooseWorkStyles";
 import { getAvailableServices, saveProviderServices } from "../../services/providersService";
 
@@ -31,7 +31,7 @@ const RECOMMENDED = [
 ];
 
 /* =========================
-   Helpers (MANGLEDE)
+   Helpers
 ========================= */
 
 /** Returnér true hvis node ligner et "leaf" (har id+name og ingen children) */
@@ -85,26 +85,19 @@ function filterCatalog(catalog, query) {
       // Hvis kategorien selv matcher, behold alt (bedre UX)
       if (selfMatch) return node;
 
-      const kids = node.children
-        .map((c) => walk(c))
-        .filter(Boolean);
-
+      const kids = node.children.map((c) => walk(c)).filter(Boolean);
       if (kids.length === 0) return null;
 
       return { ...node, children: kids };
     }
 
     // Leaf
-    if (isLeaf(node)) {
-      return selfMatch ? node : null;
-    }
+    if (isLeaf(node)) return selfMatch ? node : null;
 
     return null;
   };
 
-  return (Array.isArray(catalog) ? catalog : [])
-    .map((c) => walk(c))
-    .filter(Boolean);
+  return (Array.isArray(catalog) ? catalog : []).map((c) => walk(c)).filter(Boolean);
 }
 
 function normalizeCatalogShape(data) {
@@ -131,8 +124,7 @@ function normalizeCatalogShape(data) {
 ========================= */
 
 export default function ChooseWorkScreen({ navigation }) {
-  const auth = getAuth();
-  const user = auth.currentUser;
+  const [uid, setUid] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState([]);
@@ -140,6 +132,28 @@ export default function ChooseWorkScreen({ navigation }) {
   const [selected, setSelected] = useState({}); // leafId -> boolean
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
+
+  // Hent uid (Supabase)
+  useEffect(() => {
+    let alive = true;
+
+    (async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (!alive) return;
+
+        setUid(data?.session?.user?.id ?? null);
+      } catch (e) {
+        console.warn("ChooseWorkScreen: kunne ikke hente supabase session:", e?.message);
+        if (alive) setUid(null);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Hent katalog + lokalt gemt valg
   useEffect(() => {
@@ -159,7 +173,7 @@ export default function ChooseWorkScreen({ navigation }) {
           if (obj && typeof obj === "object") setSelected(obj);
         }
       } catch (err) {
-        console.warn("Kunne ikke hente services:", err);
+        console.warn("Kunne ikke hente services:", err?.message || err);
         if (!cancelled) setCatalog([]);
       } finally {
         if (!cancelled) setLoading(false);
@@ -172,7 +186,7 @@ export default function ChooseWorkScreen({ navigation }) {
   }, []);
 
   // Fladt indeks (bruges til tællere m.m.)
-  const leaves = useMemo(() => flattenLeaves(catalog), [catalog]); // <-- nu findes flattenLeaves
+  const leaves = useMemo(() => flattenLeaves(catalog), [catalog]); // eslint-disable-line no-unused-vars
 
   const selectedCount = useMemo(
     () => Object.values(selected).filter(Boolean).length,
@@ -216,30 +230,37 @@ export default function ChooseWorkScreen({ navigation }) {
   }, []);
 
   const onDone = useCallback(async () => {
-    if (!user) return Alert.alert("Ikke logget ind", "Log ind først.");
+    if (!uid) {
+      Alert.alert("Ikke logget ind", "Log ind først.");
+      return;
+    }
+
     const chosen = Object.keys(selected).filter((k) => selected[k]);
     if (chosen.length === 0) {
-      return Alert.alert("Vælg mindst én ydelse", "Vælg fra listen eller brug ‘Anbefalet’.");
+      Alert.alert("Vælg mindst én ydelse", "Vælg fra listen eller brug ‘Anbefalet’.");
+      return;
     }
+
     try {
       setSaving(true);
-      await saveProviderServices(user.uid, chosen);
+
+      // ✅ Supabase: gem services på provider-profilen
+      await saveProviderServices(uid, chosen);
+
+      // Gå til ProviderRoot – ProviderTabs vælger selv JobsFeed når profil er “ready”
       navigation.reset({
         index: 0,
-        routes: [{ name: "ProviderRoot", params: { screen: "JobsFeed" } }],
+        routes: [{ name: "ProviderRoot" }],
       });
     } catch (e) {
       Alert.alert("Fejl ved gem", e?.message ?? "Noget gik galt.");
     } finally {
       setSaving(false);
     }
-  }, [navigation, selected, user]);
+  }, [navigation, selected, uid]);
 
   // Søgning
-  const filteredCatalog = useMemo(
-    () => filterCatalog(catalog, query),
-    [catalog, query]
-  );
+  const filteredCatalog = useMemo(() => filterCatalog(catalog, query), [catalog, query]);
 
   if (loading) {
     return (
@@ -291,10 +312,7 @@ export default function ChooseWorkScreen({ navigation }) {
         </TouchableOpacity>
 
         <View style={styles.categoryActions}>
-          <TouchableOpacity
-            onPress={() => onSelectCategoryAll(cat)}
-            style={styles.smallBtn}
-          >
+          <TouchableOpacity onPress={() => onSelectCategoryAll(cat)} style={styles.smallBtn}>
             <Text style={styles.smallBtnText}>
               {allOn ? "Fravælg alle" : someOn ? "Fuldfør alle" : "Vælg alle"}
             </Text>
@@ -307,10 +325,7 @@ export default function ChooseWorkScreen({ navigation }) {
               <View key={node.id} style={styles.subCategoryBlock}>
                 <View style={styles.subHeaderRow}>
                   <Text style={styles.subHeader}>{node.name}</Text>
-                  <TouchableOpacity
-                    onPress={() => onSelectCategoryAll(node)}
-                    style={styles.subSmallBtn}
-                  >
+                  <TouchableOpacity onPress={() => onSelectCategoryAll(node)} style={styles.subSmallBtn}>
                     <Text style={styles.subSmallBtnText}>Vælg alle</Text>
                   </TouchableOpacity>
                 </View>
@@ -338,10 +353,15 @@ export default function ChooseWorkScreen({ navigation }) {
       />
 
       <View style={styles.quickRow}>
-        <TouchableOpacity onPress={setRecommended} style={styles.quickBtn}>
+        <TouchableOpacity onPress={setRecommended} style={styles.quickBtn} disabled={saving}>
           <Text style={styles.quickBtnText}>Anbefalet</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={clearAll} style={[styles.quickBtn, styles.quickBtnGhost]}>
+
+        <TouchableOpacity
+          onPress={clearAll}
+          style={[styles.quickBtn, styles.quickBtnGhost]}
+          disabled={saving}
+        >
           <Text style={[styles.quickBtnText, styles.quickBtnGhostText]}>Ryd alle</Text>
         </TouchableOpacity>
       </View>
@@ -364,10 +384,16 @@ export default function ChooseWorkScreen({ navigation }) {
         disabled={selectedCount === 0 || saving}
         style={[
           styles.doneButton,
-          selectedCount === 0 || saving ? styles.doneButtonDisabled : styles.doneButtonEnabled,
+          selectedCount === 0 || saving
+            ? styles.doneButtonDisabled
+            : styles.doneButtonEnabled,
         ]}
       >
-        {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.doneButtonText}>Færdig</Text>}
+        {saving ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.doneButtonText}>Færdig</Text>
+        )}
       </TouchableOpacity>
 
       <TouchableOpacity

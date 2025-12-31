@@ -1,8 +1,8 @@
+// /components/mechanics/AssignedJobsScreen.js
 import React, { useEffect, useMemo, useState, useCallback } from "react";
-import { View, Text, FlatList, ActivityIndicator, TouchableOpacity } from "react-native";
-import { getAuth } from "firebase/auth";
-import { db } from "../../firebase";
-import { collection, onSnapshot, query, orderBy, doc, getDoc } from "firebase/firestore";
+import { View, Text, FlatList, ActivityIndicator, TouchableOpacity, Alert } from "react-native";
+
+import { supabase } from "../../supabase";
 import styles from "../../styles/mechanics/assignedJobsStyles";
 
 function DKK(n) {
@@ -29,30 +29,71 @@ function flattenLeaves(nodes, acc = []) {
   return acc;
 }
 
+function safeJson(obj) {
+  return obj && typeof obj === "object" ? obj : {};
+}
+
 export default function AssignedJobsScreen({ navigation }) {
-  const uid = getAuth().currentUser?.uid;
+  const [uid, setUid] = useState(null);
 
   const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState([]);
-  const [jobsMap, setJobsMap] = useState({});
+  const [jobs, setJobs] = useState([]);
 
-  // service id -> name map
+  // service leaf id -> name
   const [serviceNameById, setServiceNameById] = useState({});
 
-  // 1) Hent service-katalog (til visning)
+  // bid id -> price
+  const [bidPriceById, setBidPriceById] = useState({});
+
+  // 0) Hent current user id (Supabase)
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
-        const snap = await getDoc(doc(db, "meta", "service_catalog"));
-        const catalog = snap.exists() ? snap.data()?.catalog : null;
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (!alive) return;
+        setUid(data?.session?.user?.id ?? null);
+      } catch (e) {
+        console.warn("AssignedJobsScreen: kunne ikke hente session:", e?.message);
+        if (alive) setUid(null);
+      }
+    })();
 
-        const leaves = flattenLeaves(Array.isArray(catalog) ? catalog : []);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // 1) Hent service-katalog fra app_meta (key='service_catalog')
+  useEffect(() => {
+    let alive = true;
+
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("app_meta")
+          .select("value")
+          .eq("key", "service_catalog")
+          .maybeSingle();
+
+        if (error) throw error;
+
+        const value = data?.value;
+        const catalog = Array.isArray(value?.catalog)
+          ? value.catalog
+          : Array.isArray(value)
+          ? value
+          : [];
+
+        const leaves = flattenLeaves(catalog);
         const map = {};
         for (const l of leaves) map[l.id] = l.name;
 
         if (alive) setServiceNameById(map);
-      } catch {
+      } catch (e) {
+        console.warn("AssignedJobsScreen: kunne ikke hente service_catalog:", e?.message);
         if (alive) setServiceNameById({});
       }
     })();
@@ -63,124 +104,170 @@ export default function AssignedJobsScreen({ navigation }) {
   }, []);
 
   const serviceTitle = useCallback(
-    (job) =>
-      job?.service_name ||
-      serviceNameById[job?.service_type] ||
-      job?.service_type ||
-      "Opgave",
+    (sr) => {
+      const payload = safeJson(sr?.payload);
+
+      // Forsøg flere felter (så vi er robuste)
+      const leafId =
+        payload?.service_type ||
+        payload?.service_id ||
+        payload?.service ||
+        (Array.isArray(payload?.services) ? payload.services[0] : null);
+
+      return (
+        sr?.title ||
+        payload?.service_name ||
+        (leafId ? serviceNameById[String(leafId)] : null) ||
+        (leafId ? String(leafId) : null) ||
+        "Opgave"
+      );
+    },
     [serviceNameById]
   );
 
-  // 2) Lyt på providers/{uid}/assigned_jobs
-  useEffect(() => {
+  const loadAssigned = useCallback(async () => {
     if (!uid) {
+      setJobs([]);
+      setBidPriceById({});
       setLoading(false);
-      setRows([]);
       return;
     }
 
-    const qRef = query(
-      collection(db, "providers", uid, "assigned_jobs"),
-      orderBy("assigned_at", "desc")
-    );
+    try {
+      setLoading(true);
 
-    const off = onSnapshot(
-      qRef,
-      (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setRows(list);
-        setLoading(false);
-      },
-      (err) => {
-        console.warn("assigned_jobs listener error:", err);
-        setLoading(false);
+      // NB: status i jeres DB er text – vi filtrerer på de “aktive” for provider
+      const { data, error } = await supabase
+        .from("service_requests")
+        .select(
+          "id, owner_id, provider_id, status, title, description, payload, accepted_bid_id, created_at, updated_at"
+        )
+        .eq("provider_id", uid)
+        .in("status", ["assigned", "in_progress"])
+        .order("updated_at", { ascending: false });
+
+      if (error) throw error;
+
+      const rows = Array.isArray(data) ? data : [];
+      setJobs(rows);
+
+      // Hent priser for accepted bids (én query)
+      const bidIds = Array.from(
+        new Set(rows.map((r) => r.accepted_bid_id).filter(Boolean).map(String))
+      );
+
+      if (bidIds.length === 0) {
+        setBidPriceById({});
+        return;
       }
-    );
 
-    return off;
+      const { data: bids, error: bidErr } = await supabase
+        .from("bids")
+        .select("id, price")
+        .in("id", bidIds);
+
+      if (bidErr) throw bidErr;
+
+      const map = {};
+      for (const b of bids || []) {
+        map[String(b.id)] = b?.price;
+      }
+      setBidPriceById(map);
+    } catch (e) {
+      console.error("AssignedJobsScreen load error:", e);
+      Alert.alert("Fejl", e?.message || "Kunne ikke hente opgaver.");
+      setJobs([]);
+      setBidPriceById({});
+    } finally {
+      setLoading(false);
+    }
   }, [uid]);
 
-  // 3) Hent de tilhørende service_requests docs (for titel/desc osv.)
+  // 2) Initial load + Realtime (service_requests ændringer)
   useEffect(() => {
-    let alive = true;
+    let isUnsubscribed = false;
 
     (async () => {
-      const missing = rows
-        .map((r) => r.job_id || r.id)
-        .filter((jobId) => jobId && !jobsMap[jobId]);
-
-      if (missing.length === 0) return;
-
-      const entries = {};
-      for (const jobId of missing) {
-        try {
-          const snap = await getDoc(doc(db, "service_requests", jobId));
-          if (snap.exists()) entries[jobId] = { id: snap.id, ...snap.data() };
-        } catch (e) {
-          console.warn("fetch service_request failed:", jobId, e?.message || e);
-        }
-      }
-
-      if (alive && Object.keys(entries).length) {
-        setJobsMap((prev) => ({ ...prev, ...entries }));
-      }
+      await loadAssigned();
     })();
 
+    if (!uid) return;
+
+    const channel = supabase
+      .channel(`assigned_jobs_${uid}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "service_requests",
+          filter: `provider_id=eq.${uid}`,
+        },
+        async () => {
+          if (isUnsubscribed) return;
+          await loadAssigned();
+        }
+      )
+      .subscribe();
+
     return () => {
-      alive = false;
+      isUnsubscribed = true;
+      supabase.removeChannel(channel);
     };
-  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [uid, loadAssigned]);
 
   const items = useMemo(() => {
-    const enriched = rows.map((r) => {
-      const jobId = r.job_id || r.id;
-      const job = jobsMap[jobId] || null;
-
-      const status = String(r.status || job?.status || "").toLowerCase();
+    const enriched = (jobs || []).map((sr) => {
+      const status = String(sr?.status || "").toLowerCase();
       const inProgress = status === "in_progress";
       const assigned = status === "assigned";
 
-      const price =
-        Number.isFinite(Number(r.price))
-          ? Number(r.price)
-          : Number.isFinite(Number(job?.acceptedPrice))
-          ? Number(job.acceptedPrice)
-          : Number.isFinite(Number(job?.budget))
-          ? Number(job.budget)
+      const payload = safeJson(sr?.payload);
+
+      const acceptedPriceFromBid =
+        sr?.accepted_bid_id != null ? bidPriceById[String(sr.accepted_bid_id)] : null;
+
+      const acceptedPrice =
+        Number.isFinite(Number(acceptedPriceFromBid))
+          ? Number(acceptedPriceFromBid)
+          : Number.isFinite(Number(payload?.acceptedPrice))
+          ? Number(payload.acceptedPrice)
+          : Number.isFinite(Number(payload?.budget))
+          ? Number(payload.budget)
           : null;
 
       return {
-        key: jobId,
+        key: String(sr.id),
+        id: sr.id,
         status,
         inProgress,
         assigned,
-        title: serviceTitle(job),
-        description: job?.description || "",
-        owner_id: job?.owner_id,
-        acceptedPrice: price,
-        job,
+        title: serviceTitle(sr),
+        description: sr?.description || payload?.description || "",
+        owner_id: sr?.owner_id,
+        acceptedPrice,
+        sr,
       };
     });
 
+    // kun de “aktive”
     const visible = enriched.filter((x) => x.assigned || x.inProgress);
 
     visible.sort((a, b) => {
-      const ra = rows.find((r) => (r.job_id || r.id) === a.key);
-      const rb = rows.find((r) => (r.job_id || r.id) === b.key);
-      const ta = ra?.assigned_at?.toMillis?.() || a.job?.updated_at?.toMillis?.() || 0;
-      const tb = rb?.assigned_at?.toMillis?.() || b.job?.updated_at?.toMillis?.() || 0;
+      const ta = a?.sr?.updated_at ? new Date(a.sr.updated_at).getTime() : 0;
+      const tb = b?.sr?.updated_at ? new Date(b.sr.updated_at).getTime() : 0;
       return tb - ta;
     });
 
     return visible;
-  }, [rows, jobsMap, serviceTitle]);
+  }, [jobs, bidPriceById, serviceTitle]);
 
   const openDetails = (jobId) => navigation.navigate("JobDetail", { jobId });
 
-  const openChat = (job) =>
+  const openChat = (sr) =>
     navigation.navigate("Chat", {
-      jobId: job.id,
-      ownerId: job.owner_id,
+      jobId: sr.id,
+      ownerId: sr.owner_id,
       providerId: uid,
       otherName: "Bådejer",
     });
@@ -230,17 +317,17 @@ export default function AssignedJobsScreen({ navigation }) {
             )}
 
             <View style={styles.rowButtons}>
-              <TouchableOpacity style={styles.btnDark} onPress={() => openDetails(item.key)}>
+              <TouchableOpacity style={styles.btnDark} onPress={() => openDetails(item.id)}>
                 <Text style={styles.btnDarkText}>Detaljer</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.btnPrimary}
-                onPress={() => (item.job ? openChat(item.job) : null)}
-                disabled={!item.job}
+                onPress={() => openChat(item.sr)}
+                disabled={!item?.sr}
               >
                 <Text style={styles.btnPrimaryText}>
-                  {item.job ? "Åbn chat" : "Henter…"}
+                  {item?.sr ? "Åbn chat" : "Henter…"}
                 </Text>
               </TouchableOpacity>
             </View>

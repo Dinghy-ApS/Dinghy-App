@@ -430,4 +430,183 @@ logoutGhost: {
   borderColor: COLORS.dangerBorder,
 },
 logoutGhostText: { color: COLORS.danger, fontWeight: "800", fontSize: 15, fontFamily: FONT_FAMILY },
+
+  /* ---------- Menu rows (undersider) ---------- */
+  menuRow: {
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+    ...ELEV,
+  },
+  menuRowDanger: { borderColor: COLORS.dangerBorder, backgroundColor: COLORS.dangerBg },
+  menuIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#E6F0FF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  menuIconWrapDanger: { backgroundColor: "#FFE4E6" },
+  menuTextWrap: { flex: 1 },
+  menuTitle: { fontWeight: "800", color: COLORS.ink, fontSize: 15, fontFamily: FONT_FAMILY },
+  menuTitleDanger: { color: COLORS.danger },
+  menuSubtitle: { marginTop: 2, color: COLORS.muted, fontSize: 12.5, fontFamily: FONT_FAMILY },
+  menuRightWrap: { flexDirection: "row", alignItems: "center", gap: 10 },
+  menuRightText: { color: COLORS.sub, fontFamily: FONT_FAMILY, fontWeight: "700" },
+
+  /* ---------- Profilkort (Airbnb-ish) ---------- */
+  profileCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    marginBottom: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    ...ELEV,
+  },
+  profileLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1, paddingRight: 12 },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#E5EAF5" },
+  avatarFallback: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#E6F0FF",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#D6E6FF",
+  },
+  avatarInitials: { fontFamily: FONT_FAMILY, fontWeight: "900", color: COLORS.accent, fontSize: 18 },
+  profileNameWrap: { flex: 1 },
+  profileName: { fontFamily: FONT_FAMILY, fontWeight: "900", color: COLORS.ink, fontSize: 16 },
+  profileBadgesRow: { marginTop: 6, flexDirection: "row", alignItems: "center" },
+
+  profileRight: { flexDirection: "column", alignItems: "flex-end", gap: 8 },
+  profileStat: { alignItems: "flex-end" },
+  profileStatValue: { fontFamily: FONT_FAMILY, fontWeight: "900", color: COLORS.ink, fontSize: 16 },
+  profileStatLabel: { fontFamily: FONT_FAMILY, color: COLORS.muted, fontSize: 12 },
+  profileDivider: { width: 54, height: 1, backgroundColor: COLORS.border, marginVertical: 2, alignSelf: "flex-end" },
+
+  /* ---------- Toast ---------- */
+  toastWrap: { position: "absolute", top: 8, left: 16, right: 16, zIndex: 999 },
+  toast: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    ...ELEV,
+  },
+  toastText: { flex: 1, fontFamily: FONT_FAMILY, fontWeight: "700" },
+
+  /* ---------- Chips (review filter) ---------- */
+  chipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 12,
+  },
+  chip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
+    ...ELEV,
+  },
+  chipActive: {
+    borderColor: "#BBD7FF",
+    backgroundColor: "#E6F0FF",
+  },
+  chipText: {
+    fontFamily: FONT_FAMILY,
+    fontWeight: "800",
+    color: COLORS.sub,
+    fontSize: 13,
+  },
+  chipTextActive: {
+    color: COLORS.accent,
+  },
+
+  /* ---------- Reviews ---------- */
+  reviewCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    marginBottom: 10,
+    ...ELEV,
+  },
+  reviewTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 10,
+  },
+  reviewTitle: {
+    fontFamily: FONT_FAMILY,
+    fontWeight: "900",
+    color: COLORS.ink,
+    fontSize: 15,
+  },
+  reviewMeta: {
+    marginTop: 3,
+    fontFamily: FONT_FAMILY,
+    color: COLORS.muted,
+    fontSize: 12.5,
+  },
+  reviewText: {
+    fontFamily: FONT_FAMILY,
+    color: COLORS.ink,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  reviewTextMuted: {
+    fontFamily: FONT_FAMILY,
+    color: COLORS.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    fontStyle: "italic",
+  },
+
+  /* ---------- Status pill (payouts) ---------- */
+  statusPill: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#D6E6FF",
+    backgroundColor: "#E6F0FF",
+  },
+  statusPillPending: {
+    borderColor: "#FDE68A",
+    backgroundColor: "#FEF3C7",
+  },
+  statusPillFailed: {
+    borderColor: COLORS.dangerBorder,
+    backgroundColor: COLORS.dangerBg,
+  },
+  statusPillText: {
+    fontFamily: FONT_FAMILY,
+    fontWeight: "900",
+    fontSize: 12,
+    color: COLORS.sub,
+  },
+
 });

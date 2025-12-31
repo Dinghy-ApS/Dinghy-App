@@ -1,0 +1,173 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { View, Text, FlatList, Pressable, Alert, ActivityIndicator } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "@react-navigation/native";
+
+import { supabase } from "../../../supabase";
+import { getBoats, deleteBoat } from "../../../services/boatsService";
+import styles, { colors } from "../../../styles/boatowners/profile/ownerBoatsStyles";
+
+function typeLabel(t) {
+  const s = String(t || "").toLowerCase();
+  if (s === "motorboat") return "Motorbåd";
+  if (s === "sailboat") return "Sejlbåd";
+  return "Båd";
+}
+
+export default function OwnerBoatsScreen({ navigation }) {
+  const [uid, setUid] = useState(null);
+
+  const [loading, setLoading] = useState(true);
+  const [boats, setBoats] = useState([]);
+  const [deletingId, setDeletingId] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (error) throw error;
+        if (!alive) return;
+        setUid(data?.user?.id || null);
+      } catch {
+        if (!alive) return;
+        setUid(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const fetchBoats = useCallback(async () => {
+    if (!uid) {
+      setBoats([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const list = await getBoats(uid);
+      setBoats(Array.isArray(list) ? list : []);
+    } catch (e) {
+      console.warn("[OwnerBoats] getBoats error:", e?.message || e);
+      setBoats([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [uid]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchBoats();
+    }, [fetchBoats])
+  );
+
+  const onAdd = () => navigation.navigate("OwnerBoatForm", { boatId: null });
+  const onEdit = (boatId) => navigation.navigate("OwnerBoatForm", { boatId });
+
+  const onDelete = (boat) => {
+    Alert.alert(
+      "Slet båd?",
+      `Vil du slette “${boat?.name || "båden"}”?`,
+      [
+        { text: "Annullér", style: "cancel" },
+        {
+          text: "Slet",
+          style: "destructive",
+          onPress: async () => {
+            if (!uid || !boat?.id) return;
+            try {
+              setDeletingId(String(boat.id));
+              await deleteBoat(uid, boat.id);
+              await fetchBoats();
+            } catch (e) {
+              Alert.alert("Fejl", e?.message || "Kunne ikke slette båden.");
+            } finally {
+              setDeletingId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+        <Text style={styles.muted}>Henter både…</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.headerRow}>
+        <Text style={styles.title}>Mine både</Text>
+
+        <Pressable onPress={onAdd} style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}>
+          <Ionicons name="add" size={18} color="#fff" />
+          <Text style={styles.addBtnText}>Tilføj</Text>
+        </Pressable>
+      </View>
+
+      {boats.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>Ingen både endnu</Text>
+          <Text style={styles.emptyText}>Tilføj din første båd for at kunne oprette opgaver.</Text>
+
+          <Pressable onPress={onAdd} style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}>
+            <Text style={styles.primaryBtnText}>Tilføj båd</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <FlatList
+          data={boats}
+          keyExtractor={(it) => String(it.id)}
+          contentContainerStyle={{ paddingBottom: 16 }}
+          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+          renderItem={({ item }) => {
+            const deleting = String(item.id) === String(deletingId || "");
+            return (
+              <Pressable
+                onPress={() => onEdit(item.id)}
+                style={({ pressed }) => [styles.boatCard, pressed && styles.boatCardPressed]}
+              >
+                <View style={styles.boatTopRow}>
+                  <Text style={styles.boatName} numberOfLines={1}>
+                    {item?.name || "Uden navn"}
+                  </Text>
+
+                  <View style={styles.pill}>
+                    <Text style={styles.pillText}>{typeLabel(item?.type)}</Text>
+                  </View>
+                </View>
+
+                {!!item?.model && <Text style={styles.boatMeta}>Model: {item.model}</Text>}
+
+                <View style={styles.actionsRow}>
+                  <Pressable onPress={() => onEdit(item.id)} style={styles.actionBtn}>
+                    <Ionicons name="create-outline" size={16} color={colors.primary} />
+                    <Text style={styles.actionText}>Redigér</Text>
+                  </Pressable>
+
+                  <Pressable onPress={() => onDelete(item)} style={[styles.actionBtn, styles.actionDanger]} disabled={deleting}>
+                    {deleting ? (
+                      <ActivityIndicator />
+                    ) : (
+                      <>
+                        <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                        <Text style={[styles.actionText, { color: colors.danger }]}>Slet</Text>
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              </Pressable>
+            );
+          }}
+        />
+      )}
+    </View>
+  );
+}

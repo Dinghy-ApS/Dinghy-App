@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+// /components/shared/ChatScreen.js
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -8,36 +9,18 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  SafeAreaView,
+  Alert,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRoute, useNavigation } from "@react-navigation/native";
-import { auth } from "../../firebase";
-import { listenMessages, sendMessage, startChat } from "../../services/chatService";
+import { supabase } from "../../supabase";
+import { listenMessages, sendMessage, startConversation } from "../../services/chatService";
 import styles from "../../styles/shared/chatScreenStyles";
 
-/* ===== Helpers ===== */
 function toDateMaybe(v) {
   if (!v) return null;
-  if (typeof v?.toDate === "function") {
-    const d = v.toDate();
-    return isNaN(d) ? null : d;
-  }
-  if (typeof v === "object" && typeof v.seconds === "number") {
-    const ms = v.seconds * 1000 + Math.floor((v.nanoseconds || 0) / 1e6);
-    const d = new Date(ms);
-    return isNaN(d) ? null : d;
-  }
-  if (typeof v === "number") {
-    const ms = v < 1e12 ? v * 1000 : v;
-    const d = new Date(ms);
-    return isNaN(d) ? null : d;
-  }
-  if (typeof v === "string") {
-    const d = new Date(v);
-    return isNaN(d) ? null : d;
-  }
-  if (v instanceof Date) return isNaN(v) ? null : v;
-  return null;
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
 }
 
 function timeLabel(ts) {
@@ -46,77 +29,133 @@ function timeLabel(ts) {
   return new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" }).format(d);
 }
 
-/* ===== Component ===== */
 export default function ChatScreen() {
   const route = useRoute();
   const navigation = useNavigation();
-  const me = auth.currentUser;
-  const myId = me?.uid || null;
 
-  const { chatId: chatIdFromRoute, jobId, ownerId, providerId, otherName } = route.params || {};
+  const { chatId: chatIdFromRoute, jobId, ownerId, providerId, otherName } =
+    route.params || {};
+
+  const [myId, setMyId] = useState(null);
 
   const [chatId, setChatId] = useState(chatIdFromRoute || null);
   const [messages, setMessages] = useState([]);
   const [pending, setPending] = useState(true);
   const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+
   const flatRef = useRef(null);
 
   useEffect(() => {
     if (otherName) navigation.setOptions({ title: otherName });
   }, [otherName, navigation]);
 
+  // auth
   useEffect(() => {
+    let alive = true;
+
+    const load = async () => {
+      const { data, error } = await supabase.auth.getUser();
+      if (!alive) return;
+      if (error) {
+        console.warn("[ChatScreen] getUser error:", error.message);
+        setMyId(null);
+        return;
+      }
+      setMyId(data?.user?.id ?? null);
+    };
+
+    load();
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!alive) return;
+      setMyId(session?.user?.id ?? null);
+    });
+
+    return () => {
+      alive = false;
+      sub?.subscription?.unsubscribe?.();
+    };
+  }, []);
+
+  // init chat + listen
+  useEffect(() => {
+    if (!myId) return;
+
     let unsub = null;
     let cancelled = false;
 
-    async function ensureChatAndListen() {
+    async function boot() {
       try {
         setPending(true);
-        let id = chatIdFromRoute;
+
+        let id = chatIdFromRoute || null;
 
         if (!id) {
           if (!jobId || !ownerId || !providerId) {
             throw new Error("Mangler chatId eller (jobId, ownerId, providerId).");
           }
-          id = await startChat(jobId, ownerId, providerId);
+          id = await startConversation(jobId, ownerId, providerId);
         }
 
         if (cancelled) return;
+
         setChatId(id);
 
-        unsub = listenMessages(id, (rows) => {
-          setMessages(rows);
-          setPending(false);
-          setTimeout(() => {
-            try {
-              flatRef.current?.scrollToEnd?.({ animated: true });
-            } catch {}
-          }, 50);
-        });
+        unsub = listenMessages(
+          id,
+          (rows) => {
+            setMessages(Array.isArray(rows) ? rows : []);
+            setPending(false);
+            setTimeout(() => {
+              try {
+                flatRef.current?.scrollToEnd?.({ animated: true });
+              } catch {}
+            }, 50);
+          },
+          (err) => {
+            console.warn("[ChatScreen] listenMessages error:", err?.message || err);
+            setPending(false);
+          }
+        );
       } catch (e) {
-        console.log("Chat init fejl:", e);
+        console.warn("[ChatScreen] init error:", e?.message || e);
         setPending(false);
       }
     }
 
-    ensureChatAndListen();
+    boot();
+
     return () => {
       cancelled = true;
       if (typeof unsub === "function") unsub();
     };
-  }, [chatIdFromRoute, jobId, ownerId, providerId]);
+  }, [myId, chatIdFromRoute, jobId, ownerId, providerId]);
 
-  async function onSend() {
-    if (!chatId || !myId) return;
+  const onSend = useCallback(async () => {
+    if (!myId) {
+      Alert.alert("Ikke logget ind", "Log ind for at sende beskeder.");
+      return;
+    }
+    if (!chatId) {
+      Alert.alert("Samtale ikke klar", "Prøv igen om et øjeblik…");
+      return;
+    }
+
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed || sending) return;
+
     try {
+      setSending(true);
       setText("");
       await sendMessage(chatId, myId, trimmed);
     } catch (e) {
-      console.log("Send fejl:", e);
+      console.warn("[ChatScreen] send error:", e?.message || e);
+      Alert.alert("Fejl", e?.message || "Kunne ikke sende besked.");
+    } finally {
+      setSending(false);
     }
-  }
+  }, [chatId, myId, text, sending]);
 
   const renderItem = ({ item }) => {
     const mine = item.senderId === myId;
@@ -136,6 +175,8 @@ export default function ChatScreen() {
     );
   };
 
+  const disabledSend = !text.trim() || !myId || sending || !chatId;
+
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
@@ -143,7 +184,6 @@ export default function ChatScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={Platform.OS === "ios" ? 64 : 0}
       >
-        {/* Messages */}
         <View style={styles.flex1}>
           {pending ? (
             <View style={styles.center}>
@@ -154,15 +194,18 @@ export default function ChatScreen() {
             <FlatList
               ref={flatRef}
               data={messages}
-              keyExtractor={(it) => it.id}
+              keyExtractor={(it) => String(it.id)}
               renderItem={renderItem}
               contentContainerStyle={styles.listContent}
-              onContentSizeChange={() => flatRef.current?.scrollToEnd?.({ animated: true })}
+              onContentSizeChange={() => {
+                try {
+                  flatRef.current?.scrollToEnd?.({ animated: true });
+                } catch {}
+              }}
             />
           )}
         </View>
 
-        {/* Composer */}
         <View style={styles.composer}>
           <TextInput
             style={styles.input}
@@ -173,10 +216,10 @@ export default function ChatScreen() {
           />
           <TouchableOpacity
             onPress={onSend}
-            disabled={!text.trim()}
-            style={[styles.sendBtn, !text.trim() && styles.sendBtnDisabled]}
+            disabled={disabledSend}
+            style={[styles.sendBtn, disabledSend && styles.sendBtnDisabled]}
           >
-            <Text style={styles.sendBtnText}>Send</Text>
+            <Text style={styles.sendBtnText}>{sending ? "..." : "Send"}</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
