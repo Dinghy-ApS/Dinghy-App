@@ -13,8 +13,8 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import { getProviderPublicSummary, getAvailableServices } from "../../../services/providersService";
-import { recommendBid } from "../../../utils/recommendation";
-import styles, { sx } from "../../../styles/boatowners/requestBidsStyles";
+import { recommendBid } from "../../../utils/recommendation/recommendation";
+import styles, { sx } from "../../../styles/boatowners/requests/requestBidsStyles";
 
 const DKK = (n) =>
   Number.isFinite(Number(n))

@@ -18,9 +18,9 @@ import { StripeProvider } from "@stripe/stripe-react-native";
 import { CriiptoVerifyProvider } from "@criipto/verify-expo";
 
 /* Shared (auth) */
-import LoginScreen from "./components/shared/LoginScreen";
-import SignUpScreen from "./components/shared/SignUpScreen";
-import PasswordResetScreen from "./components/shared/PasswordResetScreen";
+import LoginScreen from "./components/shared/profile/LoginScreen";
+import SignUpScreen from "./components/shared/profile/SignUpScreen";
+import PasswordResetScreen from "./components/shared/profile/PasswordResetScreen";
 
 /* Owner payments */
 import PaymentPendingScreen from "./components/boatowners/payments/PaymentPendingScreen";
@@ -179,7 +179,7 @@ export default function App() {
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
-                      require("./components/mechanics/JobDetailScreen").default
+                      require("./components/mechanics/requests/JobDetailScreen").default
                     }
                   />
 
@@ -188,14 +188,14 @@ export default function App() {
                     name="MapPicker"
                     options={{ title: "Vælg placering" }}
                     getComponent={() =>
-                      require("./components/shared/MapPickerScreen").default
+                      require("./components/shared/maps/MapPickerScreen").default
                     }
                   />
 
                   <Stack.Screen
                     name="Chat"
                     options={{ title: "Chat" }}
-                    getComponent={() => require("./components/shared/ChatScreen").default}
+                    getComponent={() => require("./components/shared/chat/ChatScreen").default}
                   />
 
                   {/* ===== Payments ===== */}
@@ -221,6 +221,21 @@ export default function App() {
                       require("./components/boatowners/reviews/LeaveReviewScreen").default
                     }
                   />
+                  <Stack.Screen
+  name="OwnerHelpLegal"
+  options={{ title: "Hjælp & juridisk" }}
+  getComponent={() =>
+    require("./components/boatowners/profile/OwnerHelpLegalScreen").default
+  }
+/>
+
+<Stack.Screen
+  name="OwnerAccountSettings"
+  options={{ title: "Kontoindstillinger" }}
+  getComponent={() =>
+    require("./components/boatowners/profile/OwnerAccountSettingsScreen").default
+  }
+/>
                 </>
               ) : (
                 <>
@@ -228,7 +243,7 @@ export default function App() {
                     name="ProviderRoot"
                     options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/mechanics/ProviderTabs").default
+                      require("./components/mechanics/navigation/ProviderTabs").default
                     }
                   />
 
@@ -236,7 +251,7 @@ export default function App() {
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
-                      require("./components/mechanics/JobDetailScreen").default
+                      require("./components/mechanics/requests/JobDetailScreen").default
                     }
                   />
 
@@ -295,7 +310,7 @@ export default function App() {
                     name="MapPicker"
                     options={{ title: "Vælg placering" }}
                     getComponent={() =>
-                      require("./components/shared/MapPickerScreen").default
+                      require("./components/shared/maps/MapPickerScreen").default
                     }
                   />
 
@@ -303,14 +318,14 @@ export default function App() {
                     name="ChooseWork"
                     options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/mechanics/ChooseWorkScreen").default
+                      require("./components/mechanics/requests/ChooseWorkScreen").default
                     }
                   />
 
                   <Stack.Screen
                     name="Chat"
                     options={{ title: "Chat" }}
-                    getComponent={() => require("./components/shared/ChatScreen").default}
+                    getComponent={() => require("./components/shared/chat/ChatScreen").default}
                   />
                 </>
               )

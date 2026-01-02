@@ -15,7 +15,7 @@ import { useNavigation } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import { getAvailableServices } from "../../../services/providersService";
-import styles from "../../../styles/boatowners/ownerAssignedStyles";
+import styles from "../../../styles/boatowners/requests/ownerAssignedStyles";
 
 /* ---------- Helpers ---------- */
 function DKK(n) {

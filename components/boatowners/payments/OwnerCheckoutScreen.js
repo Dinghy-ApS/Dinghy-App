@@ -6,7 +6,7 @@ import { initPaymentSheet, presentPaymentSheet } from "@stripe/stripe-react-nati
 
 import { supabase } from "../../../supabase";
 import { createPaymentIntentForServiceRequest } from "../../../services/paymentsService";
-import styles from "../../../styles/boatowners/profile/ownerCheckoutStyles";
+import styles from "../../../styles/boatowners/payments/ownerCheckoutStyles";
 
 const DKK = (n) =>
   Number.isFinite(Number(n))

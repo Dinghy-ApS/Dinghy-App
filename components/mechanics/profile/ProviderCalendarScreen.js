@@ -14,7 +14,7 @@ import { Calendar, LocaleConfig } from "react-native-calendars";
 
 import { supabase } from "../../../supabase";
 import { getProviderJobs } from "../../../services/providersService";
-import styles, { calendarTheme, STATUS_COLORS } from "../../../styles/mechanics/providerCalendarStyles";
+import styles, { calendarTheme, STATUS_COLORS } from "../../../styles/mechanics/profile/providerCalendarStyles";
 
 /* ---------- Dansk lokalisering til kalender ---------- */
 LocaleConfig.locales.da = {

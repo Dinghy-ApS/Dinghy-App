@@ -24,7 +24,7 @@ import { getBoats } from "../../../services/boatsService";
 import { addRequest } from "../../../services/requestsService";
 import { getAvailableServices } from "../../../services/providersService";
 
-import styles, { colors } from "../../../styles/boatowners/newRequestStyles";
+import styles, { colors } from "../../../styles/boatowners/requests/newRequestStyles";
 
 /* -----------------------------
    Træ -> leaves

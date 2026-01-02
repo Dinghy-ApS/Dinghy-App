@@ -10,7 +10,7 @@ import {
 import { useNavigation } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
-import styles from "../../../styles/boatowners/requestsStyles";
+import styles from "../../../styles/boatowners/requests/requestsStyles";
 import { getAvailableServices } from "../../../services/providersService";
 import {
   listenOwnerRequestsSafe,

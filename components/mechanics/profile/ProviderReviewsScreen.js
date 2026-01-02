@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
-import styles, { COLORS } from "../../../styles/mechanics/providerProfileStyles";
+import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
 import { listenProviderReviews } from "../../../services/providersService";
 
 function Stars({ rating = 0 }) {

@@ -1,15 +1,16 @@
-import React, { useEffect, useState } from "react";
+// components/mechanics/profile/ProviderAccountSettingsScreen.js
+import React, { useEffect, useState, useCallback } from "react";
 import { View, Text, ScrollView, ActivityIndicator, Alert } from "react-native";
-import { Feather } from "@expo/vector-icons";
+
 import { supabase } from "../../../supabase";
-import styles from "../../../styles/mechanics/providerProfileStyles";
-import MenuRow from "../../shared/MenuRow";
-import DeleteAccountSection from "../../shared/DeleteAccountSection";
+import styles from "../../../styles/mechanics/profile/providerProfileStyles";
+
+import MenuRow from "../../shared/profile/MenuRow";
+import DeleteAccountSection from "../../shared/profile/DeleteAccountSection";
 
 import { getProviderProfile } from "../../../services/providersService";
 
 export default function ProviderAccountSettingsScreen({ navigation }) {
-  const [uid, setUid] = useState(null);
   const [email, setEmail] = useState(null);
   const [prov, setProv] = useState(null);
 
@@ -18,13 +19,15 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
 
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
-        const { data } = await supabase.auth.getUser();
+        const { data, error: uErr } = await supabase.auth.getUser();
+        if (uErr) throw uErr;
+
         const u = data?.user || null;
         if (!alive) return;
 
-        setUid(u?.id ?? null);
         setEmail(u?.email ?? null);
 
         if (!u?.id) {
@@ -34,6 +37,7 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
 
         const profile = await getProviderProfile(u.id).catch(() => ({}));
         if (!alive) return;
+
         setProv(profile || {});
       } catch (e) {
         if (!alive) return;
@@ -48,6 +52,13 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
       alive = false;
     };
   }, []);
+
+  const handleDeleted = useCallback(() => {
+    navigation.reset({
+      index: 0,
+      routes: [{ name: "LoginScreen" }],
+    });
+  }, [navigation]);
 
   if (loading) {
     return (
@@ -66,7 +77,8 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
     );
   }
 
-  const name = prov?.display_name || prov?.company_name || prov?.full_name || "Konto";
+  const name =
+    prov?.display_name || prov?.company_name || prov?.full_name || "Konto";
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -84,7 +96,12 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
         icon="user"
         title="Profiloplysninger"
         subtitle="Navn og profilbillede"
-        onPress={() => Alert.alert("Kommer snart", "Her kan vi senere tilføje redigering af navn og profilbillede.")}
+        onPress={() =>
+          Alert.alert(
+            "Kommer snart",
+            "Her kan vi senere tilføje redigering af navn og profilbillede."
+          )
+        }
       />
 
       <MenuRow
@@ -109,7 +126,11 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
       />
 
       <Text style={styles.sectionTitle}>Faresone</Text>
-      <DeleteAccountSection style={styles.deleteSectionSpacing} />
+
+      <DeleteAccountSection
+        style={styles.deleteSectionSpacing}
+        onDeleted={handleDeleted}
+      />
     </ScrollView>
   );
 }

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { View, Text, ActivityIndicator, TouchableOpacity, Alert } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { supabase } from "../../../supabase";
-import styles from "../../../styles/boatowners/profile/paymentPendingStyles";
+import styles from "../../../styles/boatowners/payments/paymentPendingStyles";
 
 function humanPaymentStatus(s) {
   const map = {

@@ -3,8 +3,8 @@ import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshCon
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../../../supabase";
-import styles, { COLORS } from "../../../styles/mechanics/providerProfileStyles";
-import ToastBanner from "../../shared/ToastBanner";
+import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
+import ToastBanner from "../../shared/profile/ToastBanner";
 
 import { getProviderProfile, getProviderPayouts } from "../../../services/providersService";
 import { connectCreateAccount, connectGetAccountLink } from "../../../services/stripeConnectService";

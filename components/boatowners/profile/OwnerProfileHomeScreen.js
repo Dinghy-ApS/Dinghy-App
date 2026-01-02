@@ -7,8 +7,6 @@ import {
   Image,
   Platform,
   ActionSheetIOS,
-  Linking,
-  TouchableOpacity,
   ScrollView,
   ActivityIndicator,
 } from "react-native";
@@ -19,17 +17,9 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../supabase";
-import DeleteAccountSection from "../../shared/DeleteAccountSection";
-import { logout } from "../../../services/authService";
 import { getBoats } from "../../../services/boatsService";
 import { listenOwnerRequestsSafe } from "../../../services/requestsService";
 import styles, { colors } from "../../../styles/boatowners/profile/ownerProfileHomeStyles";
-
-/* Link-konstanter */
-const SUPPORT_URL = "https://www.harborhub.me/";
-const PRIVACY_URL = "https://www.harborhub.me/privacy.html";
-const TERMS_URL = "https://www.harborhub.me/terms.html";
-const SUPPORT_EMAIL = "support@harborhub.me";
 
 const DKK = (n) =>
   Number.isFinite(Number(n))
@@ -41,7 +31,9 @@ const DKK = (n) =>
     : "—";
 
 function normalizeStatus(raw) {
-  const s = String(raw || "").trim().toLowerCase();
+  const s = String(raw || "")
+    .trim()
+    .toLowerCase();
   if (["open", "åben", "aaben", "aben"].includes(s)) return "open";
   if (["assigned", "tildelt"].includes(s)) return "assigned";
   if (["in_progress", "in-progress", "i_gang", "i-gang", "igang"].includes(s)) return "in_progress";
@@ -71,6 +63,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
 
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
         const { data } = await supabase.auth.getUser();
@@ -84,6 +77,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
         setPhotoURL(null);
       }
     })();
+
     return () => {
       alive = false;
     };
@@ -142,6 +136,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     const list = Array.isArray(requests) ? requests : [];
 
     const open = list.filter((r) => normalizeStatus(r?.status) === "open").length;
+
     const ongoing = list.filter((r) => {
       const s = normalizeStatus(r?.status);
       return s === "assigned" || s === "in_progress";
@@ -182,12 +177,14 @@ export default function OwnerProfileHomeScreen({ navigation }) {
       Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.");
       return null;
     }
+
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.85,
     });
+
     if (res.canceled) return null;
     return res.assets?.[0]?.uri || null;
   }
@@ -198,11 +195,13 @@ export default function OwnerProfileHomeScreen({ navigation }) {
       Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
       return null;
     }
+
     const res = await ImagePicker.launchCameraAsync({
       allowsEditing: true,
       quality: 0.85,
       aspect: [1, 1],
     });
+
     if (res.canceled) return null;
     return res.assets?.[0]?.uri || null;
   }
@@ -229,8 +228,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     const url = pub?.publicUrl || null;
     if (!url) throw new Error("Kunne ikke hente public URL til avatar.");
 
-    const bust = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
-    return bust;
+    return `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
   }
 
   async function handlePickAvatar() {
@@ -297,18 +295,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     }
   }
 
-  const handleLogout = async () => {
-    try {
-      await logout();
-      Alert.alert("Logget ud", "Du er nu logget ud.");
-    } catch (err) {
-      console.error("Fejl ved log ud:", err);
-      Alert.alert("Fejl", "Kunne ikke logge ud, prøv igen.");
-    }
-  };
-
   const bottomPad = tabBarHeight + insets.bottom + 16;
-  const openURL = (url) => Linking.openURL(url);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -331,6 +318,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
             ) : (
               <Text style={styles.avatarInitials}>{initials}</Text>
             )}
+
             <View style={styles.avatarEditBadge}>
               <View style={styles.avatarEditCircle}>
                 <Ionicons name="camera" size={13} color={colors.primary} />
@@ -359,26 +347,20 @@ export default function OwnerProfileHomeScreen({ navigation }) {
             <StatBox label="Både" value={String(boatsCount)} loading={loadingStats} />
             <StatBox label="Åbne" value={String(stats.open)} loading={loadingStats} />
           </View>
+
           <View style={styles.statsRow}>
             <StatBox label="I gang" value={String(stats.ongoing)} loading={loadingStats} />
             <StatBox label="Afsluttet" value={String(stats.done)} loading={loadingStats} />
           </View>
+
           <View style={[styles.statsRow, { marginTop: 10 }]}>
-            <StatBoxWide
-              label="Betalt i alt"
-              value={DKK(stats.paidTotal)}
-              loading={loadingStats}
-            />
+            <StatBoxWide label="Betalt i alt" value={DKK(stats.paidTotal)} loading={loadingStats} />
           </View>
         </View>
 
         {/* Menu */}
         <View style={styles.card}>
-          <MenuRow
-            icon="boat-outline"
-            label="Mine både"
-            onPress={() => navigation.navigate("OwnerBoats")}
-          />
+          <MenuRow icon="boat-outline" label="Mine både" onPress={() => navigation.navigate("OwnerBoats")} />
           <Separator />
           <MenuRow
             icon="checkmark-done-outline"
@@ -391,42 +373,19 @@ export default function OwnerProfileHomeScreen({ navigation }) {
             label="Chatbot"
             onPress={() => navigation.navigate("OwnerChatBot")}
           />
+          <Separator />
+          <MenuRow
+            icon="help-circle-outline"
+            label="Hjælp & juridisk"
+            onPress={() => navigation.navigate("OwnerHelpLegal")}
+          />
+          <Separator />
+          <MenuRow
+            icon="settings-outline"
+            label="Kontoindstillinger"
+            onPress={() => navigation.navigate("OwnerAccountSettings")}
+          />
         </View>
-
-        {/* Hjælp & juridisk */}
-        <View style={[styles.card, styles.cardSpacer]}>
-          <Text style={styles.helpTitle}>Hjælp & juridisk</Text>
-
-          <View style={styles.supportRow}>
-            <TouchableOpacity onPress={() => openURL(SUPPORT_URL)} style={styles.supportBtn}>
-              <Text style={styles.supportBtnText}>Support</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => openURL(PRIVACY_URL)} style={styles.supportBtn}>
-              <Text style={styles.supportBtnText}>Privatliv</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => openURL(TERMS_URL)} style={styles.supportBtn}>
-              <Text style={styles.supportBtnText}>Vilkår</Text>
-            </TouchableOpacity>
-          </View>
-
-          <Pressable onPress={() => openURL(`mailto:${SUPPORT_EMAIL}`)} style={styles.supportEmailLink}>
-            <Text style={styles.supportEmailText}>Skriv til {SUPPORT_EMAIL}</Text>
-          </Pressable>
-        </View>
-
-        {/* Log ud */}
-        <View style={styles.logoutCard}>
-          <Pressable
-            onPress={handleLogout}
-            style={({ pressed }) => [styles.logoutGhost, pressed && styles.logoutGhostPressed]}
-          >
-            <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-            <Text style={styles.logoutGhostText}>Log ud</Text>
-          </Pressable>
-        </View>
-
-        {/* Slet konto */}
-        <DeleteAccountSection style={styles.deleteSection} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -443,8 +402,15 @@ function MenuRow({ icon, label, onPress }) {
       <View style={styles.itemIconWrap}>
         <Ionicons name={icon} size={18} color={colors.primary} />
       </View>
+
       <Text style={styles.itemLabel}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.iconMuted} style={styles.itemChevron} />
+
+      <Ionicons
+        name="chevron-forward"
+        size={18}
+        color={colors.iconMuted}
+        style={styles.itemChevron}
+      />
     </Pressable>
   );
 }

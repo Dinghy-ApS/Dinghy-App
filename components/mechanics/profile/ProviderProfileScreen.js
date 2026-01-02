@@ -3,9 +3,9 @@ import { View, Text, ActivityIndicator, ScrollView, Alert, Image, TouchableOpaci
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../../../supabase";
-import styles, { COLORS } from "../../../styles/mechanics/providerProfileStyles";
-import MenuRow from "../../shared/MenuRow";
-import ToastBanner from "../../shared/ToastBanner";
+import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
+import MenuRow from "../../shared/profile/MenuRow";
+import ToastBanner from "../../shared/profile/ToastBanner";
 
 import { logout } from "../../../services/authService";
 import {

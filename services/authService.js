@@ -15,6 +15,7 @@ import * as Linking from "expo-linking";
  * - onAuthStateChange
  * - ensureProfileRow
  * - getUserRole
+ * - deleteAccountPermanently   ✅ NEW
  */
 
 /* -------------------------
@@ -47,10 +48,7 @@ function cleanStr(v) {
  * - RLS skal tillade select/insert/update for id = auth.uid()
  * - OnConflict: "id" matcher jeres primary key
  */
-export async function ensureProfileRow(
-  userId,
-  { fullName, role, phone, email } = {}
-) {
+export async function ensureProfileRow(userId, { fullName, role, phone, email } = {}) {
   if (!userId) return null;
 
   const payload = {
@@ -89,7 +87,6 @@ export async function getUserRole(userId) {
     .eq("id", userId)
     .maybeSingle();
 
-  // Hvis RLS eller row mangler, returner null og lad appen håndtere det
   if (error) return null;
   return data?.role ?? null;
 }
@@ -120,7 +117,6 @@ export async function signUpUser(email, password, fullName, role, phone) {
 
   throwIfError(error);
 
-  // ✅ Sørg for profiles-row (RLS skal tillade det)
   const userId = data?.user?.id || data?.session?.user?.id || null;
   if (userId) {
     try {
@@ -131,8 +127,6 @@ export async function signUpUser(email, password, fullName, role, phone) {
         email: cleanEmail,
       });
     } catch (e) {
-      // Signup kan stadig være “ok” hvis email confirmation er på (session=null),
-      // men vi logger fordi det kan give problemer senere.
       console.warn("[authService] ensureProfileRow on signup failed:", e?.message || e);
     }
   }
@@ -152,7 +146,6 @@ export async function signIn(email, password) {
 
   throwIfError(error);
 
-  // ✅ Ved login: sørg for profiles-row findes, men overskriv ikke eksisterende værdier
   const u = data?.user;
   if (u?.id) {
     const meta = u.user_metadata || {};
@@ -168,10 +161,7 @@ export async function signIn(email, password) {
         email: u.email || cleanEmail,
       });
     } catch (e) {
-      console.warn(
-        "[authService] ensureProfileRow on login failed:",
-        e?.message || e
-      );
+      console.warn("[authService] ensureProfileRow on login failed:", e?.message || e);
     }
   }
 
@@ -191,7 +181,6 @@ export async function getSession() {
 }
 
 export async function getCurrentUser() {
-  // getUser() læser fra session (og kan refreshe)
   const { data, error } = await supabase.auth.getUser();
   throwIfError(error);
   return data?.user ?? null;
@@ -227,7 +216,6 @@ export async function updatePassword(newPassword) {
 
   throwIfError(error);
 
-  // (valgfrit) sørg for profile row stadig findes
   const userId = data?.user?.id ?? null;
   if (userId) {
     try {
@@ -246,4 +234,33 @@ export function onAuthStateChange(callback) {
     callback?.(event, session);
   });
   return data.subscription;
+}
+
+/* -------------------------
+   ✅ Delete account (Edge Function)
+-------------------------- */
+export async function deleteAccountPermanently() {
+  // Sørg for at vi har en session/token
+  const session = await getSession();
+  const token = session?.access_token;
+  if (!token) throw new Error("Du er ikke logget ind.");
+
+  // Kald edge function (sender token eksplicit for at undgå "not authorized" edge cases)
+  const { data, error } = await supabase.functions.invoke("delete-user-data", {
+    body: { confirm: true },
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (error) {
+    throw new Error(error.message || "Sletning fejlede.");
+  }
+
+  // Brugeren kan være slettet server-side, så signOut kan give error – men vi vil altid rydde lokalt.
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // ignore
+  }
+
+  return data;
 }

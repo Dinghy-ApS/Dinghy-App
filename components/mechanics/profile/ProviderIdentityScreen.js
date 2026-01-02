@@ -4,8 +4,8 @@ import { Feather } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import Constants from "expo-constants";
 import { useCriiptoVerify } from "@criipto/verify-expo";
-import styles, { COLORS } from "../../../styles/mechanics/providerProfileStyles";
-import ToastBanner from "../../shared/ToastBanner";
+import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
+import ToastBanner from "../../shared/profile/ToastBanner";
 
 import { supabase } from "../../../supabase";
 import { getProviderProfile, saveProviderProfile } from "../../../services/providersService";
