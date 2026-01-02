@@ -3,3 +3,5 @@ https://studentcbs.sharepoint.com/:w:/r/sites/Studiegruppen32/_layouts/15/Doc2.a
 
 
 xcrun simctl openurl booted "harborhub://auth/reset" 
+
+bruh
