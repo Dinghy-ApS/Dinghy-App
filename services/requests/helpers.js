@@ -4,6 +4,27 @@ export function safeArray(x) {
   return Array.isArray(x) ? x : [];
 }
 
+export function toNumberOrNull(v) {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function toIntOrNull(v) {
+  const n = typeof v === "number" ? v : Number.parseInt(String(v), 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function toIsoOrNull(v) {
+  if (!v) return null;
+  try {
+    const d = v instanceof Date ? v : new Date(v);
+    const t = d.getTime();
+    return Number.isFinite(t) ? d.toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeSupabaseError(error, fallbackMsg = "Ukendt fejl") {
   if (!error) return null;
 
