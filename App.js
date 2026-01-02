@@ -3,7 +3,6 @@ import "react-native-gesture-handler";
 
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import * as Linking from "expo-linking";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import Constants from "expo-constants";
@@ -17,10 +16,14 @@ import { StripeProvider } from "@stripe/stripe-react-native";
 /* Criipto */
 import { CriiptoVerifyProvider } from "@criipto/verify-expo";
 
+/* Linking config (flyttet ud af App.js) */
+import { linking as linkingConfig } from "./navigation/linking";
+
 /* Shared (auth) */
 import LoginScreen from "./components/shared/profile/LoginScreen";
 import SignUpScreen from "./components/shared/profile/SignUpScreen";
 import PasswordResetScreen from "./components/shared/profile/PasswordResetScreen";
+import NewPasswordScreen from "./components/shared/profile/NewPasswordScreen";
 
 /* Owner payments */
 import PaymentPendingScreen from "./components/boatowners/payments/PaymentPendingScreen";
@@ -40,10 +43,6 @@ const CRIIPTO_CLIENT_ID =
   extra.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || "";
 
 const Stack = createNativeStackNavigator();
-
-const linking = {
-  prefixes: [Linking.createURL("/"), "harborhub://"],
-};
 
 export default function App() {
   const [initializing, setInitializing] = useState(true);
@@ -106,7 +105,7 @@ export default function App() {
         publishableKey={STRIPE_PUBLISHABLE_KEY}
         merchantIdentifier="merchant.com.harborhub.test"
       >
-        <NavigationContainer linking={linking}>
+        <NavigationContainer linking={linkingConfig}>
           <Stack.Navigator
             screenOptions={{
               headerShadowVisible: false,
@@ -221,21 +220,22 @@ export default function App() {
                       require("./components/boatowners/reviews/LeaveReviewScreen").default
                     }
                   />
-                  <Stack.Screen
-  name="OwnerHelpLegal"
-  options={{ title: "Hjælp & juridisk" }}
-  getComponent={() =>
-    require("./components/boatowners/profile/OwnerHelpLegalScreen").default
-  }
-/>
 
-<Stack.Screen
-  name="OwnerAccountSettings"
-  options={{ title: "Kontoindstillinger" }}
-  getComponent={() =>
-    require("./components/boatowners/profile/OwnerAccountSettingsScreen").default
-  }
-/>
+                  <Stack.Screen
+                    name="OwnerHelpLegal"
+                    options={{ title: "Hjælp & juridisk" }}
+                    getComponent={() =>
+                      require("./components/boatowners/profile/OwnerHelpLegalScreen").default
+                    }
+                  />
+
+                  <Stack.Screen
+                    name="OwnerAccountSettings"
+                    options={{ title: "Kontoindstillinger" }}
+                    getComponent={() =>
+                      require("./components/boatowners/profile/OwnerAccountSettingsScreen").default
+                    }
+                  />
                 </>
               ) : (
                 <>
@@ -270,6 +270,7 @@ export default function App() {
                       require("./components/mechanics/profile/ProviderPayoutsScreen").default
                     }
                   />
+
                   <Stack.Screen
                     name="ProviderReviews"
                     options={{ title: "Anmeldelser" }}
@@ -277,6 +278,7 @@ export default function App() {
                       require("./components/mechanics/profile/ProviderReviewsScreen").default
                     }
                   />
+
                   <Stack.Screen
                     name="ProviderCompletedJobs"
                     options={{ title: "Færdige jobs" }}
@@ -284,6 +286,7 @@ export default function App() {
                       require("./components/mechanics/profile/ProviderCompletedJobsScreen").default
                     }
                   />
+
                   <Stack.Screen
                     name="ProviderIdentity"
                     options={{ title: "Identitet" }}
@@ -291,6 +294,7 @@ export default function App() {
                       require("./components/mechanics/profile/ProviderIdentityScreen").default
                     }
                   />
+
                   <Stack.Screen
                     name="ProviderAccountSettings"
                     options={{ title: "Kontoinstillinger" }}
@@ -298,6 +302,7 @@ export default function App() {
                       require("./components/mechanics/profile/ProviderAccountSettingsScreen").default
                     }
                   />
+
                   <Stack.Screen
                     name="ProviderHelpLegal"
                     options={{ title: "Hjælp & juridisk" }}
@@ -348,6 +353,13 @@ export default function App() {
                 />
               </>
             )}
+
+            {/* VIGTIGT: Altid tilgængelig for deep links */}
+            <Stack.Screen
+              name="NewPassword"
+              component={NewPasswordScreen}
+              options={{ title: "Ny adgangskode" }}
+            />
           </Stack.Navigator>
         </NavigationContainer>
       </StripeProvider>

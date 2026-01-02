@@ -1,0 +1,68 @@
+import { supabase } from "../../supabase";
+import { T } from "./tables";
+import { throwIfError } from "./helpers";
+import { attachReviewFlagToRows } from "./reviewFlags";
+import { toServiceRequestInsert, normalizeRequestRowForUI } from "./normalize";
+
+export async function addRequest(ownerId, boatId, data) {
+  if (!ownerId) throw new Error("Mangler ownerId.");
+  if (!boatId) throw new Error("Mangler boatId.");
+
+  const insertRow = toServiceRequestInsert(ownerId, boatId, data);
+
+  const { data: row, error } = await supabase
+    .from(T.serviceRequests)
+    .insert(insertRow)
+    .select("id,image_url")
+    .single();
+
+  throwIfError(error, "Kunne ikke oprette opgaven");
+  return row?.id;
+}
+
+export async function getRequestsByOwner(ownerId) {
+  if (!ownerId) return [];
+
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .select("*")
+    .eq("owner_id", ownerId)
+    .order("created_at", { ascending: false })
+    .limit(500);
+
+  throwIfError(error, "Kunne ikke hente opgaver");
+
+  const withFlags = await attachReviewFlagToRows(data);
+  return withFlags.map(normalizeRequestRowForUI);
+}
+
+export async function getServiceRequest(id) {
+  if (!id) return null;
+
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  throwIfError(error, "Kunne ikke hente opgaven");
+  if (!data) return null;
+
+  const withFlags = await attachReviewFlagToRows([data]);
+  return normalizeRequestRowForUI(withFlags[0]);
+}
+
+export async function getOpenRequests(max = 100) {
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .select("*")
+    .eq("status", "open")
+    .is("provider_id", null)
+    .order("created_at", { ascending: false })
+    .limit(max);
+
+  throwIfError(error, "Kunne ikke hente åbne opgaver");
+
+  const withFlags = await attachReviewFlagToRows(data);
+  return withFlags.map(normalizeRequestRowForUI);
+}
