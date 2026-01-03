@@ -69,27 +69,31 @@ function contentTypeFromExt(ext) {
  *
  * ✅ Blob upload (ingen base64 memory issues på iOS)
  */
-async function uploadImageToSupabase(imageAsset, ownerId) {
+async function uploadImageToSupabase(imageAsset, ownerId, requestId) {
   if (!imageAsset?.uri) return null;
   if (!ownerId) throw new Error("Mangler ownerId til upload.");
+  if (!requestId) throw new Error("Mangler requestId til upload.");
 
   const ext = guessExtFromUri(imageAsset.uri);
   const contentType = contentTypeFromExt(ext);
 
-  const filePath = `${ownerId}/${Date.now()}.${ext}`;
+  // VIGTIGT: første folder = ownerId pga storage policy
+  const filePath = `${ownerId}/${requestId}/${Date.now()}.${ext}`;
 
   const resp = await fetch(imageAsset.uri);
-  const blob = await resp.blob();
+  const arrayBuffer = await resp.arrayBuffer();
 
-  const { error } = await supabase.storage.from(REQUESTS_BUCKET).upload(filePath, blob, {
+  const { error } = await supabase.storage
+  .from(REQUESTS_BUCKET)
+  .upload(filePath, arrayBuffer, {
     contentType,
-    upsert: false, // vigtig til debug
+    upsert: false,
     cacheControl: "3600",
   });
 
   if (error) throw error;
 
-  return filePath;
+  return filePath; // storage path
 }
 
 export default function NewRequestScreen({ navigation, route }) {
@@ -352,12 +356,6 @@ export default function NewRequestScreen({ navigation, route }) {
       const uid = uData?.user?.id;
       if (!uid) throw new Error("Ikke logget ind.");
 
-      // ✅ upload 1 gang
-      let imagePath = null;
-      if (imageAsset?.uri) {
-        imagePath = await uploadImageToSupabase(imageAsset, uid);
-      }
-
       const location = {
         lat: picked.lat,
         lng: picked.lng,
@@ -380,10 +378,30 @@ export default function NewRequestScreen({ navigation, route }) {
         deadlineType: selectedOption,
         specificTime: isSpecificTime ? selectedTime : null,
         status: "open",
-        image_url: imagePath, // ✅ gem storage path
+        image_url: null, // ✅ gem storage path
         location,
       };
 
+      const requestId = await addRequest(uid, boatId, reqPayload);
+if (!requestId) throw new Error("Kunne ikke få requestId tilbage fra addRequest.");
+
+if (imageAsset?.uri) {
+  const imagePath = await uploadImageToSupabase(imageAsset, uid, requestId);
+
+  const { error: updErr } = await supabase
+    .from("service_requests")
+    .update({ image_url: imagePath })
+    .eq("id", requestId);
+
+  if (updErr) throw updErr;
+}
+
+Alert.alert("Succes", "Opgave oprettet!", [
+  {
+    text: "OK",
+    onPress: () => navigation.navigate("OwnerRoot", { screen: "Requests" }),
+  },
+]);
       // ✅ debug der ALTID ses
       Alert.alert("DEBUG image_url", String(reqPayload.image_url));
 
