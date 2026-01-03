@@ -1,670 +1,564 @@
-// /components/mechanics/JobsFeedScreen.js
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  SafeAreaView,
   View,
   Text,
   FlatList,
-  TouchableOpacity,
   ActivityIndicator,
+  TouchableOpacity,
+  Alert,
+  ScrollView,
+  Dimensions,
   RefreshControl,
-  Image,
 } from "react-native";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import MapView, { Marker, Callout } from "react-native-maps";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import MapView, { Marker } from "react-native-maps";
 
-import { supabase } from "../../../../supabase";
 import styles from "../../../../styles/mechanics/requests/requestsfeed/jobsFeedStyles";
+import JobCard from "../JobCard";
+import JobsSearchModal from "./JobsSearchModal";
+
+import {
+  DKK,
+  getCurrentUserId,
+  getServiceCatalogMap,
+  listOpenJobs,
+  normalizeServiceRequest,
+  shortLocationLabel,
+} from "../../../../services/requestsService";
+
 import { getProviderProfile } from "../../../../services/providersService";
 
-const REQUESTS_BUCKET = "requests";
+/** Kategori labels (root id -> label) */
+const ROOT_LABELS = {
+  engine: "Motor",
+  hull: "Skrog",
+  electrical: "El",
+  rigging: "Rig & sejl",
+  winter: "Vinteropbevaring",
+  plumbing: "Vand & gas",
+  nav: "Elektronik",
+  cleaning: "Rengøring & klargøring",
+  misc: "Diverse",
+};
 
-function isHttpUrl(x) {
-  return typeof x === "string" && /^https?:\/\//i.test(x);
+function rootIdFromServiceType(serviceType) {
+  const s = String(serviceType || "");
+  if (!s) return "misc";
+  const root = s.split(".")[0];
+  return root || "misc";
 }
 
-async function resolveImageUrl(pathOrUrl) {
-  if (!pathOrUrl) return null;
-  if (isHttpUrl(pathOrUrl)) return pathOrUrl;
-
-  // 1) Prøv signed (virker til private buckets)
-  const { data: signed, error: sErr } = await supabase.storage
-    .from(REQUESTS_BUCKET)
-    .createSignedUrl(pathOrUrl, 60 * 60);
-
-  if (!sErr && signed?.signedUrl) return signed.signedUrl;
-
-  // 2) Fallback public url (hvis bucket er public)
-  const { data: pub } = supabase.storage.from(REQUESTS_BUCKET).getPublicUrl(pathOrUrl);
-  return pub?.publicUrl ?? null;
+function formatYmd(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-function RequestImage({ value, style }) {
-  const [uri, setUri] = React.useState(null);
-
-  React.useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      try {
-        const u = await resolveImageUrl(value);
-        if (alive) setUri(u);
-      } catch {
-        if (alive) setUri(null);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, [value]);
-
-  if (!uri) return null;
-
-  return <Image source={{ uri }} style={style} resizeMode="cover" />;
+function parseYmd(value) {
+  const s = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(`${s}T00:00:00.000Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/* ---------- Helpers ---------- */
-function DKK(n) {
-  return Number.isFinite(Number(n))
-    ? new Intl.NumberFormat("da-DK", {
-        style: "currency",
-        currency: "DKK",
-        maximumFractionDigits: 0,
-      }).format(Number(n))
-    : "—";
-}
-
-function haversineKm(a, b) {
-  if (!a || !b) return null;
+function haversineKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
-  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
-  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
-  const lat1 = (a.lat * Math.PI) / 180;
-  const lat2 = (b.lat * Math.PI) / 180;
-  const x =
+  const toRad = (x) => (x * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
 }
 
-function formatDistanceKm(km) {
-  if (km == null) return "Ukendt afstand";
-  if (km < 1) return "< 1 km";
-  return `~${Math.round(km)} km`;
-}
+const DEFAULT_FILTERS = {
+  where: "", // område/destination
+  flexOnly: false,
+  deadlineYmd: "", // YYYY-MM-DD
+  rootIds: [], // ["engine","electrical",...]
+};
 
-function toMillis(ts) {
-  if (!ts) return 0;
-  if (typeof ts === "number") return ts;
-  if (typeof ts === "string") {
-    const d = new Date(ts);
-    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
-  }
-  return 0;
-}
+function applyAllFilters({ items, provider, filters }) {
+  const q = String(filters?.where || "").trim().toLowerCase();
+  const dateFilter = parseYmd(filters?.deadlineYmd);
 
-function safeJson(obj) {
-  return obj && typeof obj === "object" ? obj : {};
-}
+  const hasRadius =
+    provider?.geo &&
+    Number.isFinite(Number(provider.geo.lat)) &&
+    Number.isFinite(Number(provider.geo.lng)) &&
+    Number.isFinite(Number(provider.km)) &&
+    Number(provider.km) > 0;
 
-/** Robust geo-udtræk (til providers + requests) */
-function pickGeo(obj) {
-  const o = safeJson(obj);
-  const g =
-    o?.base?.geo ||
-    o?.geo ||
-    o?.location ||
-    o?.workLocation ||
-    o?.work_location ||
-    null;
+  const providerServices =
+    Array.isArray(provider?.services) && provider.services.length > 0
+      ? new Set(provider.services.map(String))
+      : null;
 
-  if (!g) return null;
+  const rootSet =
+    Array.isArray(filters?.rootIds) && filters.rootIds.length > 0
+      ? new Set(filters.rootIds)
+      : null;
 
-  const lat =
-    Number.isFinite(g.lat) ? g.lat : Number.isFinite(g.latitude) ? g.latitude : null;
-  const lng =
-    Number.isFinite(g.lng) ? g.lng : Number.isFinite(g.longitude) ? g.longitude : null;
-
-  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-}
-
-/** Flatten service catalog -> [{id,name}] */
-function flattenLeaves(nodes, acc = []) {
-  if (!Array.isArray(nodes)) return acc;
-  for (const n of nodes) {
-    if (!n) continue;
-    if (Array.isArray(n.children) && n.children.length) {
-      flattenLeaves(n.children, acc);
-    } else if (n?.id && n?.name) {
-      acc.push({ id: String(n.id), name: String(n.name) });
+  return (items || []).filter((j) => {
+    // provider selected leaf services
+    if (providerServices && j?.service_type) {
+      if (!providerServices.has(String(j.service_type))) return false;
     }
-  }
-  return acc;
-}
 
-/**
- * Normaliser en service_request row fra Supabase til et “feed-item”.
- * Vi bruger payload til ekstra felter (geo, service_type, budget, deadline, image, boat_id…)
- */
-function normalizeRequestRow(r) {
-  const payload = safeJson(r?.payload);
+    // root category filter
+    if (rootSet) {
+      if (!rootSet.has(j.rootId || "misc")) return false;
+    }
 
-  // geo kan ligge i payload.geo / payload.location / payload.address_geo osv.
-  const reqGeo =
-    pickGeo(payload) ||
-    pickGeo(r) ||
-    (payload?.address_geo ? pickGeo(payload.address_geo) : null);
+    // radius filter
+    if (hasRadius) {
+      const loc = j.locationParsed;
+      if (!loc) return false;
+      const dist = haversineKm(
+        Number(provider.geo.lat),
+        Number(provider.geo.lng),
+        Number(loc.lat),
+        Number(loc.lng)
+      );
+      if (!Number.isFinite(dist) || dist > Number(provider.km)) return false;
+    }
 
-  const serviceType =
-    payload?.service_type ||
-    payload?.serviceType ||
-    payload?.service_id ||
-    payload?.serviceId ||
-    payload?.service ||
-    (Array.isArray(payload?.services) ? payload.services[0] : null) ||
-    r?.service_type ||
-    null;
+    // flexible only
+    if (filters?.flexOnly) {
+      const isFlex =
+        String(j?.deadline_type || "").toLowerCase().includes("fleks") ||
+        String(j?.deadlineLabel || "").toLowerCase().includes("fleks") ||
+        String(j?.deadline_type || "").toLowerCase() === "flexible";
+      if (!isFlex) return false;
+    }
 
-  const servicesArray =
-    Array.isArray(payload?.services) ? payload.services : serviceType ? [serviceType] : [];
+    // exact date YYYY-MM-DD
+    if (dateFilter) {
+      const at = j?.deadline_at ? new Date(j.deadline_at) : null;
+      if (!at || Number.isNaN(at.getTime())) return false;
+      if (formatYmd(at) !== formatYmd(dateFilter)) return false;
+    }
 
-  const budget =
-    payload?.budget ??
-    payload?.price ??
-    payload?.expected_price ??
-    payload?.expectedPrice ??
-    r?.budget ??
-    null;
+    // destination/where search
+    if (q) {
+      const place = j?.locationParsed?.label ? shortLocationLabel(j.locationParsed.label) : "";
+      const hay = [
+        place,
+        j?.locationParsed?.label,
+        j?.service_name,
+        j?.title,
+        j?.deadlineLabel,
+        ROOT_LABELS[j.rootId] || j.rootId,
+        j?.boat?.name,
+        j?.boat?.model,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
 
-    const image =
-    payload?.imageUrl ||
-    payload?.image_url ||
-    payload?.image ||
-    r?.image_url ||    
-    r?.imageUrl ||
-    r?.image ||
-    null;
+      if (!hay.includes(q)) return false;
+    }
 
-  const deadline = payload?.deadline ?? r?.deadline ?? null;
-
-  const boatId = payload?.boat_id || payload?.boatId || null;
-
-  return {
-    ...r,
-    _payload: payload,
-    _geo: reqGeo,
-    service_type: serviceType ? String(serviceType) : null,
-    services: servicesArray.filter(Boolean).map((x) => String(x)),
-    budget: Number.isFinite(Number(budget)) ? Number(budget) : null,
-    image,
-    deadline,
-    boat_id: boatId,
-  };
+    return true;
+  });
 }
 
 export default function JobsFeedScreen({ navigation }) {
-  const insets = useSafeAreaInsets();
+  const width = Dimensions.get("window").width;
+  const pagerRef = useRef(null);
 
   const [uid, setUid] = useState(null);
+  const [tab, setTab] = useState("list"); // "list" | "map"
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [requests, setRequests] = useState([]);
-  const [provider, setProvider] = useState(null);
+  const [jobs, setJobs] = useState([]);
+  const [catalogMap, setCatalogMap] = useState({});
 
-  const [error, setError] = useState(null);
-  const [viewMode, setViewMode] = useState("list"); // "list" | "map"
+  // Provider prefs: radius + base geo + services
+  const [provider, setProvider] = useState({
+    km: null,
+    geo: null, // {lat,lng,geohash}
+    services: null, // array leaf ids
+  });
 
-  // Service id -> name map (fra app_meta)
-  const [serviceNameById, setServiceNameById] = useState({});
+  // Applied filters (from modal)
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [searchOpen, setSearchOpen] = useState(false);
 
-  // 0) Current user id (Supabase)
-  useEffect(() => {
-    let alive = true;
+  const load = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) setLoading(true);
 
-    (async () => {
       try {
-        const { data, error } = await supabase.auth.getSession();
-        if (error) throw error;
-        if (!alive) return;
-        setUid(data?.session?.user?.id ?? null);
+        const id = await getCurrentUserId();
+        setUid(id);
+
+        const map = await getServiceCatalogMap();
+        setCatalogMap(map || {});
+
+        // provider prefs (radius/services)
+        if (id) {
+          try {
+            const p = await getProviderProfile(id);
+            const kmRaw = p?.willing_to_travel_km ?? p?.willingToTravelKm ?? null;
+            const km = Number.isFinite(Number(kmRaw)) ? Number(kmRaw) : null;
+
+            const geo = p?.geo && typeof p.geo === "object" ? p.geo : null;
+            const services = Array.isArray(p?.services) ? p.services.map(String) : null;
+
+            setProvider({ km, geo, services });
+          } catch {
+            setProvider({ km: null, geo: null, services: null });
+          }
+        } else {
+          setProvider({ km: null, geo: null, services: null });
+        }
+
+        const rows = await listOpenJobs();
+        setJobs(rows);
       } catch (e) {
-        console.warn("JobsFeedScreen: kunne ikke hente session:", e?.message);
-        if (alive) setUid(null);
+        console.warn("JobsFeed load error:", e?.message);
+        Alert.alert("Fejl", e?.message || "Kunne ikke hente jobs.");
+        setJobs([]);
+      } finally {
+        if (!silent) setLoading(false);
       }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // 1) Hent service-katalog (til visning af navn i stedet for id)
-  useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      try {
-        // app_meta: key + value(jsonb)
-        const { data, error } = await supabase
-          .from("app_meta")
-          .select("value")
-          .eq("key", "service_catalog")
-          .maybeSingle();
-
-        if (error) throw error;
-
-        const value = data?.value;
-        const catalog = Array.isArray(value?.catalog) ? value.catalog : [];
-        const leaves = flattenLeaves(catalog);
-
-        const map = {};
-        for (const l of leaves) map[l.id] = l.name;
-
-        if (alive) setServiceNameById(map);
-      } catch (e) {
-        console.warn("JobsFeedScreen: kunne ikke hente service_catalog:", e?.message);
-        if (alive) setServiceNameById({});
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const serviceTitle = useCallback(
-    (item) =>
-      item?.service_name ||
-      (item?.service_type ? serviceNameById[item.service_type] : null) ||
-      item?.service_type ||
-      item?.title ||
-      "Serviceforespørgsel",
-    [serviceNameById]
+    },
+    []
   );
 
-  // 2) Hent provider-profil (for geo/services/radius)
   useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      if (!uid) {
-        setProvider(null);
-        return;
-      }
-
-      try {
-        const p = await getProviderProfile(uid);
-        if (alive) setProvider(p || null);
-      } catch (e) {
-        if (alive) setProvider(null);
-        console.warn("JobsFeedScreen: getProviderProfile fejlede:", e?.message);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, [uid]);
-
-  // 3) Fetch open service_requests + realtime refresh
-  const fetchOpenRequests = useCallback(async () => {
-    // NOTE:
-    // - Hvis I bruger status='open' og provider_id IS NULL som “åben opgave”
-    // - Så er det den her query der gælder.
-    const { data, error } = await supabase
-      .from("service_requests")
-      .select("*")
-      .eq("status", "open")
-      .is("provider_id", null)
-      .order("created_at", { ascending: false })
-      .limit(500);
-
-    if (error) throw error;
-
-    const normalized = (data || []).map(normalizeRequestRow);
-    return normalized;
-  }, []);
-
-  const reloadRequests = useCallback(async () => {
-    try {
-      setError(null);
-      const rows = await fetchOpenRequests();
-      setRequests(rows);
-    } catch (e) {
-      setError(e?.message || String(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchOpenRequests]);
-
-  useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      setLoading(true);
-      await reloadRequests();
-      if (!alive) return;
-    })();
-
-    // Realtime: når noget ændrer sig i service_requests, så hent igen
-    const ch = supabase
-      .channel("hh_open_requests_feed")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "service_requests" },
-        async () => {
-          // “debounce” light: hent igen (simpelt og robust)
-          if (!alive) return;
-          await reloadRequests();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      alive = false;
-      supabase.removeChannel(ch);
-    };
-  }, [reloadRequests]);
-
-  // Provider-geo + radius + services
-  const providerGeo = useMemo(() => {
-    // provider.geo gemt fra StartTakingJobs (jsonb), men vi prøver flere feltnavne for robustness
-    const pg =
-      pickGeo(provider) ||
-      pickGeo(provider?._payload) ||
-      (provider?.geo ? pickGeo({ geo: provider.geo }) : null);
-
-    return pg;
-  }, [provider]);
-
-  const maxKm = useMemo(() => {
-    const cand = [
-      provider?.willing_to_travel_km,
-      provider?.willingToTravelKm,
-      provider?.max_distance_km,
-      provider?.maxDistanceKm,
-      provider?.max_travel_km,
-      provider?.maxTravelKm,
-    ]
-      .map((v) => (typeof v === "number" ? v : Number(v)))
-      .find((v) => Number.isFinite(v));
-    return cand ?? null;
-  }, [provider]);
-
-  const allowedServices = useMemo(() => {
-    const arr = Array.isArray(provider?.services) ? provider.services : [];
-    return arr.map((s) => String(s).toLowerCase());
-  }, [provider?.services]);
-
-  const { items: displayRequests, hiddenByRadius } = useMemo(() => {
-    const notOwn = (requests || []).filter((r) => r.owner_id !== uid);
-
-    const withDist = notOwn.map((r) => {
-      const reqGeo = r?._geo || pickGeo(r?._payload) || null;
-      const distanceKm = providerGeo && reqGeo ? haversineKm(providerGeo, reqGeo) : null;
-      return { ...r, distanceKm, _geo: reqGeo };
-    });
-
-    // filter by provider services (kompetencer)
-    const skillFiltered = withDist.filter((r) => {
-      if (!allowedServices || allowedServices.length === 0) return true;
-
-      const reqIds = [];
-      if (Array.isArray(r?.services)) r.services.forEach((x) => reqIds.push(String(x)));
-      if (r?.service_type) reqIds.push(String(r.service_type));
-
-      if (reqIds.length === 0) return true;
-
-      return reqIds.some((id) => allowedServices.includes(String(id).toLowerCase()));
-    });
-
-    // filter by radius
-    let hidden = 0;
-    const distanceFiltered = skillFiltered.filter((r) => {
-      if (!providerGeo || !Number.isFinite(maxKm)) return true;
-      if (r.distanceKm == null) return true;
-      const keep = r.distanceKm <= maxKm;
-      if (!keep) hidden += 1;
-      return keep;
-    });
-
-    // sort: nearest first, then newest
-    distanceFiltered.sort((a, b) => {
-      if (a.distanceKm != null && b.distanceKm != null) return a.distanceKm - b.distanceKm;
-      if (a.distanceKm != null) return -1;
-      if (b.distanceKm != null) return 1;
-      return toMillis(b.created_at) - toMillis(a.created_at);
-    });
-
-    return { items: distanceFiltered, hiddenByRadius: hidden };
-  }, [requests, uid, providerGeo, allowedServices, maxKm]);
+    load();
+  }, [load]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await reloadRequests();
+      await load({ silent: true });
     } finally {
       setRefreshing(false);
     }
-  }, [reloadRequests]);
+  }, [load]);
 
-  const openFilters = useCallback(() => {
-    navigation.navigate("ProviderFilters");
-  }, [navigation]);
+  const goTab = useCallback(
+    (nextTab) => {
+      setTab(nextTab);
+      const x = nextTab === "map" ? width : 0;
+      pagerRef.current?.scrollTo({ x, y: 0, animated: true });
+    },
+    [width]
+  );
 
-  const needsProfile =
-    !provider ||
-    !Array.isArray(provider.services) ||
-    provider.services.length === 0 ||
-    !providerGeo;
+  const onSwipeEnd = useCallback(
+    (e) => {
+      const x = e?.nativeEvent?.contentOffset?.x ?? 0;
+      const page = Math.round(x / width);
+      setTab(page === 1 ? "map" : "list");
+    },
+    [width]
+  );
 
-  /* ---------- Cards (liste) ---------- */
-  const renderItem = ({ item }) => {
-    // deadline kan ligge i payload som 'flexible' eller en dato-string
-    let deadlineText = null;
-    if (item.deadline === "flexible") {
-      deadlineText = "Fleksibel";
-    } else if (typeof item.deadline === "string") {
-      const d = new Date(item.deadline);
-      deadlineText = Number.isNaN(d.getTime()) ? null : d.toLocaleDateString("da-DK");
+  // Normalize rows -> items
+  const items = useMemo(() => {
+    return (jobs || [])
+      .map((sr) => normalizeServiceRequest(sr, catalogMap))
+      .filter(Boolean)
+      .map((j) => {
+        const loc = j.locationParsed;
+        const place = loc?.label ? shortLocationLabel(loc.label) : "";
+
+        const metaBits = [];
+        if (place) metaBits.push(place);
+        if (j.deadlineLabel) metaBits.push(`Deadline: ${j.deadlineLabel}`);
+
+        // ✅ IKKE bids_count
+        const boatName = j?.boat?.name ? String(j.boat.name) : "";
+        if (boatName) metaBits.push(`Båd: ${boatName}`);
+
+        const priceLabel = Number.isFinite(Number(j.accepted_price))
+          ? DKK(j.accepted_price)
+          : Number.isFinite(Number(j.budget))
+          ? DKK(j.budget)
+          : "—";
+
+        return {
+          ...j,
+          priceLabel,
+          meta: metaBits.filter(Boolean).join(" • "),
+          desc: j.description || "",
+          rootId: rootIdFromServiceType(j.service_type),
+        };
+      });
+  }, [jobs, catalogMap]);
+
+  // Suggested destinations (from available jobs)
+  const suggestedPlaces = useMemo(() => {
+    const counts = new Map();
+    for (const j of items) {
+      const label = j?.locationParsed?.label ? shortLocationLabel(j.locationParsed.label) : "";
+      if (!label) continue;
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([label]) => label);
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    return applyAllFilters({ items, provider, filters });
+  }, [items, provider, filters]);
+
+  // Groups (root categories) -> only those with jobs
+  const groups = useMemo(() => {
+    const map = new Map(); // rootId -> jobs[]
+    for (const j of filtered) {
+      const rootId = j.rootId || "misc";
+      if (!map.has(rootId)) map.set(rootId, []);
+      map.get(rootId).push(j);
     }
 
-    return (
-      <View style={styles.card}>
-       {!!item.image && <RequestImage value={item.image} style={styles.cardImage} />}
+    const arr = Array.from(map.entries()).map(([rootId, jobs]) => ({
+      key: rootId,
+      title: ROOT_LABELS[rootId] || "Andre",
+      rootId,
+      jobs: jobs.slice(0, 20),
+    }));
 
-        <Text style={styles.cardTitle}>{serviceTitle(item)}</Text>
+    arr.sort((a, b) => a.title.localeCompare(b.title, "da"));
+    return arr;
+  }, [filtered]);
 
-        <View style={styles.cardRow}>
-          {Number.isFinite(Number(item.budget)) && (
-            <Text style={styles.cardPrice}>{DKK(item.budget)}</Text>
-          )}
-        </View>
-
-        {!!item.description && (
-          <Text style={styles.cardDesc} numberOfLines={2}>
-            {item.description}
-          </Text>
-        )}
-
-        {deadlineText ? <Text style={styles.cardMeta}>Deadline: {deadlineText}</Text> : null}
-        <Text style={styles.cardMeta}>{formatDistanceKm(item.distanceKm)} væk</Text>
-
-        <TouchableOpacity
-          onPress={() => navigation.navigate("JobDetail", { jobId: item.id, viewAs: "provider" })}
-          style={styles.btnPrimary}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.btnPrimaryText}>Detaljer</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  };
-
-  /* ---------- Kort ---------- */
   const initialRegion = useMemo(() => {
-    const dk = {
-      latitude: 56.2639,
-      longitude: 9.5018,
-      latitudeDelta: 5.5,
-      longitudeDelta: 5.5,
-    };
-    if (!providerGeo) return dk;
-    return {
-      latitude: providerGeo.lat,
-      longitude: providerGeo.lng,
-      latitudeDelta: 0.6,
-      longitudeDelta: 0.6,
-    };
-  }, [providerGeo]);
+    if (provider?.geo?.lat && provider?.geo?.lng) {
+      return {
+        latitude: Number(provider.geo.lat),
+        longitude: Number(provider.geo.lng),
+        latitudeDelta: 0.18,
+        longitudeDelta: 0.18,
+      };
+    }
 
-  /* ---------- Loading/Error ---------- */
+    const first = filtered.find((x) => x.locationParsed);
+    if (first?.locationParsed) {
+      return {
+        latitude: first.locationParsed.lat,
+        longitude: first.locationParsed.lng,
+        latitudeDelta: 0.18,
+        longitudeDelta: 0.18,
+      };
+    }
+
+    return {
+      latitude: 55.6761,
+      longitude: 12.5683,
+      latitudeDelta: 0.25,
+      longitudeDelta: 0.25,
+    };
+  }, [filtered, provider]);
+
+  const openDetails = useCallback(
+    (jobId) => navigation.navigate("JobDetail", { jobId, viewAs: "provider" }),
+    [navigation]
+  );
+
+  // ✅ Din route virkede: keep this (ændr kun hvis din stack bruger andet navn)
+  const openFilters = useCallback(() => {
+    navigation.navigate("ProviderFiltersHome");
+  }, [navigation]);
+
+  const showRadiusHint =
+    !(provider?.geo?.lat && provider?.geo?.lng) || !Number.isFinite(Number(provider?.km));
+
+  const searchSummary = useMemo(() => {
+    const where = filters.where?.trim() ? filters.where.trim() : "Hvor som helst";
+    const when = filters.flexOnly
+      ? "Fleksibel"
+      : filters.deadlineYmd?.trim()
+      ? filters.deadlineYmd.trim()
+      : "Når som helst";
+    const types =
+      Array.isArray(filters.rootIds) && filters.rootIds.length > 0
+        ? `${filters.rootIds.length} typer`
+        : "Alle opgaver";
+
+    return `${where} • ${when} • ${types}`;
+  }, [filters]);
+
   if (loading) {
     return (
       <View style={styles.loader}>
         <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter service requests…</Text>
+        <Text style={styles.loaderText}>Henter jobs…</Text>
       </View>
     );
   }
-
-  if (error) {
-    return (
-      <View style={styles.emptyWrap}>
-        <Text style={styles.emptyTitle}>Kunne ikke hente forespørgsler</Text>
-        <Text style={styles.emptySubtitle}>{error}</Text>
-      </View>
-    );
-  }
-
-  const empty = !displayRequests || displayRequests.length === 0;
 
   return (
-    <View style={[styles.screen, { paddingTop: Math.max(insets.top, 10) }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.topRow}>
-          <TouchableOpacity onPress={openFilters} activeOpacity={0.75} style={styles.filterBtn}>
-            <Ionicons name="filter-outline" size={18} color="#111827" />
-            <Text style={styles.filterBtnText}>Filter</Text>
-          </TouchableOpacity>
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.screen}>
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={styles.topRow}>
+            <TouchableOpacity style={styles.filterBtn} onPress={openFilters} activeOpacity={0.85}>
+              <Text style={styles.filterBtnIcon}>⚙️</Text>
+              <Text style={styles.filterBtnText}>Filter</Text>
+            </TouchableOpacity>
 
-          <Text style={styles.headerTitle}>Find job</Text>
+            <Text style={styles.headerTitle}>Find job</Text>
+            <View style={styles.topRowSpacer} />
+          </View>
 
-          <View style={styles.topRowSpacer} />
-        </View>
-
-        <View style={styles.segment}>
+          {/* ✅ Search trigger ONLY (no inline inputs) */}
           <TouchableOpacity
-            onPress={() => setViewMode("list")}
-            style={[styles.segmentBtn, viewMode === "list" && styles.segmentBtnActive]}
+            style={styles.searchTrigger}
+            activeOpacity={0.9}
+            onPress={() => setSearchOpen(true)}
           >
-            <Text style={[styles.segmentText, viewMode === "list" && styles.segmentTextActive]}>
-              Liste
-            </Text>
+            <Text style={styles.searchTriggerIcon}>🔎</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.searchTriggerTitle}>Søg</Text>
+              <Text style={styles.searchTriggerSub} numberOfLines={1}>
+                {searchSummary}
+              </Text>
+            </View>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => setViewMode("map")}
-            style={[styles.segmentBtn, viewMode === "map" && styles.segmentBtnActive]}
-          >
-            <Text style={[styles.segmentText, viewMode === "map" && styles.segmentTextActive]}>
-              Kort
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+          {/* Tabs */}
+          <View style={styles.segment}>
+            <TouchableOpacity
+              onPress={() => goTab("list")}
+              style={[styles.segmentBtn, tab === "list" && styles.segmentBtnActive]}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.segmentText, tab === "list" && styles.segmentTextActive]}>
+                Liste
+              </Text>
+            </TouchableOpacity>
 
-      {needsProfile && (
-        <View style={styles.notice}>
-          <Text style={styles.noticeText}>
-            Du har ikke sat dine filtre op endnu. Tryk “Filter” for at vælge sted, radius og
-            opgavetyper.
-          </Text>
-        </View>
-      )}
+            <TouchableOpacity
+              onPress={() => goTab("map")}
+              style={[styles.segmentBtn, tab === "map" && styles.segmentBtnActive]}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.segmentText, tab === "map" && styles.segmentTextActive]}>
+                Kort
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-      {Number(hiddenByRadius) > 0 && (
-        <View style={styles.radiusNotice}>
-          <Text style={styles.radiusNoticeText}>
-            {hiddenByRadius} opgave{hiddenByRadius > 1 ? "r" : ""} skjult pga. din radius.
-          </Text>
+          {showRadiusHint && (
+            <View style={styles.notice}>
+              <Text style={styles.noticeText}>
+                Tip: Sæt “Sted & radius” i filtre for at se opgaver tæt på dig.
+              </Text>
+            </View>
+          )}
         </View>
-      )}
 
-      {empty ? (
-        <View style={styles.emptyWrap}>
-          <Text style={styles.emptyTitle}>Ingen passende opgaver</Text>
-          <Text style={styles.emptySubtitle}>Prøv at justere dine filtre.</Text>
-        </View>
-      ) : viewMode === "list" ? (
-        <FlatList
-          data={displayRequests}
-          keyExtractor={(it) => String(it.id)}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        />
-      ) : (
-        <View style={styles.mapWrap}>
-          <MapView initialRegion={initialRegion} style={styles.map}>
-            {providerGeo && (
-              <Marker
-                coordinate={{ latitude: providerGeo.lat, longitude: providerGeo.lng }}
-                title="Din base"
-                description="Radius bruges til at filtrere opgaver"
-                pinColor="#005079"
+        {/* Swipe between List / Map */}
+        <ScrollView
+          ref={pagerRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={onSwipeEnd}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* LIST PAGE */}
+          <View style={{ width }}>
+            {groups.length === 0 ? (
+              <View style={styles.emptyWrap}>
+                <Text style={styles.emptyTitle}>Ingen jobs lige nu</Text>
+                <Text style={styles.emptySubtitle}>Prøv at justere søgning/filtre.</Text>
+              </View>
+            ) : (
+              <FlatList
+                data={groups}
+                keyExtractor={(g) => g.key}
+                contentContainerStyle={styles.groupListContent}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+                renderItem={({ item: group }) => (
+                  <View style={styles.groupSection}>
+                    <View style={styles.groupHeader}>
+                      <Text style={styles.groupTitle}>{group.title}</Text>
+                      <Text style={styles.groupCount}>{group.jobs.length} job</Text>
+                    </View>
+
+                    <FlatList
+                      data={group.jobs}
+                      keyExtractor={(j) => String(j.id)}
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.hRowContent}
+                      snapToAlignment="start"
+                      decelerationRate="fast"
+                      renderItem={({ item }) => (
+                        <JobCard
+                          variant="tile"
+                          styles={styles}
+                          job={item}
+                          onPress={() => openDetails(item.id)}
+                        />
+                      )}
+                    />
+                  </View>
+                )}
               />
             )}
+          </View>
 
-            {displayRequests
-              .filter((r) => r._geo)
-              .map((r) => (
-                <Marker
-                  key={r.id}
-                  coordinate={{ latitude: r._geo.lat, longitude: r._geo.lng }}
-                  title={serviceTitle(r)}
-                  description={`${DKK(r.budget)} • ${formatDistanceKm(r.distanceKm)}`}
-                >
-                  <Callout
-                    onPress={() =>
-                      navigation.navigate("JobDetail", { jobId: r.id, viewAs: "provider" })
-                    }
-                  >
-                    <View style={{ maxWidth: 240 }}>
-                      <Text style={{ fontWeight: "700", marginBottom: 2 }}>{serviceTitle(r)}</Text>
+          {/* MAP PAGE */}
+          <View style={{ width }}>
+            <View style={styles.mapWrap}>
+              <MapView style={styles.map} initialRegion={initialRegion}>
+                {filtered
+                  .filter((x) => x.locationParsed)
+                  .map((x) => (
+                    <Marker
+                      key={String(x.id)}
+                      coordinate={{
+                        latitude: x.locationParsed.lat,
+                        longitude: x.locationParsed.lng,
+                      }}
+                      title={x.service_name || x.title || "Opgave"}
+                      description={`${x.priceLabel}${x.deadlineLabel ? ` • ${x.deadlineLabel}` : ""}`}
+                      onCalloutPress={() => openDetails(x.id)}
+                    />
+                  ))}
+              </MapView>
 
-                      {Number.isFinite(Number(r.budget)) ? (
-                        <Text style={{ marginBottom: 2 }}>{DKK(r.budget)}</Text>
-                      ) : null}
+              {filtered.length === 0 && (
+                <View style={styles.mapEmptyOverlay}>
+                  <Text style={styles.mapEmptyTitle}>Ingen matches</Text>
+                  <Text style={styles.mapEmptySub}>Prøv at ændre søgning/filtre.</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </ScrollView>
 
-                      <Text style={{ color: "#6B7280", marginBottom: 6 }}>
-                        {formatDistanceKm(r.distanceKm)}
-                      </Text>
-
-                      <TouchableOpacity
-                        onPress={() =>
-                          navigation.navigate("JobDetail", { jobId: r.id, viewAs: "provider" })
-                        }
-                        style={{
-                          backgroundColor: "#184E6E",
-                          paddingVertical: 8,
-                          paddingHorizontal: 12,
-                          borderRadius: 8,
-                        }}
-                      >
-                        <Text style={{ color: "white", fontWeight: "600" }}>Se detaljer</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </Callout>
-                </Marker>
-              ))}
-          </MapView>
-        </View>
-      )}
-    </View>
+        {/* ✅ Airbnb-ish Search Sheet */}
+        <JobsSearchModal
+          visible={searchOpen}
+          value={filters}
+          onClose={() => setSearchOpen(false)}
+          onApply={(next) => {
+            setFilters(next || DEFAULT_FILTERS);
+            setSearchOpen(false);
+          }}
+          onClear={() => setFilters(DEFAULT_FILTERS)}
+          suggestedPlaces={suggestedPlaces}
+          resultsCountPreview={applyAllFilters({ items, provider, filters: filters }).length}
+          rootLabels={ROOT_LABELS}
+        />
+      </View>
+    </SafeAreaView>
   );
 }

@@ -248,6 +248,30 @@ export default function App() {
                   />
 
                   <Stack.Screen
+  name="ProviderFiltersHome"
+  options={{ title: "Filtre" }}
+  getComponent={() =>
+    require("./components/mechanics/requests/requestsfeed/ProviderFiltersHomeScreen").default
+  }
+/>
+
+<Stack.Screen
+  name="ProviderLocationRadius"
+  options={{ title: "Sted & radius" }}
+  getComponent={() =>
+    require("./components/mechanics/requests/requestsfeed/ProviderLocationRadiusScreen").default
+  }
+/>
+
+<Stack.Screen
+  name="ProviderJobTypes"
+  options={{ title: "Typer af opgaver" }}
+  getComponent={() =>
+    require("./components/mechanics/requests/requestsfeed/ProviderJobTypesScreen").default
+  }
+/>
+
+                  <Stack.Screen
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
