@@ -14,6 +14,7 @@ import { useRoute, useNavigation } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/mechanics/requests/jobDetailStyles";
+
 function DKK(n) {
   return Number.isFinite(Number(n))
     ? new Intl.NumberFormat("da-DK", {
@@ -55,6 +56,90 @@ function toDateSafe(value) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Find "hvem ser skærmen" ud fra job + current uid.
+ * Returnerer én af: "owner" | "provider" | "otherProvider" | "guest" | "unknown"
+ */
+function computeViewerRole(job, uid) {
+  if (!job) return "unknown";
+  if (!uid) return "guest";
+
+  const ownerId = job?.owner_id ?? null;
+
+  // "provider" kan være gemt flere steder i jeres data (afhængig af flow)
+  const acceptedProviderId =
+    job?.acceptedProviderId ??
+    job?.accepted_provider_id ??
+    job?.provider_id ??
+    job?.providerId ??
+    null;
+
+  if (ownerId && String(uid) === String(ownerId)) return "owner";
+  if (acceptedProviderId && String(uid) === String(acceptedProviderId)) return "provider";
+
+  return "otherProvider";
+}
+
+/**
+ * Permissions for UI’en på JobDetailScreen.
+ * NOTE: Vi bruger både "role" (route param / inferred) og uid for at kunne afgøre
+ * om brugeren faktisk er ejeren/den tildelte mekaniker.
+ */
+function derivePermissions(job, role, uid) {
+  const statusRaw = job?.status ?? "open";
+
+  // Normalisér status lidt (så UI ikke går i stykker hvis der kommer forskellige værdier)
+  const status = String(statusRaw);
+
+  const ownerId = job?.owner_id ?? null;
+  const acceptedProviderId =
+    job?.acceptedProviderId ??
+    job?.accepted_provider_id ??
+    job?.provider_id ??
+    job?.providerId ??
+    null;
+
+  const acceptedBidId = job?.acceptedBidId ?? job?.accepted_bid_id ?? null;
+
+  const isOwner = Boolean(uid && ownerId && String(uid) === String(ownerId));
+  const isAssignedProvider = Boolean(
+    uid && acceptedProviderId && String(uid) === String(acceptedProviderId)
+  );
+
+  const hasAssignment = Boolean(acceptedProviderId || acceptedBidId);
+
+  // Hjælpere til status checks (tillader flere mulige navne)
+  const isOpen = status === "open";
+  const isAssigned = status === "assigned" || status === "accepted" || status === "booked";
+  const isInProgress = status === "in_progress";
+  const isCompleted = status === "completed";
+  const isCancelled = status === "cancelled" || status === "canceled";
+
+  // Hvilke “roller” må byde? I din skærm bruges provider-rollen til mekanikere.
+  // "otherProvider" bliver mappet til "provider" lidt længere nede, men vi er defensive.
+  const isProviderView = role === "provider" || role === "otherProvider";
+
+  return {
+    status,
+
+    // Chat: kræver at opgaven er tildelt (eller accepteret bud) og at det er owner eller tildelt provider
+    canOpenChat: hasAssignment && (isOwner || isAssignedProvider),
+
+    // Ejer kan se accepteret bud / pris når der faktisk er accepteret noget
+    showAcceptedBidToOwner: isOwner && Boolean(acceptedBidId || job?.accepted_price || acceptedProviderId),
+
+    // Byde: kun “andre mekanikere” på åbent job, og kun hvis der ikke allerede er tildelt/accept
+    canBid: isProviderView && isOpen && !hasAssignment,
+
+    // Start/afslut/annullér: kun tildelt mekaniker
+    // (Du kan stramme/løsne logikken hvis jeres status-flow er anderledes)
+    canStart: isAssignedProvider && (isAssigned || isOpen) && !isInProgress && !isCompleted && !isCancelled,
+    canComplete: isAssignedProvider && isInProgress,
+    canCancelAsProvider:
+      isAssignedProvider && (isAssigned || isInProgress) && !isCompleted && !isCancelled,
+  };
 }
 
 async function getAcceptedProviderName(providerId) {
@@ -183,9 +268,10 @@ export default function JobDetailScreen() {
     return {
       ...job,
 
-      // Felter som jeres gamle permission/utils ofte kigger efter:
+      // Felter som permissions kigger efter:
       acceptedBidId: job.accepted_bid_id ?? payload?.accepted_bid_id ?? null,
-      acceptedProviderId: job.accepted_provider_id ?? job.provider_id ?? payload?.acceptedProviderId ?? null,
+      acceptedProviderId:
+        job.accepted_provider_id ?? job.provider_id ?? payload?.acceptedProviderId ?? null,
 
       // Service display fallback
       service_type: leafId ? String(leafId) : null,
@@ -236,7 +322,8 @@ export default function JobDetailScreen() {
     return navViewAs || (inferredRole === "otherProvider" ? "provider" : inferredRole);
   }, [navViewAs, inferredRole]);
 
-  const P = useMemo(() => derivePermissions(normalizedJob, role), [normalizedJob, role]);
+  // VIGTIGT: derivePermissions skal have uid for at kunne afgøre owner/assigned provider korrekt
+  const P = useMemo(() => derivePermissions(normalizedJob, role, uid), [normalizedJob, role, uid]);
 
   const acceptedBid = useMemo(() => {
     if (!normalizedJob) return null;
@@ -583,9 +670,7 @@ export default function JobDetailScreen() {
 
           {P.canComplete && (
             <TouchableOpacity disabled={saving} onPress={onComplete} style={styles.btnSuccess}>
-              <Text style={styles.btnSuccessText}>
-                {saving ? "Afslutter…" : "Afslut job"}
-              </Text>
+              <Text style={styles.btnSuccessText}>{saving ? "Afslutter…" : "Afslut job"}</Text>
             </TouchableOpacity>
           )}
 
