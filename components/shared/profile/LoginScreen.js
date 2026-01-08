@@ -10,13 +10,13 @@ import {
   ActivityIndicator,
 } from "react-native";
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { signIn } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/loginStyles";
 
 // Sentry er valgfrit – undgår bundler-crash hvis filen ikke findes
 let SentryMod = null;
 try {
-  // hvis du har /sentry.(js|ts) i roden
   SentryMod = require("../../../sentry");
 } catch (_) {
   SentryMod = null;
@@ -28,7 +28,7 @@ export default function LoginScreen({ navigation }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleEmailLogin = async () => {
-    const cleanEmail = email.trim();
+    const cleanEmail = (email || "").trim();
 
     if (!cleanEmail || !password) {
       Alert.alert("Manglende info", "Indtast både e-mail og adgangskode.");
@@ -40,17 +40,27 @@ export default function LoginScreen({ navigation }) {
 
       const { session } = await signIn(cleanEmail, password);
 
-      // Hvis email confirmation er slået til, kan session være null
+      // Hvis email confirmation er slået til, kan session være null indtil brugeren har verified
       if (!session) {
-        Alert.alert(
-          "Bekræft e-mail",
-          "✅ Konto fundet. Tjek din e-mail og bekræft din konto før du kan logge ind."
-        );
+        // Persist pending verification, så verify-flow ikke "blinker" væk
+        await AsyncStorage.setItem("pending_verify_email", cleanEmail);
+
+        try {
+          navigation.replace("VerifyEmail", { email: cleanEmail, pending: true });
+        } catch (_) {
+          Alert.alert(
+            "Bekræft e-mail",
+            "Konto fundet. Tjek din e-mail og bekræft din konto før du kan logge ind."
+          );
+        }
         return;
       }
 
-      Alert.alert("Success", "✅ Du er logget ind!");
+      // Hvis login lykkes rigtigt, så ryd evt. pending verification
+      await AsyncStorage.removeItem("pending_verify_email");
+
       // Navigation håndteres typisk af App.js via auth state listener
+      Alert.alert("Success", "Du er logget ind!");
     } catch (error) {
       try {
         const native = SentryMod?.Sentry?.Native || SentryMod?.Native;
@@ -69,10 +79,7 @@ export default function LoginScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <Image
-        source={require("../../../assets/logo.png")}
-        style={styles.logoImage}
-      />
+      <Image source={require("../../../assets/logo.png")} style={styles.logoImage} />
 
       <TextInput
         style={styles.input}
@@ -99,11 +106,7 @@ export default function LoginScreen({ navigation }) {
         onPress={handleEmailLogin}
         disabled={isSubmitting}
       >
-        {isSubmitting ? (
-          <ActivityIndicator />
-        ) : (
-          <Text style={styles.loginText}>Log ind</Text>
-        )}
+        {isSubmitting ? <ActivityIndicator /> : <Text style={styles.loginText}>Log ind</Text>}
       </TouchableOpacity>
 
       <TouchableOpacity
@@ -113,10 +116,7 @@ export default function LoginScreen({ navigation }) {
         <Text style={styles.forgotPassword}>Glemt adgangskode?</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity
-        onPress={() => navigation.navigate("SignUp")}
-        disabled={isSubmitting}
-      >
+      <TouchableOpacity onPress={() => navigation.navigate("SignUp")} disabled={isSubmitting}>
         <Text style={styles.signUpText}>
           Ingen konto? <Text style={{ fontWeight: "bold" }}>Tilmeld</Text>
         </Text>

@@ -25,3 +25,34 @@ export function onAuthStateChange(callback) {
   });
   return data.subscription;
 }
+
+/**
+ * Bruges når brugeren klikker på verification-linket i emailen,
+ * og appen åbnes via deep link (fx harborhub://auth/callback?...).
+ *
+ * Supabase exchange'r auth code i URL til en rigtig session.
+ */
+export async function exchangeCodeForSession(url) {
+  if (!url) throw new Error("URL mangler.");
+
+  const { data, error } = await supabase.auth.exchangeCodeForSession(url);
+  throwIfError(error);
+  return data;
+}
+
+/**
+ * Valgfri helper: vent kort på at session bliver sat efter exchange.
+ * Brugbar hvis du oplever race conditions i UI/navigation.
+ */
+export async function waitForSession({ timeoutMs = 6000, intervalMs = 200 } = {}) {
+  const start = Date.now();
+
+  while (Date.now() - start < timeoutMs) {
+    const session = await getSession();
+    if (session) return session;
+    // lille sleep
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+
+  return null;
+}

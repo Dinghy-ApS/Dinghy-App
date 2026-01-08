@@ -1,4 +1,4 @@
-// /components/shared/SignUpScreen.js
+// components/shared/profile/SignUpScreen.js
 import React, { useState } from "react";
 import {
   View,
@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { signUpUser } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/signUpStyles";
 
@@ -21,8 +22,8 @@ export default function SignUpScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
 
   const validate = () => {
-    const cleanName = name.trim();
-    const cleanEmail = email.trim();
+    const cleanName = (name || "").trim();
+    const cleanEmail = (email || "").trim();
 
     if (!cleanName) return "Skriv dit navn.";
     if (!cleanEmail) return "Skriv din e-mail.";
@@ -38,21 +39,19 @@ export default function SignUpScreen({ navigation }) {
       return;
     }
 
-    const cleanEmail = email.trim();
-    const cleanName = name.trim();
-    const cleanPhone = phone.trim();
+    const cleanEmail = (email || "").trim();
+    const cleanName = (name || "").trim();
+    const cleanPhone = (phone || "").trim();
 
     try {
       setLoading(true);
 
-      // Opret auth user (DB trigger opretter profiles + owners/providers)
       await signUpUser(cleanEmail, password, cleanName, role, cleanPhone);
 
-      Alert.alert("Konto oprettet", `✅ Bruger oprettet som ${role}.`);
+      // VIGTIGT: persist pending verification, så verify-flow ikke "blinker" væk
+      await AsyncStorage.setItem("pending_verify_email", cleanEmail);
 
-      // Ingen navigation her hvis App/Root lytter på auth state.
-      // Hvis I vil sende dem til login manuelt, kan I gøre:
-      // navigation.replace("LoginScreen");
+      navigation.replace("VerifyEmail", { email: cleanEmail, pending: true });
     } catch (error) {
       console.error("SignUp Error:", error);
       Alert.alert("Fejl", error?.message || "Der opstod en fejl. Prøv igen.");
@@ -133,17 +132,10 @@ export default function SignUpScreen({ navigation }) {
         onPress={handleSignUp}
         disabled={loading}
       >
-        {loading ? (
-          <ActivityIndicator />
-        ) : (
-          <Text style={styles.buttonText}>Opret konto</Text>
-        )}
+        {loading ? <ActivityIndicator /> : <Text style={styles.buttonText}>Opret konto</Text>}
       </TouchableOpacity>
 
-      <TouchableOpacity
-        onPress={() => navigation.navigate("LoginScreen")}
-        disabled={loading}
-      >
+      <TouchableOpacity onPress={() => navigation.navigate("LoginScreen")} disabled={loading}>
         <Text style={styles.link}>Har du allerede en konto? Log ind</Text>
       </TouchableOpacity>
     </View>

@@ -7,6 +7,9 @@ export const linking = {
     screens: {
       // Deep link: harborhub://auth/reset
       NewPassword: "auth/reset",
+
+      // Deep link: harborhub://auth/callback
+      AuthCallback: "auth/callback",
     },
   },
 };

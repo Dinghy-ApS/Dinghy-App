@@ -26,12 +26,15 @@ export async function signUpUser(email, password, fullName, role, phone) {
   throwIfError(error);
 
   const userId = data?.user?.id || data?.session?.user?.id || null;
+
+  // IMPORTANT: gør profile-oprettelse non-blocking.
+  // Hvis RLS/DB/trigger driller, må signup-flowet ikke "fryse".
   if (userId) {
-    try {
-      await ensureProfileRow(userId, { fullName, role, phone, email: cleanEmail });
-    } catch (e) {
+    ensureProfileRow(userId, { fullName, role, phone, email: cleanEmail }).catch((e) => {
       console.warn("[auth] ensureProfileRow on signup failed:", e?.message || e);
-    }
+    });
+  } else {
+    console.warn("[auth] signup returned no userId (this can happen with email confirmation flows).");
   }
 
   return data;
@@ -100,7 +103,6 @@ export async function updatePassword(newPassword) {
 
   throwIfError(error);
 
-  // best-effort: profile row
   const userId = data?.user?.id ?? null;
   if (userId) {
     try {
@@ -111,4 +113,24 @@ export async function updatePassword(newPassword) {
   }
 
   return data;
+}
+
+export async function resendSignupVerification(email) {
+  const cleanEmail = cleanStr(email);
+  if (!cleanEmail) throw new Error("Email mangler.");
+
+  const emailRedirectTo = getRedirectTo("auth/callback");
+
+  const { data, error } = await supabase.auth.resend({
+    type: "signup",
+    email: cleanEmail,
+    options: { emailRedirectTo },
+  });
+
+  throwIfError(error);
+  return data;
+}
+
+export function isEmailVerified(user) {
+  return !!user?.email_confirmed_at;
 }
