@@ -1,0 +1,134 @@
+// components/boatowners/navigation/OwnerTabs.js
+import React from "react";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { Ionicons } from "@expo/vector-icons";
+
+import NewRequestScreen from "../requests/NewRequestScreen";
+import OwnerJobsScreen from "../requests/OwnerJobsScreen";
+import OwnerMessagesHomeScreen from "../chat/OwnerMessagesHomeScreen";
+import OwnerProfileHomeScreen from "../profile/OwnerProfileHomeScreen";
+
+
+const Tab = createBottomTabNavigator();
+
+const withSafeArea =
+  (Comp) =>
+    (props) =>
+    (
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#fff" }}>
+        <Comp {...props} />
+      </SafeAreaView>
+    );
+
+const NewRequestSA = withSafeArea(NewRequestScreen);
+const OwnerJobsSA = withSafeArea(OwnerJobsScreen);
+
+// 👇 VIGTIGT: MessagesHomeScreen wrapperen bruger selv SafeAreaView.
+// Så undgår vi dobbel safe-area ved IKKE at wrappe den her.
+const ProfileHomeSA = withSafeArea(OwnerProfileHomeScreen);
+
+export default function OwnerTabs() {
+  return (
+    <Tab.Navigator
+      initialRouteName="NewRequest"
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: "#0a84ff",
+        tabBarInactiveTintColor: "#6c6666ff",
+        tabBarLabelStyle: { fontSize: 11, marginTop: 2, fontWeight: "600" },
+        tabBarItemStyle: { paddingVertical: 6 },
+        tabBarStyle: {
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+
+          height: 74,
+          paddingTop: 8,
+          paddingBottom: 12,
+
+          borderRadius: 0,      // ✅ ingen runde hjørner
+          borderTopLeftRadius: 0,
+          borderTopRightRadius: 0,
+
+          borderTopWidth: 1,    // ✅ “normal” top border
+          borderTopColor: "#E7EDF3",
+
+          backgroundColor: "#FFFFFF",
+
+          // ✅ fjern floating shadow look
+          shadowOpacity: 0,
+          shadowRadius: 0,
+          shadowOffset: { width: 0, height: 0 },
+          elevation: 0,
+        },
+        tabBarHideOnKeyboard: true,
+      }}
+    >
+      <Tab.Screen
+        name="NewRequest"
+        component={NewRequestSA}
+        options={{
+          title: "Ny opgave",
+          tabBarLabel: "Ny",
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? "add-circle" : "add-circle-outline"}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+
+      <Tab.Screen
+        name="OwnerJobs"
+        component={OwnerJobsSA}
+        options={{
+          title: "Mine opgaver",
+          tabBarLabel: "Mine opgaver",
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? "briefcase" : "briefcase-outline"}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+
+      <Tab.Screen
+        name="OwnerMessages"
+        component={OwnerMessagesHomeScreen}
+        options={{
+          title: "Beskeder",
+          tabBarLabel: "Beskeder",
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+
+      <Tab.Screen
+        name="ProfileHome"
+        component={ProfileHomeSA}
+        options={{
+          title: "Min profil",
+          tabBarLabel: "Profil",
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? "person-circle" : "person-circle-outline"}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+    </Tab.Navigator>
+  );
+}

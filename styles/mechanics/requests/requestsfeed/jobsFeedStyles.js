@@ -1,0 +1,471 @@
+// styles/mechanics/requests/requestsfeed/jobsFeedStyles.js
+import { StyleSheet, Platform, Dimensions } from "react-native";
+
+const COLORS = {
+  bg: "#F3F4F6",
+  card: "#FFFFFF",
+  text: "#111827",
+  sub: "#6B7280",
+  border: "#E5E7EB",
+  accent: "#184E6E",
+  accent2: "#0B5FA5",
+};
+
+const W = Dimensions.get("window").width;
+const TILE_W = Math.min(260, Math.round(W * 0.68));
+const TILE_IMG_H = Math.round(TILE_W * 0.78);
+
+export default StyleSheet.create({
+  safe: { flex: 1, backgroundColor: COLORS.bg },
+  screen: { flex: 1, backgroundColor: COLORS.bg },
+
+  header: {
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    backgroundColor: COLORS.bg,
+  },
+
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: Platform.OS === "android" ? 10 : 6, // ✅ lidt længere ned (som du bad om)
+    marginBottom: 10,
+  },
+
+  topRowSpacer: { width: 86 },
+
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+
+  filterBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  filterBtnIcon: { fontSize: 14 },
+  filterBtnText: { color: COLORS.accent2, fontWeight: "900" },
+
+  /* ✅ Search trigger (no inputs on feed) */
+  searchTrigger: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 10,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 },
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  searchTriggerIcon: { fontSize: 16 },
+  searchTriggerTitle: { color: COLORS.text, fontWeight: "900", fontSize: 14 },
+  searchTriggerSub: { color: COLORS.sub, fontWeight: "700", marginTop: 1 },
+
+  segment: {
+    flexDirection: "row",
+    alignSelf: "flex-start",
+    backgroundColor: "#E5E7EB",
+    borderRadius: 14,
+    padding: 4,
+  },
+  segmentBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  segmentBtnActive: { backgroundColor: "#FFFFFF" },
+  segmentText: { color: "#374151", fontWeight: "800" },
+  segmentTextActive: { color: COLORS.text },
+
+  notice: {
+    marginTop: 10,
+    backgroundColor: "#E6F2FF",
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#CFE6FF",
+  },
+  noticeText: { color: "#0B5FA5", fontWeight: "800", lineHeight: 18 },
+
+  groupListContent: {
+    paddingTop: 8,
+    paddingBottom: 130,
+  },
+
+  groupSection: { marginBottom: 18 },
+
+  groupHeader: {
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+  },
+  groupTitle: { fontSize: 20, fontWeight: "900", color: COLORS.text },
+  groupCount: { color: COLORS.sub, fontWeight: "800" },
+
+  hRowContent: { paddingHorizontal: 16, gap: 12 },
+
+  /* ---------- TILE CARD ---------- */
+  tileCard: {
+    width: TILE_W,
+    borderRadius: 18,
+  },
+
+  tileImageWrap: {
+    width: "100%",
+    height: TILE_IMG_H,
+    borderRadius: 18,
+    overflow: "hidden",
+    backgroundColor: "#E5E7EB",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+
+  tileImage: { width: "100%", height: "100%" },
+
+  tileImagePlaceholder: {
+    width: "100%",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tileImagePlaceholderText: { color: "#6B7280", fontWeight: "900" },
+
+  tileHeart: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  tileHeartText: { fontSize: 16, fontWeight: "900", color: "#0f172a" },
+
+  tileBadge: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  tileBadgeText: { fontWeight: "900", color: "#0B5FA5", fontSize: 12 },
+
+  tileTitle: {
+    marginTop: 10,
+    fontSize: 16,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+  tileMeta: {
+    marginTop: 4,
+    color: COLORS.sub,
+    fontWeight: "700",
+    lineHeight: 18,
+  },
+  tilePrice: {
+    marginTop: 8,
+    fontSize: 16,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+
+  /* ---------- Map ---------- */
+  mapWrap: { flex: 1, backgroundColor: COLORS.bg },
+  map: { flex: 1 },
+
+  mapEmptyOverlay: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 18,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  mapEmptyTitle: { fontWeight: "900", color: COLORS.text, marginBottom: 2 },
+  mapEmptySub: { color: COLORS.sub, fontWeight: "700" },
+
+  /* ---------- Loading / empty ---------- */
+  loader: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  loaderText: { color: COLORS.sub, fontWeight: "800" },
+
+  emptyWrap: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "900",
+    color: COLORS.text,
+    marginBottom: 6,
+    textAlign: "center",
+  },
+  emptySubtitle: { color: COLORS.sub, textAlign: "center", lineHeight: 18 },
+
+  /* =========================================================
+     ✅ Airbnb-ish Search Modal / Sheet
+     ========================================================= */
+  modalOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(15, 23, 42, 0.35)",
+  },
+
+  modalWrap: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+
+  modalSheet: {
+    backgroundColor: COLORS.bg,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    overflow: "hidden",
+    maxHeight: "92%",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.12,
+        shadowRadius: 28,
+        shadowOffset: { width: 0, height: -10 },
+      },
+      android: { elevation: 8 },
+      default: {},
+    }),
+  },
+
+  modalTopBar: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+
+  modalCloseBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalCloseText: { fontWeight: "900", color: COLORS.text, fontSize: 16 },
+
+  modalSummary: {
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+  modalSummaryTitle: { fontSize: 26, fontWeight: "900", color: COLORS.text },
+  modalSummarySub: { marginTop: 4, color: COLORS.sub, fontWeight: "700" },
+
+  modalScroll: { backgroundColor: COLORS.bg },
+  modalContent: { paddingHorizontal: 16, paddingBottom: 10 },
+
+  modalCard: {
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 12,
+  },
+  modalCardTitle: { fontSize: 18, fontWeight: "900", color: COLORS.text, marginBottom: 10 },
+
+  modalCardHeaderRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+
+  modalLinkBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  modalLinkBtnText: { color: "#374151", fontWeight: "800" },
+
+  modalInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  modalInputIcon: { fontSize: 14 },
+  modalInput: { flex: 1, color: COLORS.text, fontWeight: "700" },
+
+  modalMiniClear: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalMiniClearText: { fontWeight: "900", color: COLORS.sub },
+
+  modalSuggestBlock: { marginTop: 12 },
+  modalSuggestTitle: { color: COLORS.sub, fontWeight: "800", marginBottom: 8 },
+
+  modalSuggestRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+  },
+
+  modalSuggestIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalSuggestIcon: { fontSize: 18 },
+  modalSuggestMain: { fontWeight: "900", color: COLORS.text, fontSize: 16 },
+  modalSuggestSub: { color: COLORS.sub, fontWeight: "700", marginTop: 2 },
+
+  modalChipRow: { flexDirection: "row", gap: 10, marginBottom: 6 },
+  modalChip: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  modalChipOn: { backgroundColor: "#E6F1F8", borderColor: "#BBD7EA" },
+  modalChipText: { color: "#374151", fontWeight: "800" },
+  modalChipTextOn: { color: COLORS.accent2 },
+
+  modalHint: { marginTop: 8, color: COLORS.sub, fontWeight: "700", lineHeight: 18 },
+
+  modalTypesGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  modalTypePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "#fff",
+  },
+  modalTypePillOn: { backgroundColor: "#E6F1F8", borderColor: "#BBD7EA" },
+  modalTypeIcon: { fontSize: 14 },
+  modalTypeText: { fontWeight: "800", color: "#374151" },
+  modalTypeTextOn: { color: COLORS.accent2 },
+
+  modalSmallGhost: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  modalSmallGhostText: { fontWeight: "800", color: "#374151" },
+
+  modalBottomBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    backgroundColor: "#fff",
+  },
+
+  modalClearBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  modalClearText: {
+    color: COLORS.text,
+    fontWeight: "900",
+    textDecorationLine: "underline",
+  },
+
+  modalApplyBtn: {
+  flex: 1,
+  backgroundColor: COLORS.accent2, 
+  paddingVertical: 14,
+  borderRadius: 16,
+  alignItems: "center",
+},
+
+  modalApplyText: { color: "#fff", fontWeight: "900", fontSize: 16 },
+});

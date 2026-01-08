@@ -1,0 +1,88 @@
+// services/chat/conversations.js
+import "react-native-get-random-values";
+import { v4 as uuidv4 } from "uuid";
+import { supabase } from "../../supabase";
+import { throwIfError, getMyId } from "./utils";
+
+export async function startConversation(jobId, ownerId, providerId) {
+  if (!jobId || !ownerId || !providerId) throw new Error("Mangler jobId, ownerId eller providerId.");
+
+  const me = await getMyId();
+  if (!me) throw new Error("Ikke logget ind.");
+  if (me !== ownerId && me !== providerId) throw new Error("Du er ikke deltager i denne samtale.");
+
+  const { data: convs, error: cErr } = await supabase
+    .from("conversations")
+    .select("id")
+    .eq("service_request_id", jobId);
+
+  throwIfError(cErr, "Kunne ikke hente samtaler");
+  const ids = (convs || []).map((c) => c.id);
+
+  if (ids.length) {
+    const { data: members, error: mErr } = await supabase
+      .from("conversation_members")
+      .select("conversation_id, profile_id")
+      .in("conversation_id", ids);
+
+    throwIfError(mErr, "Kunne ikke hente deltagere");
+
+    const byConv = new Map();
+    for (const r of members || []) {
+      if (!byConv.has(r.conversation_id)) byConv.set(r.conversation_id, new Set());
+      byConv.get(r.conversation_id).add(r.profile_id);
+    }
+
+    for (const [convId, set] of byConv.entries()) {
+      if (set.has(ownerId) && set.has(providerId)) return convId;
+    }
+  }
+
+  const conversationId = uuidv4();
+
+  const { error: insErr } = await supabase.from("conversations").insert({
+    id: conversationId,
+    service_request_id: jobId,
+  });
+  throwIfError(insErr, "Kunne ikke oprette samtale");
+
+  const myRole = me === ownerId ? "owner" : "provider";
+  const otherId = me === ownerId ? providerId : ownerId;
+  const otherRole = otherId === ownerId ? "owner" : "provider";
+
+  const { error: m1 } = await supabase.from("conversation_members").insert({
+    conversation_id: conversationId,
+    profile_id: me,
+    role: myRole,
+  });
+  throwIfError(m1, "Kunne ikke tilføje dig til samtalen");
+
+  const { error: m2 } = await supabase.from("conversation_members").insert({
+    conversation_id: conversationId,
+    profile_id: otherId,
+    role: otherRole,
+  });
+  throwIfError(m2, "Kunne ikke tilføje den anden deltager");
+
+  return conversationId;
+}
+
+export async function fetchConversationsForUser(userId) {
+  if (!userId) return [];
+
+  const { data, error } = await supabase.rpc("get_conversation_list", {
+    p_user: userId,
+  });
+
+  throwIfError(error, "Kunne ikke hente samtaler");
+
+  return (data || []).map((r) => ({
+    id: r.conversation_id,
+    jobId: r.job_id,
+    createdAt: r.created_at,
+    serviceName: r.service_name || null,
+    lastMessage: r.last_message || "",
+    lastMessageAt: r.last_message_at || null,
+    lastSenderId: r.last_sender_id || null,
+  }));
+}

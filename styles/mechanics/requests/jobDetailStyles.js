@@ -1,0 +1,279 @@
+import { StyleSheet, Platform } from "react-native";
+
+const PRIMARY = "#0a84ff";
+const BG = "#F5F7FA";
+const TEXT = "#0f1f2a";
+const MUTED = "#6B7280";
+const BORDER = "#e6eef4";
+const DANGER = "#9F1239";
+
+export default StyleSheet.create({
+  root: { flex: 1, backgroundColor: BG },
+  screen: { flex: 1, backgroundColor: BG },
+  scrollContent: { paddingBottom: 110 },
+
+  loader: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: BG },
+  loaderText: { marginTop: 8, color: MUTED },
+
+  notFound: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: BG },
+  notFoundTitle: { fontWeight: "900", fontSize: 18, marginBottom: 6, color: TEXT },
+  notFoundText: { color: MUTED, textAlign: "center" },
+
+  mt14: { marginTop: 14 },
+
+  /** Cover */
+  coverWrap: { height: 360, backgroundColor: "#DCE6EE" },
+  coverImage: { width: "100%", height: "100%" },
+  coverPlaceholder: {
+    width: "100%",
+    height: "100%",
+    backgroundColor: "#DCE6EE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  coverFade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 120,
+    backgroundColor: "rgba(0,0,0,0.10)",
+  },
+
+  topActions: {
+    position: "absolute",
+    top: Platform.OS === "ios" ? 56 : 28,
+    left: 16,
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  topRightActions: { flexDirection: "row", gap: 10 },
+
+  circleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.06)",
+    shadowColor: "#000",
+    shadowOpacity: 0.10,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+
+  /** Sheet */
+  sheet: {
+    marginTop: -22,
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 22,
+    borderTopWidth: 1,
+    borderColor: "rgba(0,0,0,0.05)",
+  },
+
+  sheetHeader: {
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+  },
+  sheetHeaderLeft: { flex: 1 },
+
+  title: { fontSize: 24, lineHeight: 28, fontWeight: "900", color: TEXT },
+  created: { marginTop: 6, color: MUTED },
+  subtle: { marginTop: 6, color: MUTED },
+
+  /** Pill */
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    alignSelf: "flex-start",
+  },
+  pillDot: { width: 8, height: 8, borderRadius: 4 },
+  pillText: { fontWeight: "900", textTransform: "capitalize" },
+
+  pillDefault: { backgroundColor: "#EEF2F7", borderColor: "#E5E7EB" },
+  pillDefaultText: { color: "#374151" },
+  pillDotDefault: { backgroundColor: "#9CA3AF" },
+
+  pillOpen: { backgroundColor: "#EEF5FB", borderColor: "#D6E7F3" },
+  pillOpenText: { color: PRIMARY },
+  pillDotOpen: { backgroundColor: PRIMARY },
+
+  pillAssigned: { backgroundColor: "#F3F4F6", borderColor: "#E5E7EB" },
+  pillAssignedText: { color: "#111827" },
+  pillDotAssigned: { backgroundColor: "#111827" },
+
+  pillInProgress: { backgroundColor: "#FFF7ED", borderColor: "#FED7AA" },
+  pillInProgressText: { color: "#B45309" },
+  pillDotInProgress: { backgroundColor: "#B45309" },
+
+  pillCompleted: { backgroundColor: "#E7F7EE", borderColor: "#B7EBC5" },
+  pillCompletedText: { color: "#1C8B4A" },
+  pillDotCompleted: { backgroundColor: "#1C8B4A" },
+
+  /** Facts row */
+  factsRow: {
+    marginTop: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: "#FBFDFF",
+    borderRadius: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  fact: { flex: 1, alignItems: "center" },
+  factIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  factLabel: { marginTop: 8, fontSize: 12, color: MUTED, fontWeight: "800" },
+  factValue: { marginTop: 4, color: TEXT, fontWeight: "900" },
+  factDivider: { width: 1, height: 42, backgroundColor: BORDER, opacity: 0.9 },
+
+  divider: { marginTop: 18, height: 1, backgroundColor: "#EEF2F7" },
+
+  section: { marginTop: 16 },
+  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitle: { fontSize: 16, fontWeight: "900", color: TEXT },
+  sectionText: { marginTop: 8, color: "#374151", lineHeight: 20 },
+
+  linkBtn: { marginTop: 10, alignSelf: "flex-start", paddingVertical: 6 },
+  linkBtnText: { color: TEXT, fontWeight: "900", textDecorationLine: "underline" },
+
+  /** Map */
+  mapCard: {
+    marginTop: 12,
+    height: 220,
+    borderRadius: 18,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: "#fff",
+  },
+  map: { flex: 1 },
+  mapCta: {
+    position: "absolute",
+    right: 12,
+    top: 12,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.06)",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  mapCtaText: { fontWeight: "900", color: TEXT },
+  tinyNote: { marginTop: 10, color: MUTED, fontSize: 12 },
+
+  /** Inputs */
+  input: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: "#F9FAFB",
+    color: TEXT,
+    fontWeight: "700",
+  },
+  inputMultiline: { height: 92, textAlignVertical: "top" },
+
+  myBidText: { marginTop: 10, color: "#374151", fontWeight: "700" },
+  myBidStrong: { fontWeight: "900" },
+
+  /** Secondary actions */
+  sectionActions: { marginTop: 16, gap: 10 },
+
+  btnRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+
+  secondaryBtn: {
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: "#FFFFFF",
+    paddingVertical: 14,
+    borderRadius: 16,
+    alignItems: "center",
+  },
+  secondaryBtnText: { color: TEXT, fontWeight: "900", fontSize: 16 },
+
+  dangerBtn: {
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FFF1F2",
+    paddingVertical: 14,
+    borderRadius: 16,
+    alignItems: "center",
+  },
+  dangerBtnText: { color: DANGER, fontWeight: "900", fontSize: 16 },
+
+  /** Sticky bottom bar */
+  bottomBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "#fff",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(0,0,0,0.08)",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === "ios" ? 22 : 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  bottomLeft: { flex: 1 },
+  bottomPrice: { fontSize: 18, fontWeight: "900", color: TEXT },
+  bottomSub: { marginTop: 2, color: MUTED, fontSize: 12 },
+
+  ctaBtn: {
+    backgroundColor: PRIMARY,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    minWidth: 118,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 4,
+  },
+  ctaBtnDisabled: { opacity: 0.7 },
+  ctaBtnText: { color: "#fff", fontWeight: "900", fontSize: 16 },
+
+  /** “tokens” */
+  _iconText: { color: TEXT },
+  _iconMuted: { color: MUTED },
+  _iconPrimary: { color: PRIMARY },
+  _iconOnPrimary: { color: "#FFFFFF" },
+  _iconDanger: { color: DANGER },
+});

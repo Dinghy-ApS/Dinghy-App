@@ -1,0 +1,10 @@
+[functions.chat]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/chat/index.ts"
+
+[functions.delete-user-data]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/delete-user-data/index.ts"
+

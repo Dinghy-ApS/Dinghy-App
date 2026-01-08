@@ -1,0 +1,192 @@
+// components/mechanics/requests/finishJob/FinishJobOverviewScreen.js
+import React, { useMemo } from "react";
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+
+import styles from "../../../../styles/mechanics/requests/finishJobStyles";
+import { useFinishJob } from "./FinishJobContext";
+
+function StepCard({ icon, title, subtitle, done, onPress }) {
+  return (
+    <TouchableOpacity style={styles.stepCard} activeOpacity={0.9} onPress={onPress}>
+      <View style={styles.stepLeft}>
+        <View style={styles.stepIcon}>
+          <Ionicons name={icon} size={18} color="#0f1f2a" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.stepTitle}>{title}</Text>
+          <Text style={styles.stepSub} numberOfLines={2}>{subtitle}</Text>
+        </View>
+      </View>
+
+      <View style={styles.stepRight}>
+        {done ? (
+          <Ionicons name="checkmark-circle" size={20} color="#1C8B4A" />
+        ) : (
+          <View style={styles.stepWarnPill}>
+            <Text style={styles.stepWarnText}>Mangler</Text>
+          </View>
+        )}
+        <Ionicons name="chevron-forward" size={18} color="rgba(15,31,42,0.45)" />
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+export default function FinishJobOverviewScreen() {
+  const navigation = useNavigation();
+  const rootNav = navigation.getParent?.();
+
+  const {
+    loading,
+    saving,
+    jobRaw,
+    title,
+    boatName,
+    notes,
+    normalizedMaterials,
+    media,
+    notesDone,
+    materialsDone,
+    mediaDone,
+    allDone,
+    submit,
+  } = useFinishJob();
+
+  const progress = useMemo(() => {
+    const steps = [notesDone, materialsDone, mediaDone];
+    const done = steps.filter(Boolean).length;
+    return { done, total: steps.length };
+  }, [notesDone, materialsDone, mediaDone]);
+
+  if (loading) {
+    return (
+      <View style={styles.loader}>
+        <ActivityIndicator />
+        <Text style={styles.loaderText}>Forbereder afslutning…</Text>
+      </View>
+    );
+  }
+
+  if (!jobRaw) {
+    return (
+      <View style={styles.notFound}>
+        <Text style={styles.notFoundTitle}>Ikke fundet</Text>
+        <Text style={styles.notFoundText}>Gå tilbage og prøv igen.</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={() => rootNav?.goBack?.()} activeOpacity={0.9}>
+          <Text style={styles.backBtnText}>Tilbage</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const onFinish = async () => {
+    try {
+      const entryId = await submit();
+      Alert.alert("Afsluttet", "Dokumentationen er gemt i servicebogen.", [
+        { text: "OK", onPress: () => rootNav?.goBack?.() },
+      ]);
+      return entryId;
+    } catch (e) {
+      Alert.alert("Mangler noget", e?.message || "Udfyld alle trin før du afslutter.");
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.screen}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => rootNav?.goBack?.()} style={styles.iconBtn} activeOpacity={0.9}>
+            <Ionicons name="chevron-back" size={22} color="#0f1f2a" />
+          </TouchableOpacity>
+
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerTitle} numberOfLines={1}>Dokumentér & afslut</Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {title}{!!boatName ? ` • ${boatName}` : ""}
+            </Text>
+          </View>
+
+          <View style={{ width: 38 }} />
+        </View>
+
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          {/* Info card */}
+          <View style={styles.infoCard}>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoTitle}>Afslutningskrav</Text>
+
+              <View style={[styles.badge, allDone ? styles.badgeOk : styles.badgeWarn]}>
+                <Text style={[styles.badgeText, allDone ? styles.badgeOkText : styles.badgeWarnText]}>
+                  {allDone ? "Klar" : "Mangler"}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={styles.infoText}>
+              Udfyld alle trin nedenfor. Når de er ✅, kan du gemme i servicebogen.
+            </Text>
+
+            <Text style={styles.progressText}>
+              {progress.done}/{progress.total} trin færdige
+            </Text>
+          </View>
+
+          <View style={{ marginTop: 14 }}>
+            <StepCard
+              icon="document-text-outline"
+              title="Note (arbejdsseddel)"
+              subtitle={notesDone ? "Udfyldt" : "Skriv hvad der er lavet (motortimer kan indsættes i noten)."}
+              done={notesDone}
+              onPress={() => navigation.navigate("FinishJobNotes")}
+            />
+
+            <StepCard
+              icon="construct-outline"
+              title="Materialer"
+              subtitle={
+                materialsDone
+                  ? `${normalizedMaterials.length} materiale(r) tilføjet`
+                  : "Tilføj de materialer du har brugt"
+              }
+              done={materialsDone}
+              onPress={() => navigation.navigate("FinishJobMaterials")}
+            />
+
+            <StepCard
+              icon="images-outline"
+              title="Dokumentation"
+              subtitle={mediaDone ? `${media.length} fil(er) tilføjet` : "Tilføj billeder/videoer (før/efter/kvittering)"}
+              done={mediaDone}
+              onPress={() => navigation.navigate("FinishJobMedia")}
+            />
+          </View>
+
+          <View style={{ height: 26 }} />
+        </ScrollView>
+
+        {/* Sticky CTA */}
+        <View style={styles.bottomBar}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.bottomTitle}>Gem i servicebogen</Text>
+            <Text style={styles.bottomSub} numberOfLines={1}>
+              {allDone ? "Klar til afslutning" : "Udfyld alle trin (note, materialer og dokumentation)"}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.ctaBtn, (!allDone || saving) && { opacity: 0.6 }]}
+            onPress={onFinish}
+            disabled={!allDone || saving}
+            activeOpacity={0.9}
+          >
+            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.ctaBtnText}>Gem & afslut</Text>}
+          </TouchableOpacity>
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}

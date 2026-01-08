@@ -1,0 +1,5 @@
+# Node / JS
+.env
+.expo/
+ios/
+node_modules
