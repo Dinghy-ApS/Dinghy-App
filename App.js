@@ -326,6 +326,10 @@ export default function App() {
                     }
                   />
 
+<<<<<<< HEAD
+=======
+                  {/* ===== Owner: servicebook ===== */}
+>>>>>>> 9b18298 (Zoom changes)
                   <Stack.Screen
                     name="OwnerServiceBookHome"
                     options={{ title: "Digital servicebog" }}
@@ -350,12 +354,15 @@ export default function App() {
                         .default
                     }
                   />
+<<<<<<< HEAD
 
                   <Stack.Screen
                     name="NewPassword"
                     component={NewPasswordScreen}
                     options={{ title: "Ny adgangskode" }}
                   />
+=======
+>>>>>>> 9b18298 (Zoom changes)
                 </>
               ) : (
                 <>
@@ -399,6 +406,7 @@ export default function App() {
                       require("./components/mechanics/requests/JobDetailScreen").default
                     }
                   />
+
                   <Stack.Screen
                     name="FinishJob"
                     options={{ title: "Dokumentér & afslut" }}
@@ -406,6 +414,10 @@ export default function App() {
                       require("./components/mechanics/requests/FinishJobScreen").default
                     }
                   />
+<<<<<<< HEAD
+=======
+
+>>>>>>> 9b18298 (Zoom changes)
                   <Stack.Screen
                     name="ProviderCalendar"
                     options={{ title: "Kalender" }}
@@ -523,6 +535,35 @@ export default function App() {
                 />
               </>
             )}
+<<<<<<< HEAD
+=======
+
+            {/* ✅ VIEWERS: Globale screens (virker for owner + provider) */}
+            <Stack.Screen
+              name="RequestMediaViewer"
+              options={{ headerShown: false, presentation: "modal" }}
+              getComponent={() =>
+                require("./components/mechanics/requests/RequestMediaViewerScreen").default
+              }
+            />
+            <Stack.Screen
+              name="RequestVideoViewer"
+              options={{ headerShown: false, presentation: "modal" }}
+              getComponent={() =>
+                require("./components/mechanics/requests/RequestMediaViewerScreen")
+                  .RequestVideoViewerScreen
+              }
+            />
+
+            {/* VIGTIGT: Altid tilgængelig for deep links (også når logget ind) */}
+            {user ? (
+              <Stack.Screen
+                name="NewPassword"
+                component={NewPasswordScreen}
+                options={{ title: "Ny adgangskode" }}
+              />
+            ) : null}
+>>>>>>> 9b18298 (Zoom changes)
           </Stack.Navigator>
         </NavigationContainer>
       </StripeProvider>

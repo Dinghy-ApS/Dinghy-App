@@ -1,4 +1,3 @@
-// /components/mechanics/requests/JobDetailScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
@@ -213,6 +212,37 @@ export default function JobDetailScreen() {
 
   const onBack = useCallback(() => navigation.goBack(), [navigation]);
 
+  // ✅ Åbn fullscreen viewer (image/video)
+  const onOpenMedia = useCallback(
+    ({ index, item, resolved }) => {
+      if (!item?.uri) return;
+
+      if (item.type === "video") {
+        navigation.navigate("RequestVideoViewer", {
+          uri: item.uri,
+          title: "Video",
+        });
+        return;
+      }
+
+      const images = (resolved || [])
+        .filter((x) => x?.type === "image" && x?.uri)
+        .map((x) => ({ uri: x.uri }));
+
+      if (!images.length) return;
+
+      const startIndex = (resolved || [])
+        .slice(0, index)
+        .filter((x) => x?.type === "image" && x?.uri).length;
+
+      navigation.navigate("RequestMediaViewer", {
+        images,
+        startIndex,
+      });
+    },
+    [navigation]
+  );
+
   const onBid = useCallback(async () => {
     if (!uid) return Alert.alert("Ikke logget ind", "Log ind for at byde.");
     if (!job?.id) return;
@@ -351,6 +381,7 @@ export default function JobDetailScreen() {
             placeholderStyle={styles.coverPlaceholder}
             hideWhenEmpty={false}
             placeholderText="HarborHub"
+            onPressMedia={onOpenMedia} // ✅
           />
 
           <View style={styles.coverFade} />

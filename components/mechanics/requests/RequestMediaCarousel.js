@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { View, Text, Image, ScrollView, ActivityIndicator, Platform } from "react-native";
+import { View, Text, Image, ScrollView, ActivityIndicator, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Video, ResizeMode } from "expo-av";
 import { resolveRequestImageUri } from "../../../services/requestsService";
+
+import carouselStyles from "../../../styles/mechanics/requests/requestMediaCarouselStyles";
 
 function inferTypeFromPath(p) {
   const clean = String(p || "").split("?")[0];
@@ -26,7 +27,12 @@ function normalizeMediaInput(media) {
     if (typeof item === "object") {
       const path = item.path || item.uri || item.url || item.signedUrl || null;
       if (!path) continue;
-      const type = item.type === "video" ? "video" : item.type === "image" ? "image" : inferTypeFromPath(path);
+      const type =
+        item.type === "video"
+          ? "video"
+          : item.type === "image"
+          ? "image"
+          : inferTypeFromPath(path);
       out.push({ path, type });
     }
   }
@@ -47,6 +53,7 @@ export default function RequestMediaCarousel({
   placeholderStyle,
   placeholderText = "HarborHub",
   hideWhenEmpty = false,
+  onPressMedia, // ({ index, item, resolved }) => void
 }) {
   const scrollRef = useRef(null);
   const [width, setWidth] = useState(0);
@@ -58,22 +65,28 @@ export default function RequestMediaCarousel({
 
   useEffect(() => {
     let alive = true;
+
     (async () => {
       if (!items.length) {
         setResolved([]);
         return;
       }
+
       setLoading(true);
       try {
         const next = await Promise.all(
           items.map(async (m) => {
-            const uri = await resolveRequestImageUri(m.path); // virker også til video (signed url)
+            const uri = await resolveRequestImageUri(m.path); // signed url (image + video)
             return { uri: uri || null, type: m.type };
           })
         );
+
         if (!alive) return;
-        setResolved(next.filter((x) => !!x.uri));
+
+        const clean = next.filter((x) => !!x.uri);
+        setResolved(clean);
         setActive(0);
+
         requestAnimationFrame(() => {
           scrollRef.current?.scrollTo({ x: 0, animated: false });
         });
@@ -81,26 +94,33 @@ export default function RequestMediaCarousel({
         if (alive) setLoading(false);
       }
     })();
+
     return () => {
       alive = false;
     };
   }, [items]);
 
-  const onLayout = useCallback((e) => {
-    const w = e?.nativeEvent?.layout?.width;
-    if (w && w !== width) setWidth(w);
-  }, [width]);
+  const onLayout = useCallback(
+    (e) => {
+      const w = e?.nativeEvent?.layout?.width;
+      if (w && w !== width) setWidth(w);
+    },
+    [width]
+  );
 
-  const onMomentumEnd = useCallback((e) => {
-    const x = e?.nativeEvent?.contentOffset?.x || 0;
-    const w = width || 1;
-    const idx = Math.round(x / w);
-    setActive(idx);
-  }, [width]);
+  const onMomentumEnd = useCallback(
+    (e) => {
+      const x = e?.nativeEvent?.contentOffset?.x || 0;
+      const w = width || 1;
+      const idx = Math.round(x / w);
+      setActive(idx);
+    },
+    [width]
+  );
 
   if (loading) {
     return (
-      <View style={[placeholderStyle, { alignItems: "center", justifyContent: "center" }]}>
+      <View style={[placeholderStyle, carouselStyles.center]}>
         <ActivityIndicator />
       </View>
     );
@@ -109,14 +129,14 @@ export default function RequestMediaCarousel({
   if (!resolved.length) {
     if (hideWhenEmpty) return null;
     return (
-      <View style={[placeholderStyle, { alignItems: "center", justifyContent: "center" }]}>
-        <Text style={{ fontWeight: "900", opacity: 0.55 }}>{placeholderText}</Text>
+      <View style={[placeholderStyle, carouselStyles.center]}>
+        <Text style={carouselStyles.placeholderText}>{placeholderText}</Text>
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1 }} onLayout={onLayout}>
+    <View style={carouselStyles.wrap} onLayout={onLayout}>
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -124,90 +144,53 @@ export default function RequestMediaCarousel({
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onMomentumEnd}
         scrollEventThrottle={16}
-        contentContainerStyle={{ height: "100%" }}
+        contentContainerStyle={carouselStyles.scrollContent}
       >
         {resolved.map((m, idx) => {
-          const isActive = idx === active;
           const w = width || "100%";
 
           return (
-            <View key={`${m.uri}_${idx}`} style={{ width: w, height: "100%" }}>
+            <Pressable
+              key={`${m.uri}_${idx}`}
+              style={[carouselStyles.slide, { width: w }]}
+              onPress={() => onPressMedia?.({ index: idx, item: m, resolved })}
+            >
               {m.type === "video" ? (
-                isActive ? (
-                  <Video
-                    source={{ uri: m.uri }}
-                    style={imageStyle}
-                    resizeMode={ResizeMode.COVER}
-                    useNativeControls
-                    shouldPlay={false}
-                    isLooping
-                  />
-                ) : (
-                  <View
-                    style={[
-                      imageStyle,
-                      {
-                        alignItems: "center",
-                        justifyContent: "center",
-                        backgroundColor: "rgba(0,0,0,0.35)",
-                      },
-                    ]}
-                  >
-                    <Ionicons name="play-circle" size={52} color="rgba(255,255,255,0.95)" />
-                    <Text style={{ marginTop: 8, color: "rgba(255,255,255,0.95)", fontWeight: "900" }}>
-                      Video
-                    </Text>
+                <View style={[carouselStyles.videoPreview, imageStyle]}>
+                  <View style={carouselStyles.playBadge}>
+                    <Ionicons name="play" size={18} color="rgba(255,255,255,0.95)" />
                   </View>
-                )
+                  <Ionicons name="play-circle" size={56} color="rgba(255,255,255,0.95)" />
+                  <Text style={carouselStyles.videoText}>Afspil video</Text>
+                  <Text style={carouselStyles.videoSubText}>Tryk for fullscreen</Text>
+                </View>
               ) : (
-                <Image source={{ uri: m.uri }} style={imageStyle} resizeMode="cover" />
+                <>
+                  <Image source={{ uri: m.uri }} style={imageStyle} resizeMode="cover" />
+                  <View style={carouselStyles.zoomBadge}>
+                    <Ionicons name="search" size={14} color="rgba(0,0,0,0.75)" />
+                    <Text style={carouselStyles.zoomText}>Zoom</Text>
+                  </View>
+                </>
               )}
-            </View>
+            </Pressable>
           );
         })}
       </ScrollView>
 
-      {/* Dots + counter */}
       {resolved.length > 1 && (
         <>
-          <View
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 14,
-              flexDirection: "row",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
+          <View style={carouselStyles.dotsWrap}>
             {resolved.map((_, i) => (
               <View
                 key={`dot_${i}`}
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: 7,
-                  backgroundColor: i === active ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.45)",
-                }}
+                style={[carouselStyles.dot, i === active ? carouselStyles.dotActive : carouselStyles.dotInactive]}
               />
             ))}
           </View>
 
-          <View
-            style={{
-              position: "absolute",
-              right: 14,
-              bottom: 14,
-              backgroundColor: "rgba(255,255,255,0.92)",
-              borderRadius: 999,
-              paddingHorizontal: 10,
-              paddingVertical: Platform.OS === "ios" ? 6 : 5,
-              borderWidth: 1,
-              borderColor: "rgba(0,0,0,0.06)",
-            }}
-          >
-            <Text style={{ fontWeight: "900", fontSize: 12 }}>
+          <View style={carouselStyles.counterWrap}>
+            <Text style={carouselStyles.counterText}>
               {Math.min(active + 1, resolved.length)}/{resolved.length}
             </Text>
           </View>
