@@ -45,10 +45,14 @@ const STRIPE_PUBLISHABLE_KEY =
   "";
 
 const CRIIPTO_DOMAIN =
-  extra.EXPO_PUBLIC_CRIIPTO_DOMAIN || process.env.EXPO_PUBLIC_CRIIPTO_DOMAIN || "";
+  extra.EXPO_PUBLIC_CRIIPTO_DOMAIN ||
+  process.env.EXPO_PUBLIC_CRIIPTO_DOMAIN ||
+  "";
 
 const CRIIPTO_CLIENT_ID =
-  extra.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || "";
+  extra.EXPO_PUBLIC_CRIIPTO_CLIENT_ID ||
+  process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID ||
+  "";
 
 const Stack = createNativeStackNavigator();
 
@@ -127,7 +131,7 @@ export default function App() {
           // Hvis session bliver null, behold pending fra storage/state (så verify ikke blinker væk)
           if (!nextUser) {
             const stored = await AsyncStorage.getItem("pending_verify_email");
-            if (!cancelled) setPendingVerifyEmail(stored || pendingVerifyEmail || null);
+            if (!cancelled) setPendingVerifyEmail(stored || null);
           }
         }
       } catch (err) {
@@ -183,7 +187,8 @@ export default function App() {
     );
   }
 
-  const mustVerifyEmail = (!!user && !isEmailVerified(user)) || !!pendingVerifyEmail;
+  const mustVerifyEmail =
+    (!!user && !isEmailVerified(user)) || !!pendingVerifyEmail;
 
   return (
     <CriiptoVerifyProvider domain={CRIIPTO_DOMAIN} clientID={CRIIPTO_CLIENT_ID}>
@@ -204,14 +209,11 @@ export default function App() {
                 <Stack.Screen
                   name="VerifyEmail"
                   component={VerifyEmailScreen}
-                  initialParams={{ email: pendingVerifyEmail || user?.email || "", pending: true }}
+                  initialParams={{
+                    email: pendingVerifyEmail || user?.email || "",
+                    pending: true,
+                  }}
                   options={{ title: "Bekræft din email" }}
-                />
-
-                <Stack.Screen
-                  name="NewPassword"
-                  component={NewPasswordScreen}
-                  options={{ title: "Ny adgangskode" }}
                 />
               </>
             ) : user ? (
@@ -221,7 +223,8 @@ export default function App() {
                     name="OwnerRoot"
                     options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/boatowners/navigation/OwnerTabs").default
+                      require("./components/boatowners/navigation/OwnerTabs")
+                        .default
                     }
                   />
 
@@ -229,35 +232,40 @@ export default function App() {
                     name="OwnerBoatForm"
                     options={{ title: "Tilføj båd" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerBoatFormScreen").default
+                      require("./components/boatowners/profile/OwnerBoatFormScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
                     name="OwnerBoats"
                     options={{ title: "Mine både" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerBoatsScreen").default
+                      require("./components/boatowners/profile/OwnerBoatsScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
                     name="OwnerPersonalDetails"
                     options={{ title: "Personlige detaljer" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerPersonalDetailsScreen").default
+                      require("./components/boatowners/profile/OwnerPersonalDetailsScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
                     name="OwnerHistory"
                     options={{ title: "Afsluttede opgaver" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerHistoryScreen").default
+                      require("./components/boatowners/profile/OwnerHistoryScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
                     name="OwnerChatBot"
                     options={{ title: "Chatbot" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerChatBotScreen").default
+                      require("./components/boatowners/profile/OwnerChatBotScreen")
+                        .default
                     }
                   />
 
@@ -265,7 +273,8 @@ export default function App() {
                     name="RequestBids"
                     options={{ title: "Bud på opgaven" }}
                     getComponent={() =>
-                      require("./components/boatowners/requests/RequestBidsScreen").default
+                      require("./components/boatowners/requests/RequestBidsScreen")
+                        .default
                     }
                   />
 
@@ -273,7 +282,8 @@ export default function App() {
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/JobDetailScreen").default
+                      require("./components/mechanics/requests/JobDetailScreen")
+                        .default
                     }
                   />
 
@@ -287,14 +297,17 @@ export default function App() {
                   <Stack.Screen
                     name="Chat"
                     options={{ title: "Chat" }}
-                    getComponent={() => require("./components/shared/chat/ChatScreen").default}
+                    getComponent={() =>
+                      require("./components/shared/chat/ChatScreen").default
+                    }
                   />
 
                   <Stack.Screen
                     name="OwnerCheckout"
                     options={{ title: "Betaling (TEST)" }}
                     getComponent={() =>
-                      require("./components/boatowners/payments/OwnerCheckoutScreen").default
+                      require("./components/boatowners/payments/OwnerCheckoutScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
@@ -307,7 +320,8 @@ export default function App() {
                     name="LeaveReview"
                     options={{ title: "Giv anmeldelse" }}
                     getComponent={() =>
-                      require("./components/boatowners/reviews/LeaveReviewScreen").default
+                      require("./components/boatowners/reviews/LeaveReviewScreen")
+                        .default
                     }
                   />
 
@@ -315,21 +329,20 @@ export default function App() {
                     name="OwnerHelpLegal"
                     options={{ title: "Hjælp & juridisk" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerHelpLegalScreen").default
+                      require("./components/boatowners/profile/OwnerHelpLegalScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
                     name="OwnerAccountSettings"
                     options={{ title: "Kontoindstillinger" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerAccountSettingsScreen").default
+                      require("./components/boatowners/profile/OwnerAccountSettingsScreen")
+                        .default
                     }
                   />
 
-<<<<<<< HEAD
-=======
                   {/* ===== Owner: servicebook ===== */}
->>>>>>> 9b18298 (Zoom changes)
                   <Stack.Screen
                     name="OwnerServiceBookHome"
                     options={{ title: "Digital servicebog" }}
@@ -354,15 +367,6 @@ export default function App() {
                         .default
                     }
                   />
-<<<<<<< HEAD
-
-                  <Stack.Screen
-                    name="NewPassword"
-                    component={NewPasswordScreen}
-                    options={{ title: "Ny adgangskode" }}
-                  />
-=======
->>>>>>> 9b18298 (Zoom changes)
                 </>
               ) : (
                 <>
@@ -370,7 +374,8 @@ export default function App() {
                     name="ProviderRoot"
                     options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/mechanics/navigation/ProviderTabs").default
+                      require("./components/mechanics/navigation/ProviderTabs")
+                        .default
                     }
                   />
 
@@ -403,7 +408,8 @@ export default function App() {
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/JobDetailScreen").default
+                      require("./components/mechanics/requests/JobDetailScreen")
+                        .default
                     }
                   />
 
@@ -411,32 +417,33 @@ export default function App() {
                     name="FinishJob"
                     options={{ title: "Dokumentér & afslut" }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/FinishJobScreen").default
+                      require("./components/mechanics/requests/FinishJobScreen")
+                        .default
                     }
                   />
-<<<<<<< HEAD
-=======
 
->>>>>>> 9b18298 (Zoom changes)
                   <Stack.Screen
                     name="ProviderCalendar"
                     options={{ title: "Kalender" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderCalendarScreen").default
+                      require("./components/mechanics/profile/ProviderCalendarScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
                     name="ProviderPayouts"
                     options={{ title: "Udbetalinger" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderPayoutsScreen").default
+                      require("./components/mechanics/profile/ProviderPayoutsScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
                     name="ProviderReviews"
                     options={{ title: "Anmeldelser" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderReviewsScreen").default
+                      require("./components/mechanics/profile/ProviderReviewsScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
@@ -451,7 +458,8 @@ export default function App() {
                     name="ProviderIdentity"
                     options={{ title: "Identitet" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderIdentityScreen").default
+                      require("./components/mechanics/profile/ProviderIdentityScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
@@ -466,7 +474,8 @@ export default function App() {
                     name="ProviderHelpLegal"
                     options={{ title: "Hjælp & juridisk" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderHelpLegalScreen").default
+                      require("./components/mechanics/profile/ProviderHelpLegalScreen")
+                        .default
                     }
                   />
 
@@ -481,19 +490,16 @@ export default function App() {
                     name="ChooseWork"
                     options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/ChooseWorkScreen").default
+                      require("./components/mechanics/requests/ChooseWorkScreen")
+                        .default
                     }
                   />
                   <Stack.Screen
                     name="Chat"
                     options={{ title: "Chat" }}
-                    getComponent={() => require("./components/shared/chat/ChatScreen").default}
-                  />
-
-                  <Stack.Screen
-                    name="NewPassword"
-                    component={NewPasswordScreen}
-                    options={{ title: "Ny adgangskode" }}
+                    getComponent={() =>
+                      require("./components/shared/chat/ChatScreen").default
+                    }
                   />
                 </>
               )
@@ -523,27 +529,20 @@ export default function App() {
                 />
 
                 <Stack.Screen
-                  name="NewPassword"
-                  component={NewPasswordScreen}
-                  options={{ title: "Ny adgangskode" }}
-                />
-
-                <Stack.Screen
                   name="AuthCallback"
                   component={VerifyEmailScreen}
                   options={{ title: "Bekræfter..." }}
                 />
               </>
             )}
-<<<<<<< HEAD
-=======
 
             {/* ✅ VIEWERS: Globale screens (virker for owner + provider) */}
             <Stack.Screen
               name="RequestMediaViewer"
               options={{ headerShown: false, presentation: "modal" }}
               getComponent={() =>
-                require("./components/mechanics/requests/RequestMediaViewerScreen").default
+                require("./components/mechanics/requests/RequestMediaViewerScreen")
+                  .default
               }
             />
             <Stack.Screen
@@ -555,15 +554,12 @@ export default function App() {
               }
             />
 
-            {/* VIGTIGT: Altid tilgængelig for deep links (også når logget ind) */}
-            {user ? (
-              <Stack.Screen
-                name="NewPassword"
-                component={NewPasswordScreen}
-                options={{ title: "Ny adgangskode" }}
-              />
-            ) : null}
->>>>>>> 9b18298 (Zoom changes)
+            {/* ✅ Altid tilgængelig for deep links (også når logget ind) */}
+            <Stack.Screen
+              name="NewPassword"
+              component={NewPasswordScreen}
+              options={{ title: "Ny adgangskode" }}
+            />
           </Stack.Navigator>
         </NavigationContainer>
       </StripeProvider>
