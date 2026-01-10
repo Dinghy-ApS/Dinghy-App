@@ -66,7 +66,11 @@ function extractMessagePayload(item) {
         const path = m?.path || m?.uri || m?.url || null;
         if (!path) continue;
         const type =
-          m?.type === "video" ? "video" : m?.type === "image" ? "image" : inferTypeFromPath(path);
+          m?.type === "video"
+            ? "video"
+            : m?.type === "image"
+            ? "image"
+            : inferTypeFromPath(path);
         out.push({ path, type });
       }
     }
@@ -88,7 +92,7 @@ function extractMessagePayload(item) {
       out.push({ path: val.image_path, type: "image" });
     }
 
-    // legacy: video_path (hvis findes i fremtiden)
+    // legacy: video_path
     if (!out.length && typeof val?.video_path === "string" && val.video_path) {
       out.push({ path: val.video_path, type: "video" });
     }
@@ -210,17 +214,23 @@ function ChatMessageMediaCarousel({ mediaResolved = [], onPressMedia }) {
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState(0);
 
-  const onLayout = useCallback((e) => {
-    const w = e?.nativeEvent?.layout?.width;
-    if (w && w !== width) setWidth(w);
-  }, [width]);
+  const onLayout = useCallback(
+    (e) => {
+      const w = e?.nativeEvent?.layout?.width;
+      if (w && w !== width) setWidth(w);
+    },
+    [width]
+  );
 
-  const onMomentumEnd = useCallback((e) => {
-    const x = e?.nativeEvent?.contentOffset?.x || 0;
-    const w = width || 1;
-    const idx = Math.round(x / w);
-    setActive(idx);
-  }, [width]);
+  const onMomentumEnd = useCallback(
+    (e) => {
+      const x = e?.nativeEvent?.contentOffset?.x || 0;
+      const w = width || 1;
+      const idx = Math.round(x / w);
+      setActive(idx);
+    },
+    [width]
+  );
 
   if (!mediaResolved.length) return null;
 
@@ -398,6 +408,19 @@ export default function ChatScreen() {
     };
   }, [myId, chatIdFromRoute, jobId, ownerId, providerId]);
 
+  // Markér chat-notifikationer som læst når chat åbnes / chatId er klar
+  useEffect(() => {
+    if (!myId || !chatId) return;
+
+    supabase
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("user_id", myId)
+      .eq("type", "chat_message")
+      .is("read_at", null)
+      .eq("data->>conversation_id", chatId);
+  }, [myId, chatId]);
+
   /* -----------------------------
      Attachments: add/remove
   ------------------------------ */
@@ -535,7 +558,6 @@ export default function ChatScreen() {
       const missing = pathsInMessages.filter((p) => !urlByPath[p]);
       if (!missing.length) return;
 
-      // parallel men ikke alt for aggressivt
       const results = await Promise.all(missing.map((p) => signedUrlForPath(p)));
       if (!alive) return;
 
@@ -615,7 +637,6 @@ export default function ChatScreen() {
       if (hasMedia) {
         setUploading(true);
 
-        // Upload sekventielt (stabilt + færre spikes)
         for (const a of mediaAssets.slice(0, MAX_CHAT_MEDIA)) {
           const up = await uploadChatMediaToSupabase(a, myId, chatId);
           if (up?.path) uploaded.push(up);
@@ -624,16 +645,15 @@ export default function ChatScreen() {
         clearAllAttachments();
       }
 
-      // payload: new format
       const payload = {
         text: trimmed || "",
-        media: uploaded, // [{ path, type }]
+        media: uploaded,
       };
 
-      // Backwards compatibility (hvis I har steder der stadig kigger på image_path)
       const firstImagePath = uploaded.find((x) => x.type === "image")?.path ?? null;
       if (firstImagePath) payload.image_path = firstImagePath;
 
+      // senderId bruges ikke længere i services/chat/messages.js (edge function validerer selv)
       await sendMessage(chatId, myId, JSON.stringify(payload));
     } catch (e) {
       console.warn("[ChatScreen] send error:", e?.message || e);
@@ -654,7 +674,6 @@ export default function ChatScreen() {
     const textValue = payload.text || "";
     const media = Array.isArray(payload.media) ? payload.media : [];
 
-    // resolve signed urls
     const mediaResolved = media
       .map((m) => {
         const uri = m?.path ? urlByPath[m.path] : null;
@@ -735,7 +754,8 @@ export default function ChatScreen() {
                   <Image source={{ uri: m.uri }} style={styles.attachThumb} />
                 ) : (
                   <View style={styles.attachThumbVideo}>
-                    <Ionicons name="videocam" size={20} color={styles._iconText.color} />
+                    {/* vigtigt: styles._iconText findes ikke i jeres stylesheet */}
+                    <Ionicons name="videocam" size={20} color="#0F172A" />
                     <Text style={styles.attachVideoLabel}>VIDEO</Text>
                   </View>
                 )}

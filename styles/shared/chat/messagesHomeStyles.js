@@ -259,4 +259,105 @@ export default StyleSheet.create({
     color: "#0F172A",
     fontWeight: "700",
   },
+
+    notifBadge: {
+    position: "absolute",
+    top: -6,
+    right: -6,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 999,
+    backgroundColor: "#EF4444",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  notifBadgeText: {
+    color: "#FFFFFF",
+    fontWeight: "900",
+    fontSize: 11,
+  },
+
+  notifOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.35)",
+    justifyContent: "flex-start",
+    paddingTop: 90,
+    paddingHorizontal: 16,
+  },
+  notifSheet: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.10)",
+    overflow: "hidden",
+    maxHeight: "80%",
+  },
+  notifHeader: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(15, 23, 42, 0.08)",
+  },
+  notifTitle: {
+    fontSize: 16,
+    fontWeight: "900",
+    color: "#0F172A",
+  },
+  notifActionBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "rgba(15, 23, 42, 0.06)",
+  },
+  notifActionText: {
+    fontWeight: "900",
+    fontSize: 12,
+    color: "#0F172A",
+  },
+  notifCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(15, 23, 42, 0.06)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  notifLoading: { padding: 18, alignItems: "center" },
+  notifLoadingText: { marginTop: 10, fontWeight: "800", opacity: 0.65 },
+
+  notifEmpty: { padding: 18, alignItems: "center" },
+  notifEmptyTitle: { fontSize: 14, fontWeight: "900", color: "#0F172A" },
+  notifEmptySub: { marginTop: 6, color: "#64748B", textAlign: "center" },
+
+  notifList: { padding: 10 },
+  notifRow: {
+    flexDirection: "row",
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.08)",
+    backgroundColor: "#FFFFFF",
+    marginBottom: 10,
+  },
+  notifRowUnread: {
+    borderColor: "rgba(239, 68, 68, 0.25)",
+    backgroundColor: "rgba(239, 68, 68, 0.04)",
+  },
+  notifDot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
+  notifDotOn: { backgroundColor: "#EF4444" },
+  notifDotOff: { backgroundColor: "rgba(15, 23, 42, 0.18)" },
+
+  notifRowTitle: { fontWeight: "900", color: "#0F172A" },
+  notifRowBody: { marginTop: 2, color: "#334155", fontWeight: "700" },
+
+  
+
 });

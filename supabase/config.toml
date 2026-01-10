@@ -8,3 +8,13 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/delete-user-data/index.ts"
 
+[functions.notifications-send]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notifications-send/index.ts"
+
+[functions.chat-send-message]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/chat-send-message/index.ts"
+

@@ -1,5 +1,5 @@
 // components/shared/chat/MessagesHomeScreen.js
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,8 @@ import {
   RefreshControl,
   TextInput,
   Platform,
+  Modal,
+  Pressable,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
@@ -16,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import { fetchConversationsForUser } from "../../../services/chatService";
+import { registerAndUpsertPushToken } from "../../../services/notifications/push"; // ret sti hvis nødvendig
 
 function shortTime(ts) {
   if (!ts) return "";
@@ -42,39 +45,28 @@ function shortDate(ts) {
 function extractPreview(raw) {
   if (!raw) return "";
 
-  // String -> måske JSON -> parse
   if (typeof raw === "string") {
     const s = raw.trim();
     if (!s) return "";
     if (s === "[object Object]") return "Ny besked";
 
-    // JSON-ish?
-    if (
-      (s.startsWith("{") && s.endsWith("}")) ||
-      (s.startsWith("[") && s.endsWith("]"))
-    ) {
+    if ((s.startsWith("{") && s.endsWith("}")) || (s.startsWith("[") && s.endsWith("]"))) {
       try {
         const obj = JSON.parse(s);
         return extractPreview(obj);
-      } catch {
-        // fallthrough
-      }
+      } catch {}
     }
     return s;
   }
 
-  // Object payload
   if (typeof raw === "object") {
     const text = String(raw?.text ?? raw?.message ?? raw?.body ?? "").trim();
-    const image =
-      raw?.image_path ?? raw?.imagePath ?? raw?.image_url ?? raw?.imageUrl ?? null;
+    const image = raw?.image_path ?? raw?.imagePath ?? raw?.image_url ?? raw?.imageUrl ?? null;
     const file = raw?.file_path ?? raw?.filePath ?? raw?.attachment ?? raw?.file ?? null;
 
     if (image) return text ? `📷 ${text}` : "📷 Billede";
     if (file) return text ? `📎 ${text}` : "📎 Vedhæftning";
     if (text) return text;
-
-    if (raw?.type === "image") return "📷 Billede";
     return "Ny besked";
   }
 
@@ -92,12 +84,9 @@ function toMs(v) {
 }
 
 function getUnreadInfo(conv, myId) {
-  const unreadCount =
-    Number(conv?.unreadCount ?? conv?.unread_count ?? conv?.unread ?? 0) || 0;
-
+  const unreadCount = Number(conv?.unreadCount ?? conv?.unread_count ?? conv?.unread ?? 0) || 0;
   if (unreadCount > 0) return { isUnread: true, unreadCount };
 
-  // fallback: lastReadAt < lastMessageAt (hvis I har de felter)
   const lastReadAt = conv?.lastReadAt ?? conv?.last_read_at ?? null;
   const lastMessageAt = conv?.lastMessageAt ?? conv?.last_message_at ?? null;
 
@@ -129,7 +118,6 @@ function senderPrefix(conv, myId) {
   const senderId = conv?.lastSenderId ?? conv?.last_sender_id ?? null;
   if (senderId && myId && senderId === myId) return "Dig";
 
-  // hvis I sender senderRole med:
   const role = conv?.lastSenderRole ?? conv?.last_sender_role ?? null;
   if (role === "provider") return "Mekaniker";
   if (role === "owner") return "Bådejer";
@@ -137,18 +125,21 @@ function senderPrefix(conv, myId) {
   return otherLabelFromConv(conv);
 }
 
-/**
- * Shared Messages Home
- *
- * Props:
- * - styles: REQUIRED (StyleSheet)
- * - headerTitle: string (default "Beskeder")
- * - emptyTitle / emptySubtitle: strings
- * - chatRouteName: string (default "Chat")
- * - toChatParams: (conv, myId) => object  (default { chatId, jobId })
- * - wrapInSafeArea: boolean (default true)
- * - safeAreaEdges: array (default ["top"])
- */
+function parseJsonMaybe(v) {
+  if (!v) return null;
+  if (typeof v === "object") return v;
+  if (typeof v === "string") {
+    const s = v.trim();
+    if (!s) return null;
+    try {
+      return JSON.parse(s);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export default function MessagesHomeScreen({
   styles,
   headerTitle = "Beskeder",
@@ -171,7 +162,21 @@ export default function MessagesHomeScreen({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all"); // "all" | "unread"
 
-  // Hvis der ER stack-header (nogle steder), så sæt titel, men vi renderer også egen header.
+  // Notifications UI
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifs, setNotifs] = useState([]);
+
+  // Derivér unread count direkte fra notifs (så den aldrig “hænger”)
+  const unreadNotifCount = useMemo(
+    () => (notifs || []).filter((n) => !n?.read_at).length,
+    [notifs]
+  );
+
+  // --- Debounce / throttle for conversation refresh (så realtime ikke spammer RPC) ---
+  const convRefreshTimer = useRef(null);
+  const convRefreshInFlight = useRef(false);
+
   useEffect(() => {
     navigation.setOptions?.({ title: headerTitle });
   }, [navigation, headerTitle]);
@@ -199,6 +204,14 @@ export default function MessagesHomeScreen({
     };
   }, []);
 
+  // Register push token once logged in
+  useEffect(() => {
+    if (!myId) return;
+    registerAndUpsertPushToken().catch((e) =>
+      console.warn("[Push] register error:", e?.message || e)
+    );
+  }, [myId]);
+
   const fetchOnce = useCallback(async () => {
     if (!sessionReady) return;
 
@@ -211,7 +224,6 @@ export default function MessagesHomeScreen({
     try {
       const list = await fetchConversationsForUser(myId);
       const arr = Array.isArray(list) ? list : [];
-      // Sortér nyeste øverst
       arr.sort((a, b) => toMs(b?.lastMessageAt) - toMs(a?.lastMessageAt));
       setRows(arr);
     } catch (e) {
@@ -221,6 +233,30 @@ export default function MessagesHomeScreen({
       setLoading(false);
     }
   }, [sessionReady, myId]);
+
+  const fetchConversationsSilent = useCallback(async () => {
+    if (!sessionReady || !myId) return;
+    if (convRefreshInFlight.current) return;
+
+    convRefreshInFlight.current = true;
+    try {
+      const list = await fetchConversationsForUser(myId);
+      const arr = Array.isArray(list) ? list : [];
+      arr.sort((a, b) => toMs(b?.lastMessageAt) - toMs(a?.lastMessageAt));
+      setRows(arr);
+    } catch (e) {
+      console.warn("[MessagesHome] silent fetch error:", e?.message || e);
+    } finally {
+      convRefreshInFlight.current = false;
+    }
+  }, [sessionReady, myId]);
+
+  const scheduleConversationsRefresh = useCallback(() => {
+    if (convRefreshTimer.current) clearTimeout(convRefreshTimer.current);
+    convRefreshTimer.current = setTimeout(() => {
+      fetchConversationsSilent();
+    }, 250);
+  }, [fetchConversationsSilent]);
 
   useEffect(() => {
     setLoading(true);
@@ -239,20 +275,21 @@ export default function MessagesHomeScreen({
     setRefreshing(false);
   }, [fetchOnce]);
 
-  const openChat = (conv) => {
-    const params =
-      typeof toChatParams === "function"
-        ? toChatParams(conv, myId)
-        : { chatId: conv?.id, jobId: conv?.jobId };
+  const openChat = useCallback(
+    (conv) => {
+      const params =
+        typeof toChatParams === "function"
+          ? toChatParams(conv, myId)
+          : { chatId: conv?.id, jobId: conv?.jobId };
 
-    navigation.navigate(chatRouteName, params);
-  };
+      navigation.navigate(chatRouteName, params);
+    },
+    [navigation, chatRouteName, toChatParams, myId]
+  );
 
   const counts = useMemo(() => {
     let unread = 0;
-    for (const c of rows) {
-      if (getUnreadInfo(c, myId).isUnread) unread += 1;
-    }
+    for (const c of rows) if (getUnreadInfo(c, myId).isUnread) unread += 1;
     return { all: rows.length, unread };
   }, [rows, myId]);
 
@@ -272,6 +309,142 @@ export default function MessagesHomeScreen({
       return (title + " " + other + " " + preview).includes(q);
     });
   }, [rows, myId, query, filter]);
+
+  // ----- Notifications: fetch + mark read -----
+  const fetchNotifications = useCallback(async () => {
+    if (!myId) return;
+
+    setNotifLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("notifications")
+        .select("id, type, title, body, data, read_at, created_at")
+        .eq("user_id", myId)
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      if (error) throw error;
+
+      const arr = Array.isArray(data) ? data : [];
+      setNotifs(arr);
+    } catch (e) {
+      console.warn("[MessagesHome] fetchNotifications error:", e?.message || e);
+    } finally {
+      setNotifLoading(false);
+    }
+  }, [myId]);
+
+  // Hent notifikationer automatisk (så badge opdaterer uden at åbne modal)
+  useEffect(() => {
+    if (!myId) return;
+    fetchNotifications();
+  }, [myId, fetchNotifications]);
+
+  // Og også ved fokus (så det altid er friskt)
+  useFocusEffect(
+    useCallback(() => {
+      if (!myId) return;
+      fetchNotifications();
+    }, [myId, fetchNotifications])
+  );
+
+  const markNotificationRead = useCallback(
+    async (id) => {
+      if (!myId || !id) return;
+      const now = new Date().toISOString();
+
+      // optimistic
+      setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read_at: now } : n)));
+
+      const { error } = await supabase
+        .from("notifications")
+        .update({ read_at: now })
+        .eq("id", id)
+        .eq("user_id", myId);
+
+      if (error) console.warn("[MessagesHome] mark read error:", error.message);
+    },
+    [myId]
+  );
+
+  const markAllNotificationsRead = useCallback(async () => {
+    if (!myId) return;
+    const now = new Date().toISOString();
+
+    // optimistic
+    setNotifs((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: now })));
+
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read_at: now })
+      .eq("user_id", myId)
+      .is("read_at", null);
+
+    if (error) console.warn("[MessagesHome] mark all read error:", error.message);
+  }, [myId]);
+
+  // Realtime: notifications INSERT + UPDATE
+  useEffect(() => {
+    if (!myId) return;
+
+    const ch = supabase
+      .channel(`notifications:${myId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${myId}`,
+        },
+        (payload) => {
+          const row = payload?.new;
+          if (!row?.id) return;
+
+          setNotifs((prev) => {
+            // dedupe
+            if (prev.some((n) => n.id === row.id)) return prev;
+            return [row, ...prev].slice(0, 50);
+          });
+
+          // Hvis der kommer chat_message -> opdatér samtalelisten live
+          if (row?.type === "chat_message") {
+            scheduleConversationsRefresh();
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${myId}`,
+        },
+        (payload) => {
+          const row = payload?.new;
+          if (!row?.id) return;
+
+          setNotifs((prev) => {
+            const idx = prev.findIndex((n) => n.id === row.id);
+            if (idx === -1) {
+              // hvis vi ikke havde den (fx app startede senere), så tilføj den
+              return [row, ...prev].slice(0, 50);
+            }
+            const copy = [...prev];
+            copy[idx] = { ...copy[idx], ...row };
+            return copy;
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(ch);
+      } catch {}
+    };
+  }, [myId, scheduleConversationsRefresh]);
 
   const renderItem = ({ item }) => {
     const title = item?.serviceName || "Samtale";
@@ -294,9 +467,7 @@ export default function MessagesHomeScreen({
         activeOpacity={0.85}
       >
         <View style={[styles.avatar, isUnread && styles.avatarUnread]}>
-          <Text style={[styles.avatarText, isUnread && styles.avatarTextUnread]}>
-            {avatarLabel}
-          </Text>
+          <Text style={[styles.avatarText, isUnread && styles.avatarTextUnread]}>{avatarLabel}</Text>
         </View>
 
         <View style={styles.rowBody}>
@@ -331,13 +502,29 @@ export default function MessagesHomeScreen({
 
   const Body = (
     <View style={styles.screen}>
-      {/* Airbnb-ish header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Text style={styles.headerTitle}>{headerTitle}</Text>
+
+          <TouchableOpacity
+            onPress={() => {
+              setNotifOpen(true);
+              fetchNotifications();
+            }}
+            style={styles.headerIconBtn}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="notifications-outline" size={20} color="#0F172A" />
+            {unreadNotifCount > 0 ? (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {unreadNotifCount > 99 ? "99+" : String(unreadNotifCount)}
+                </Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
         </View>
 
-        {/* Search */}
         <View style={styles.searchWrap}>
           <Ionicons name="search" size={18} color="#64748B" />
           <TextInput
@@ -358,7 +545,6 @@ export default function MessagesHomeScreen({
           ) : null}
         </View>
 
-        {/* Chips */}
         <View style={styles.chipsRow}>
           <TouchableOpacity
             onPress={() => setFilter("all")}
@@ -382,7 +568,6 @@ export default function MessagesHomeScreen({
         </View>
       </View>
 
-      {/* Body */}
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator />
@@ -402,6 +587,91 @@ export default function MessagesHomeScreen({
           contentContainerStyle={styles.listContent}
         />
       )}
+
+      {/* Notifications modal */}
+      <Modal
+        visible={notifOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNotifOpen(false)}
+      >
+        <Pressable style={styles.notifOverlay} onPress={() => setNotifOpen(false)}>
+          <Pressable style={styles.notifSheet} onPress={() => {}}>
+            <View style={styles.notifHeader}>
+              <Text style={styles.notifTitle}>Notifikationer</Text>
+
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <TouchableOpacity
+                  onPress={markAllNotificationsRead}
+                  style={styles.notifActionBtn}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.notifActionText}>Markér alle læst</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setNotifOpen(false)}
+                  style={[styles.notifCloseBtn, { marginLeft: 10 }]}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="close" size={18} color="#0F172A" />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {notifLoading ? (
+              <View style={styles.notifLoading}>
+                <ActivityIndicator />
+                <Text style={styles.notifLoadingText}>Henter…</Text>
+              </View>
+            ) : notifs.length === 0 ? (
+              <View style={styles.notifEmpty}>
+                <Text style={styles.notifEmptyTitle}>Ingen notifikationer endnu</Text>
+                <Text style={styles.notifEmptySub}>Når der kommer nyt, vises det her.</Text>
+              </View>
+            ) : (
+              <FlatList
+                data={notifs}
+                keyExtractor={(it) => String(it.id)}
+                contentContainerStyle={styles.notifList}
+                renderItem={({ item }) => {
+                  const unread = !item.read_at;
+
+                  const dataObj = parseJsonMaybe(item?.data) || {};
+                  const convId = dataObj?.conversation_id ?? dataObj?.conversationId ?? null;
+
+                  return (
+                    <TouchableOpacity
+                      style={[styles.notifRow, unread && styles.notifRowUnread]}
+                      activeOpacity={0.85}
+                      onPress={async () => {
+                        await markNotificationRead(item.id);
+
+                        if (item.type === "chat_message" && convId) {
+                          setNotifOpen(false);
+                          navigation.navigate(chatRouteName, { chatId: convId });
+                        }
+                      }}
+                    >
+                      <View
+                        style={[styles.notifDot, unread ? styles.notifDotOn : styles.notifDotOff]}
+                      />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.notifRowTitle} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.notifRowBody} numberOfLines={2}>
+                          {item.body}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 

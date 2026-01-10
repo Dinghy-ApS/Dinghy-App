@@ -2,19 +2,17 @@
 import { supabase } from "../../supabase";
 import { throwIfError, mapMessageRow } from "./utils";
 
-export async function sendMessage(conversationId, senderId, text) {
+export async function sendMessage(conversationId, _senderId, text) {
   const t = String(text || "").trim();
   if (!conversationId) throw new Error("Mangler conversationId.");
-  if (!senderId) throw new Error("Du er ikke logget ind.");
   if (!t) return null;
 
-  const { error } = await supabase.from("conversation_messages").insert({
-    conversation_id: conversationId,
-    sender_id: senderId,
-    text: t,
+  const { data, error } = await supabase.functions.invoke("chat-send-message", {
+    body: { conversation_id: conversationId, text: t },
   });
 
-  throwIfError(error, "Kunne ikke sende besked");
+  if (error) throw new Error(error.message || "Kunne ikke sende besked");
+  // data indeholder message_id/notification_id/push info, men vi behøver ikke bruge det her
   return true;
 }
 
