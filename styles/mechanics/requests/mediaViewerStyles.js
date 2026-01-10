@@ -1,3 +1,4 @@
+// /styles/mechanics/requests/mediaViewerStyles.js
 import { StyleSheet } from "react-native";
 
 export default StyleSheet.create({
@@ -14,6 +15,7 @@ export default StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    zIndex: 5,
   },
 
   headerBtn: {
@@ -27,10 +29,7 @@ export default StyleSheet.create({
     borderColor: "rgba(255,255,255,0.18)",
   },
 
-  headerBtnGhost: {
-    width: 44,
-    height: 44,
-  },
+  headerBtnGhost: { width: 44, height: 44 },
 
   headerCenter: {
     paddingHorizontal: 12,
@@ -41,11 +40,7 @@ export default StyleSheet.create({
     borderColor: "rgba(255,255,255,0.12)",
   },
 
-  headerText: {
-    color: "#fff",
-    fontWeight: "900",
-    fontSize: 13,
-  },
+  headerText: { color: "#fff", fontWeight: "900", fontSize: 13 },
 
   footer: {
     position: "absolute",
@@ -57,11 +52,13 @@ export default StyleSheet.create({
     paddingTop: 10,
   },
 
-  footerText: {
-    color: "rgba(255,255,255,0.85)",
-    fontWeight: "800",
-    fontSize: 12,
-  },
+  footerText: { color: "rgba(255,255,255,0.85)", fontWeight: "800", fontSize: 12 },
+
+  // Fallback (når params mangler)
+  fallbackWrap: { flex: 1, paddingHorizontal: 14, paddingTop: 8 },
+  fallbackCenter: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 40 },
+  fallbackTitle: { marginTop: 12, color: "#fff", fontWeight: "900", fontSize: 16 },
+  fallbackSub: { marginTop: 6, color: "rgba(255,255,255,0.75)", fontWeight: "700", textAlign: "center" },
 
   // Video
   videoRoot: { flex: 1, backgroundColor: "#000" },
@@ -91,23 +88,11 @@ export default StyleSheet.create({
     borderColor: "rgba(255,255,255,0.12)",
   },
 
-  videoTitle: {
-    color: "#fff",
-    fontWeight: "900",
-    fontSize: 13,
-    textAlign: "center",
-  },
+  videoTitle: { color: "#fff", fontWeight: "900", fontSize: 13, textAlign: "center" },
 
-  videoStage: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  videoStage: { flex: 1, alignItems: "center", justifyContent: "center" },
 
-  video: {
-    width: "100%",
-    height: "100%",
-  },
+  video: { width: "100%", height: "100%" },
 
   videoLoading: {
     position: "absolute",
@@ -121,12 +106,7 @@ export default StyleSheet.create({
     borderColor: "rgba(255,255,255,0.14)",
   },
 
-  videoLoadingText: {
-    marginTop: 8,
-    color: "rgba(255,255,255,0.85)",
-    fontWeight: "800",
-    fontSize: 12,
-  },
+  videoLoadingText: { marginTop: 8, color: "rgba(255,255,255,0.85)", fontWeight: "800", fontSize: 12 },
 
   videoFooter: {
     position: "absolute",

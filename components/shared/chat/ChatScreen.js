@@ -1,4 +1,3 @@
-// /components/shared/ChatScreen.js
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
   View,
@@ -11,15 +10,19 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  ScrollView,
+  Pressable,
+  ActionSheetIOS,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRoute, useNavigation } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
- 
+import { Ionicons } from "@expo/vector-icons";
+
 import { supabase } from "../../../supabase";
 import { listenMessages, sendMessage, startConversation } from "../../../services/chatService";
 import styles from "../../../styles/shared/chat/chatScreenStyles";
- 
+
 /* -----------------------------
    Helpers
 ------------------------------ */
@@ -28,31 +31,86 @@ function toDateMaybe(v) {
   const d = new Date(v);
   return isNaN(d) ? null : d;
 }
- 
+
 function timeLabel(ts) {
   const d = toDateMaybe(ts);
   if (!d) return "";
   return new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" }).format(d);
 }
- 
+
+function inferTypeFromPath(p) {
+  const clean = String(p || "").split("?")[0];
+  const ext = (clean.split(".").pop() || "").toLowerCase();
+  if (["mp4", "mov", "m4v", "webm"].includes(ext)) return "video";
+  return "image";
+}
+
 /**
-* Extract payload from stored message.
-* Supports:
-* - item.text as normal string (old)
-* - item.text as JSON string: {"text":"...","image_path":"..."}
-* - item.text as object: { text:"...", image_path:"..." } (buggy historic)
-*/
+ * Extract payload from stored message.
+ * Supports:
+ * - item.text as normal string (old)
+ * - item.text as JSON string:
+ *    {"text":"...","image_path":"..."} (legacy)
+ *    {"text":"...","media":[{"path":"...","type":"image|video"}]} (new)
+ * - item.text as object (historic buggy)
+ */
 function extractMessagePayload(item) {
   const raw = item?.text;
- 
+
+  const normalizeMedia = (val) => {
+    const out = [];
+
+    // new: media: [{ path, type }]
+    if (Array.isArray(val?.media)) {
+      for (const m of val.media) {
+        const path = m?.path || m?.uri || m?.url || null;
+        if (!path) continue;
+        const type =
+          m?.type === "video" ? "video" : m?.type === "image" ? "image" : inferTypeFromPath(path);
+        out.push({ path, type });
+      }
+    }
+
+    // alt: media_path + media_type
+    if (!out.length && typeof val?.media_path === "string") {
+      const path = val.media_path;
+      const type =
+        val?.media_type === "video"
+          ? "video"
+          : val?.media_type === "image"
+          ? "image"
+          : inferTypeFromPath(path);
+      out.push({ path, type });
+    }
+
+    // legacy: image_path
+    if (!out.length && typeof val?.image_path === "string" && val.image_path) {
+      out.push({ path: val.image_path, type: "image" });
+    }
+
+    // legacy: video_path (hvis findes i fremtiden)
+    if (!out.length && typeof val?.video_path === "string" && val.video_path) {
+      out.push({ path: val.video_path, type: "video" });
+    }
+
+    // dedupe
+    const seen = new Set();
+    return out.filter((x) => {
+      const k = String(x.path);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+
   // Case: object
   if (raw && typeof raw === "object") {
     return {
       text: typeof raw.text === "string" ? raw.text : "",
-      image_path: typeof raw.image_path === "string" ? raw.image_path : null,
+      media: normalizeMedia(raw),
     };
   }
- 
+
   // Case: string
   if (typeof raw === "string") {
     const s = raw.trim();
@@ -62,103 +120,206 @@ function extractMessagePayload(item) {
         if (parsed && typeof parsed === "object") {
           return {
             text: typeof parsed.text === "string" ? parsed.text : "",
-            image_path: typeof parsed.image_path === "string" ? parsed.image_path : null,
+            media: normalizeMedia(parsed),
           };
         }
       } catch {}
     }
-    return { text: raw, image_path: null };
+    return { text: raw, media: [] };
   }
- 
-  return { text: "", image_path: null };
+
+  return { text: "", media: [] };
 }
- 
+
 /* -----------------------------
    Upload helpers (RN-safe)
 ------------------------------ */
-const CHAT_BUCKET = "requests"; // bruger jeres eksisterende bucket
- 
-function guessExtFromUri(uri) {
+const CHAT_BUCKET = "requests"; // samme bucket som requests
+const MAX_CHAT_MEDIA = 6;
+
+function guessExtFromUri(uri, fallback = "jpg") {
   const clean = String(uri || "").split("?")[0];
   const ext = (clean.split(".").pop() || "").toLowerCase();
-  if (!ext || ext.includes("/")) return "jpg";
+  if (!ext || ext.includes("/")) return fallback;
   if (ext === "jpeg") return "jpg";
   return ext;
 }
- 
+
 function contentTypeFromExt(ext) {
   const e = (ext || "").toLowerCase();
+
+  // images
   if (e === "jpg" || e === "jpeg") return "image/jpeg";
   if (e === "png") return "image/png";
   if (e === "webp") return "image/webp";
   if (e === "heic") return "image/heic";
-  return "image/jpeg";
+
+  // video
+  if (e === "mp4" || e === "m4v") return "video/mp4";
+  if (e === "mov") return "video/quicktime";
+  if (e === "webm") return "video/webm";
+
+  return "application/octet-stream";
 }
- 
-async function uploadChatImageToSupabase(imageAsset, myId, chatId) {
-  if (!imageAsset?.uri) return null;
+
+function normalizePickedAssets(assets = []) {
+  return (assets || [])
+    .filter((a) => a?.uri)
+    .map((a) => ({
+      uri: a.uri,
+      type: a.type === "video" ? "video" : "image",
+    }));
+}
+
+async function uploadChatMediaToSupabase(asset, myId, chatId) {
+  if (!asset?.uri) return null;
   if (!myId) throw new Error("Mangler myId til upload.");
   if (!chatId) throw new Error("Mangler chatId til upload.");
- 
-  const ext = guessExtFromUri(imageAsset.uri);
+
+  const type = asset.type === "video" ? "video" : "image";
+  const ext = guessExtFromUri(asset.uri, type === "video" ? "mp4" : "jpg");
   const contentType = contentTypeFromExt(ext);
- 
-  // Path starter med myId (matcher typisk policy der tjekker folder = auth.uid())
+
   const filePath = `${myId}/chats/${chatId}/${Date.now()}.${ext}`;
- 
-  const resp = await fetch(imageAsset.uri);
+
+  const resp = await fetch(asset.uri);
   const arrayBuffer = await resp.arrayBuffer();
- 
+
   const { error } = await supabase.storage.from(CHAT_BUCKET).upload(filePath, arrayBuffer, {
     contentType,
     upsert: false,
     cacheControl: "3600",
   });
- 
+
   if (error) throw error;
-  return filePath;
+  return { path: filePath, type };
 }
- 
+
 async function signedUrlForPath(path) {
   if (!path) return null;
   const { data, error } = await supabase.storage.from(CHAT_BUCKET).createSignedUrl(path, 60 * 60);
   if (error) return null;
   return data?.signedUrl ?? null;
 }
- 
+
+/* -----------------------------
+   UI: Media carousel i en bubble
+------------------------------ */
+function ChatMessageMediaCarousel({ mediaResolved = [], onPressMedia }) {
+  const scrollRef = useRef(null);
+  const [width, setWidth] = useState(0);
+  const [active, setActive] = useState(0);
+
+  const onLayout = useCallback((e) => {
+    const w = e?.nativeEvent?.layout?.width;
+    if (w && w !== width) setWidth(w);
+  }, [width]);
+
+  const onMomentumEnd = useCallback((e) => {
+    const x = e?.nativeEvent?.contentOffset?.x || 0;
+    const w = width || 1;
+    const idx = Math.round(x / w);
+    setActive(idx);
+  }, [width]);
+
+  if (!mediaResolved.length) return null;
+
+  return (
+    <View style={styles.msgMediaWrap} onLayout={onLayout}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={onMomentumEnd}
+        scrollEventThrottle={16}
+        contentContainerStyle={styles.msgMediaScroll}
+      >
+        {mediaResolved.map((m, idx) => {
+          const w = width || "100%";
+          return (
+            <Pressable
+              key={m.id}
+              style={[styles.msgMediaSlide, { width: w }]}
+              onPress={() => onPressMedia?.({ index: idx, item: m, resolved: mediaResolved })}
+            >
+              {m.type === "video" ? (
+                <View style={styles.msgVideoPreview}>
+                  <View style={styles.msgPlayBadge}>
+                    <Ionicons name="play" size={18} color="rgba(255,255,255,0.95)" />
+                  </View>
+                  <Ionicons name="play-circle" size={56} color="rgba(255,255,255,0.95)" />
+                  <Text style={styles.msgVideoText}>Afspil video</Text>
+                  <Text style={styles.msgVideoSubText}>Tryk for fullscreen</Text>
+                </View>
+              ) : (
+                <>
+                  <Image source={{ uri: m.uri }} style={styles.msgMediaImage} resizeMode="cover" />
+                  <View style={styles.msgZoomBadge}>
+                    <Ionicons name="search" size={14} color="rgba(0,0,0,0.75)" />
+                    <Text style={styles.msgZoomText}>Zoom</Text>
+                  </View>
+                </>
+              )}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {mediaResolved.length > 1 && (
+        <>
+          <View style={styles.msgDotsWrap}>
+            {mediaResolved.map((_, i) => (
+              <View
+                key={`dot_${i}`}
+                style={[styles.msgDot, i === active ? styles.msgDotActive : styles.msgDotInactive]}
+              />
+            ))}
+          </View>
+
+          <View style={styles.msgCounterWrap}>
+            <Text style={styles.msgCounterText}>
+              {Math.min(active + 1, mediaResolved.length)}/{mediaResolved.length}
+            </Text>
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
 export default function ChatScreen() {
   const route = useRoute();
   const navigation = useNavigation();
- 
-  const { chatId: chatIdFromRoute, jobId, ownerId, providerId, otherName } =
-    route.params || {};
- 
+
+  const { chatId: chatIdFromRoute, jobId, ownerId, providerId, otherName } = route.params || {};
+
   const [myId, setMyId] = useState(null);
- 
+
   const [chatId, setChatId] = useState(chatIdFromRoute || null);
   const [messages, setMessages] = useState([]);
   const [pending, setPending] = useState(true);
- 
+
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
- 
-  // attachment
-  const [imageAsset, setImageAsset] = useState(null); // { uri }
+
+  // ✅ attachments: flere medier (image+video)
+  const [mediaAssets, setMediaAssets] = useState([]); // [{ uri, type }]
   const [uploading, setUploading] = useState(false);
- 
-  // signed-url cache
-  const [imageUrlByPath, setImageUrlByPath] = useState({});
- 
+
+  // signed-url cache: path -> url (både billeder og video)
+  const [urlByPath, setUrlByPath] = useState({});
+
   const flatRef = useRef(null);
- 
+
   useEffect(() => {
     if (otherName) navigation.setOptions({ title: otherName });
   }, [otherName, navigation]);
- 
+
   // auth
   useEffect(() => {
     let alive = true;
- 
+
     const load = async () => {
       const { data, error } = await supabase.auth.getUser();
       if (!alive) return;
@@ -169,44 +330,44 @@ export default function ChatScreen() {
       }
       setMyId(data?.user?.id ?? null);
     };
- 
+
     load();
- 
+
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!alive) return;
       setMyId(session?.user?.id ?? null);
     });
- 
+
     return () => {
       alive = false;
       sub?.subscription?.unsubscribe?.();
     };
   }, []);
- 
+
   // init chat + listen
   useEffect(() => {
     if (!myId) return;
- 
+
     let unsub = null;
     let cancelled = false;
- 
+
     async function boot() {
       try {
         setPending(true);
- 
+
         let id = chatIdFromRoute || null;
- 
+
         if (!id) {
           if (!jobId || !ownerId || !providerId) {
             throw new Error("Mangler chatId eller (jobId, ownerId, providerId).");
           }
           id = await startConversation(jobId, ownerId, providerId);
         }
- 
+
         if (cancelled) return;
- 
+
         setChatId(id);
- 
+
         unsub = listenMessages(
           id,
           (rows) => {
@@ -216,7 +377,7 @@ export default function ChatScreen() {
               try {
                 flatRef.current?.scrollToEnd?.({ animated: true });
               } catch {}
-            }, 50);
+            }, 60);
           },
           (err) => {
             console.warn("[ChatScreen] listenMessages error:", err?.message || err);
@@ -228,67 +389,208 @@ export default function ChatScreen() {
         setPending(false);
       }
     }
- 
+
     boot();
- 
+
     return () => {
       cancelled = true;
       if (typeof unsub === "function") unsub();
     };
   }, [myId, chatIdFromRoute, jobId, ownerId, providerId]);
- 
-  // collect image paths from message payloads
-  const imagePathsInMessages = useMemo(() => {
-    const paths = [];
-    for (const m of messages) {
-      const payload = extractMessagePayload(m);
-      const p = payload?.image_path || null;
-      if (p && typeof p === "string") paths.push(p);
-    }
-    return Array.from(new Set(paths));
-  }, [messages]);
- 
-  // prefetch signed urls
-  useEffect(() => {
-    let alive = true;
- 
-    (async () => {
-      const missing = imagePathsInMessages.filter((p) => !imageUrlByPath[p]);
-      if (!missing.length) return;
- 
-      for (const p of missing) {
-        const url = await signedUrlForPath(p);
-        if (!alive) return;
-        if (url) {
-          setImageUrlByPath((prev) => ({ ...prev, [p]: url }));
-        }
+
+  /* -----------------------------
+     Attachments: add/remove
+  ------------------------------ */
+  const addAssets = useCallback((assets) => {
+    const incoming = normalizePickedAssets(assets);
+    if (!incoming.length) return;
+
+    setMediaAssets((prev) => {
+      const merged = [...prev];
+      for (const a of incoming) {
+        if (merged.some((m) => m.uri === a.uri)) continue;
+        merged.push(a);
+        if (merged.length >= MAX_CHAT_MEDIA) break;
       }
-    })();
- 
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imagePathsInMessages.join("|")]);
- 
-  const pickImage = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
+      return merged;
+    });
+  }, []);
+
+  const removeAsset = useCallback((uri) => {
+    setMediaAssets((prev) => prev.filter((m) => m.uri !== uri));
+  }, []);
+
+  const clearAllAttachments = useCallback(() => setMediaAssets([]), []);
+
+  /* -----------------------------
+     Picker actions
+  ------------------------------ */
+  const pickMediaFromLibrary = useCallback(async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Tilladelse kræves", "Du skal give adgang til dine billeder/videoer");
+      return;
+    }
+
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.All,
+        allowsMultipleSelection: true,
+        selectionLimit: MAX_CHAT_MEDIA,
+        quality: 0.75, // kun billeder
+        base64: false,
+        allowsEditing: false,
+      });
+
+      if (!result.canceled) addAssets(result.assets || []);
+    } catch {
+      // fallback (devices uden multi)
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.All,
+        quality: 0.75,
+        base64: false,
+        allowsEditing: false,
+      });
+
+      if (!result.canceled) addAssets(result.assets || []);
+    }
+  }, [addAssets]);
+
+  const takePhoto = useCallback(async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet");
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       quality: 0.75,
       base64: false,
     });
- 
-    if (!result.canceled) {
-      const a = result.assets?.[0];
-      setImageAsset(a ? { uri: a.uri } : null);
+
+    if (!result.canceled) addAssets(result.assets || []);
+  }, [addAssets]);
+
+  const takeVideo = useCallback(async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet");
+      return;
     }
-  }, []);
- 
-  const clearAttachment = useCallback(() => {
-    setImageAsset(null);
-  }, []);
- 
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Videos,
+      base64: false,
+      videoMaxDuration: 30,
+    });
+
+    if (!result.canceled) addAssets(result.assets || []);
+  }, [addAssets]);
+
+  const openAttachMenu = useCallback(() => {
+    if (!myId || !chatId || uploading || sending) return;
+
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ["Annuller", "Vælg fra galleri", "Tag billede", "Tag video"],
+          cancelButtonIndex: 0,
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 1) pickMediaFromLibrary();
+          if (buttonIndex === 2) takePhoto();
+          if (buttonIndex === 3) takeVideo();
+        }
+      );
+    } else {
+      Alert.alert("Vedhæft", "Vælg hvad du vil tilføje", [
+        { text: "Annuller", style: "cancel" },
+        { text: "Vælg fra galleri", onPress: pickMediaFromLibrary },
+        { text: "Tag billede", onPress: takePhoto },
+        { text: "Tag video", onPress: takeVideo },
+      ]);
+    }
+  }, [myId, chatId, uploading, sending, pickMediaFromLibrary, takePhoto, takeVideo]);
+
+  /* -----------------------------
+     Signed URL prefetch for messages
+  ------------------------------ */
+  const pathsInMessages = useMemo(() => {
+    const paths = [];
+    for (const m of messages) {
+      const payload = extractMessagePayload(m);
+      for (const it of payload.media || []) {
+        if (it?.path) paths.push(String(it.path));
+      }
+    }
+    return Array.from(new Set(paths));
+  }, [messages]);
+
+  useEffect(() => {
+    let alive = true;
+
+    (async () => {
+      const missing = pathsInMessages.filter((p) => !urlByPath[p]);
+      if (!missing.length) return;
+
+      // parallel men ikke alt for aggressivt
+      const results = await Promise.all(missing.map((p) => signedUrlForPath(p)));
+      if (!alive) return;
+
+      const patch = {};
+      missing.forEach((p, i) => {
+        if (results[i]) patch[p] = results[i];
+      });
+
+      if (Object.keys(patch).length) {
+        setUrlByPath((prev) => ({ ...prev, ...patch }));
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathsInMessages.join("|")]);
+
+  /* -----------------------------
+     Open fullscreen viewers (samme logik som JobDetail)
+  ------------------------------ */
+  const onOpenMedia = useCallback(
+    ({ index, item, resolved }) => {
+      if (!item?.uri) return;
+
+      if (item.type === "video") {
+        navigation.navigate("RequestVideoViewer", {
+          uri: item.uri,
+          title: "Video",
+        });
+        return;
+      }
+
+      const images = (resolved || [])
+        .filter((x) => x?.type === "image" && x?.uri)
+        .map((x) => ({ uri: x.uri }));
+
+      if (!images.length) return;
+
+      const startIndex = (resolved || [])
+        .slice(0, index)
+        .filter((x) => x?.type === "image" && x?.uri).length;
+
+      navigation.navigate("RequestMediaViewer", {
+        images,
+        startIndex,
+      });
+    },
+    [navigation]
+  );
+
+  /* -----------------------------
+     Send message (text + media[])
+  ------------------------------ */
   const onSend = useCallback(async () => {
     if (!myId) {
       Alert.alert("Ikke logget ind", "Log ind for at sende beskeder.");
@@ -298,30 +600,40 @@ export default function ChatScreen() {
       Alert.alert("Samtale ikke klar", "Prøv igen om et øjeblik…");
       return;
     }
- 
+
     const trimmed = text.trim();
-    const hasImage = !!imageAsset?.uri;
- 
-    if ((!trimmed && !hasImage) || sending || uploading) return;
- 
+    const hasMedia = mediaAssets.length > 0;
+
+    if ((!trimmed && !hasMedia) || sending || uploading) return;
+
     try {
       setSending(true);
       setText("");
- 
-      let imagePath = null;
- 
-      if (hasImage) {
+
+      let uploaded = [];
+
+      if (hasMedia) {
         setUploading(true);
-        imagePath = await uploadChatImageToSupabase(imageAsset, myId, chatId);
-        setImageAsset(null);
+
+        // Upload sekventielt (stabilt + færre spikes)
+        for (const a of mediaAssets.slice(0, MAX_CHAT_MEDIA)) {
+          const up = await uploadChatMediaToSupabase(a, myId, chatId);
+          if (up?.path) uploaded.push(up);
+        }
+
+        clearAllAttachments();
       }
- 
-      // IMPORTANT: sendMessage forventer sandsynligvis en string -> vi sender JSON string
+
+      // payload: new format
       const payload = {
         text: trimmed || "",
-        image_path: imagePath || null,
+        media: uploaded, // [{ path, type }]
       };
- 
+
+      // Backwards compatibility (hvis I har steder der stadig kigger på image_path)
+      const firstImagePath = uploaded.find((x) => x.type === "image")?.path ?? null;
+      if (firstImagePath) payload.image_path = firstImagePath;
+
       await sendMessage(chatId, myId, JSON.stringify(payload));
     } catch (e) {
       console.warn("[ChatScreen] send error:", e?.message || e);
@@ -330,17 +642,29 @@ export default function ChatScreen() {
       setUploading(false);
       setSending(false);
     }
-  }, [chatId, myId, text, sending, uploading, imageAsset]);
- 
+  }, [chatId, myId, text, sending, uploading, mediaAssets, clearAllAttachments]);
+
+  /* -----------------------------
+     Render message
+  ------------------------------ */
   const renderItem = ({ item }) => {
     const mine = item.senderId === myId;
- 
+
     const payload = extractMessagePayload(item);
     const textValue = payload.text || "";
-    const path = payload.image_path || null;
- 
-    const signed = path ? imageUrlByPath[path] : null;
- 
+    const media = Array.isArray(payload.media) ? payload.media : [];
+
+    // resolve signed urls
+    const mediaResolved = media
+      .map((m) => {
+        const uri = m?.path ? urlByPath[m.path] : null;
+        if (!uri) return null;
+        return { id: m.path, uri, type: m.type || inferTypeFromPath(m.path) };
+      })
+      .filter(Boolean);
+
+    const hasMediaButNotReady = media.length > 0 && mediaResolved.length === 0;
+
     return (
       <View style={[styles.msgRow, mine ? styles.msgRowMine : styles.msgRowTheirs]}>
         <View
@@ -350,32 +674,28 @@ export default function ChatScreen() {
             mine ? styles.bubbleCornerMine : styles.bubbleCornerTheirs,
           ]}
         >
-          {signed ? (
-            <Image
-              source={{ uri: signed }}
-              style={{
-                width: 220,
-                height: 220,
-                borderRadius: 12,
-                marginBottom: textValue ? 8 : 4,
-              }}
-              resizeMode="cover"
-            />
+          {mediaResolved.length ? (
+            <ChatMessageMediaCarousel mediaResolved={mediaResolved} onPressMedia={onOpenMedia} />
+          ) : hasMediaButNotReady ? (
+            <View style={styles.msgMediaLoading}>
+              <ActivityIndicator />
+              <Text style={styles.msgMediaLoadingText}>Indlæser…</Text>
+            </View>
           ) : null}
- 
+
           {textValue ? (
             <Text style={[styles.bubbleText, mine && styles.bubbleTextMine]}>{textValue}</Text>
           ) : null}
- 
+
           <Text style={[styles.time, mine && styles.timeMine]}>{timeLabel(item.createdAt)}</Text>
         </View>
       </View>
     );
   };
- 
+
   const disabledSend =
-    (!text.trim() && !imageAsset?.uri) || !myId || sending || uploading || !chatId;
- 
+    (!text.trim() && mediaAssets.length === 0) || !myId || sending || uploading || !chatId;
+
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
@@ -396,6 +716,7 @@ export default function ChatScreen() {
               keyExtractor={(it) => String(it.id)}
               renderItem={renderItem}
               contentContainerStyle={styles.listContent}
+              keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => {
                 try {
                   flatRef.current?.scrollToEnd?.({ animated: true });
@@ -404,50 +725,70 @@ export default function ChatScreen() {
             />
           )}
         </View>
- 
-        {/* Attachment preview */}
-        {imageAsset?.uri ? (
-          <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <Image
-                source={{ uri: imageAsset.uri }}
-                style={{ width: 54, height: 54, borderRadius: 10 }}
-              />
-              <TouchableOpacity onPress={clearAttachment}>
-                <Text style={{ fontWeight: "600" }}>Fjern billede</Text>
-              </TouchableOpacity>
-              {uploading ? <Text>Uploader…</Text> : null}
-            </View>
+
+        {/* Attachment preview (flere medier) */}
+        {mediaAssets.length > 0 ? (
+          <View style={styles.attachWrap}>
+            {mediaAssets.map((m, idx) => (
+              <View key={m.uri} style={styles.attachCard}>
+                {m.type === "image" ? (
+                  <Image source={{ uri: m.uri }} style={styles.attachThumb} />
+                ) : (
+                  <View style={styles.attachThumbVideo}>
+                    <Ionicons name="videocam" size={20} color={styles._iconText.color} />
+                    <Text style={styles.attachVideoLabel}>VIDEO</Text>
+                  </View>
+                )}
+
+                <View style={styles.attachMeta}>
+                  <Text style={styles.attachTitle}>
+                    {m.type === "video" ? "Video" : "Billede"} {idx + 1}
+                  </Text>
+                  <Text style={styles.attachSub}>{uploading ? "Uploader…" : "Klar til at sende"}</Text>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => removeAsset(m.uri)}
+                  style={styles.attachRemove}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="close" size={18} color="#111827" />
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
         ) : null}
- 
+
+        {/* Composer */}
         <View style={styles.composer}>
           <TouchableOpacity
-            onPress={pickImage}
+            onPress={openAttachMenu}
             disabled={!myId || !chatId || uploading || sending}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-              opacity: !myId || !chatId || uploading || sending ? 0.5 : 1,
-            }}
+            style={[
+              styles.iconBtn,
+              (!myId || !chatId || uploading || sending) && styles.iconBtnDisabled,
+            ]}
+            activeOpacity={0.85}
           >
-            <Text style={{ fontSize: 18 }}>＋</Text>
+            <Ionicons name="add" size={20} style={styles.iconBtnIcon} />
           </TouchableOpacity>
- 
+
           <TextInput
             style={styles.input}
             placeholder="Skriv en besked…"
             value={text}
             onChangeText={setText}
             multiline
+            placeholderTextColor="rgba(15, 23, 42, 0.45)"
           />
- 
+
           <TouchableOpacity
             onPress={onSend}
             disabled={disabledSend}
             style={[styles.sendBtn, disabledSend && styles.sendBtnDisabled]}
+            activeOpacity={0.85}
           >
-            <Text style={styles.sendBtnText}>{uploading || sending ? "..." : "Send"}</Text>
+            <Ionicons name="send" size={18} style={styles.sendIcon} />
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>

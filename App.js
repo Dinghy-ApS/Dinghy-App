@@ -1,3 +1,4 @@
+// App.js
 import "react-native-gesture-handler";
 // import "./sentry";
 
@@ -6,16 +7,9 @@ import { ActivityIndicator, View } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import Constants from "expo-constants";
-import * as Linking from "expo-linking";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /* Auth */
-import {
-  getSession,
-  onAuthStateChange,
-  getUserRole,
-  exchangeCodeForSession,
-} from "./services/authService";
+import { getSession, onAuthStateChange, getUserRole } from "./services/authService";
 
 /* Stripe */
 import { StripeProvider } from "@stripe/stripe-react-native";
@@ -31,7 +25,6 @@ import LoginScreen from "./components/shared/profile/LoginScreen";
 import SignUpScreen from "./components/shared/profile/SignUpScreen";
 import PasswordResetScreen from "./components/shared/profile/PasswordResetScreen";
 import NewPasswordScreen from "./components/shared/profile/NewPasswordScreen";
-import VerifyEmailScreen from "./components/shared/profile/VerifyEmailScreen";
 
 /* Owner payments */
 import PaymentPendingScreen from "./components/boatowners/payments/PaymentPendingScreen";
@@ -45,69 +38,32 @@ const STRIPE_PUBLISHABLE_KEY =
   "";
 
 const CRIIPTO_DOMAIN =
-  extra.EXPO_PUBLIC_CRIIPTO_DOMAIN ||
-  process.env.EXPO_PUBLIC_CRIIPTO_DOMAIN ||
-  "";
+  extra.EXPO_PUBLIC_CRIIPTO_DOMAIN || process.env.EXPO_PUBLIC_CRIIPTO_DOMAIN || "";
 
 const CRIIPTO_CLIENT_ID =
-  extra.EXPO_PUBLIC_CRIIPTO_CLIENT_ID ||
-  process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID ||
-  "";
+  extra.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || "";
 
 const Stack = createNativeStackNavigator();
-
-function isEmailVerified(u) {
-  return !!u?.email_confirmed_at;
-}
 
 export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState(null);
 
-  // Persisted “hold user on verify screen”
-  const [pendingVerifyEmail, setPendingVerifyEmail] = useState(null);
-
   useEffect(() => {
     let cancelled = false;
-
-    const setPending = async (email) => {
-      const value = email || null;
-      if (!cancelled) setPendingVerifyEmail(value);
-      try {
-        if (value) await AsyncStorage.setItem("pending_verify_email", value);
-        else await AsyncStorage.removeItem("pending_verify_email");
-      } catch (_) {}
-    };
 
     const buildUser = async (session) => {
       if (!session?.user) return null;
       const u = session.user;
-
-      // Ikke verified: sæt pending + ingen rolle
-      if (!isEmailVerified(u)) {
-        await setPending(u?.email || null);
-        return { ...u, role: null };
-      }
-
       const role = await getUserRole(u.id);
       return { ...u, role: role || null };
     };
 
     const init = async () => {
       try {
-        // Load persisted pending first
-        const stored = await AsyncStorage.getItem("pending_verify_email");
-        if (!cancelled) setPendingVerifyEmail(stored || null);
-
         const session = await getSession();
         const nextUser = await buildUser(session);
-
-        if (!cancelled) {
-          setUser(nextUser);
-
-          // Verified -> ryd pending
-          if (nextUser?.email_confirmed_at) await setPending(null);
-        }
+        if (!cancelled) setUser(nextUser);
       } catch (err) {
         console.error("Auth bootstrap fejl:", err);
         if (!cancelled) setUser(null);
@@ -121,19 +77,7 @@ export default function App() {
     const sub = onAuthStateChange(async (_event, session) => {
       try {
         const nextUser = await buildUser(session);
-
-        if (!cancelled) {
-          setUser(nextUser);
-
-          // Verified -> ryd pending
-          if (nextUser?.email_confirmed_at) await setPending(null);
-
-          // Hvis session bliver null, behold pending fra storage/state (så verify ikke blinker væk)
-          if (!nextUser) {
-            const stored = await AsyncStorage.getItem("pending_verify_email");
-            if (!cancelled) setPendingVerifyEmail(stored || null);
-          }
-        }
+        if (!cancelled) setUser(nextUser);
       } catch (err) {
         console.error("Auth state change fejl:", err);
         if (!cancelled) setUser(null);
@@ -146,37 +90,6 @@ export default function App() {
       cancelled = true;
       sub?.unsubscribe?.();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Deep link handler: vigtig for auth/callback
-  useEffect(() => {
-    let mounted = true;
-
-    const handleUrl = async (url) => {
-      if (!url) return;
-
-      const parsed = Linking.parse(url);
-      const path = parsed?.path || "";
-
-      if (!path.startsWith("auth/callback")) return;
-
-      try {
-        await exchangeCodeForSession(url);
-      } catch (e) {
-        console.warn("[auth] exchangeCodeForSession failed:", e?.message || e);
-      } finally {
-        if (mounted) setInitializing(false);
-      }
-    };
-
-    Linking.getInitialURL().then((url) => handleUrl(url));
-    const sub = Linking.addEventListener("url", ({ url }) => handleUrl(url));
-
-    return () => {
-      mounted = false;
-      sub?.remove?.();
-    };
   }, []);
 
   if (initializing) {
@@ -186,9 +99,6 @@ export default function App() {
       </View>
     );
   }
-
-  const mustVerifyEmail =
-    (!!user && !isEmailVerified(user)) || !!pendingVerifyEmail;
 
   return (
     <CriiptoVerifyProvider domain={CRIIPTO_DOMAIN} clientID={CRIIPTO_CLIENT_ID}>
@@ -204,89 +114,74 @@ export default function App() {
               headerTitleAlign: "center",
             }}
           >
-            {mustVerifyEmail ? (
-              <>
-                <Stack.Screen
-                  name="VerifyEmail"
-                  component={VerifyEmailScreen}
-                  initialParams={{
-                    email: pendingVerifyEmail || user?.email || "",
-                    pending: true,
-                  }}
-                  options={{ title: "Bekræft din email" }}
-                />
-              </>
-            ) : user ? (
+            {user ? (
               user.role === "owner" ? (
                 <>
+                  {/* ===== Owner root tabs ===== */}
                   <Stack.Screen
                     name="OwnerRoot"
                     options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/boatowners/navigation/OwnerTabs")
-                        .default
+                      require("./components/boatowners/navigation/OwnerTabs").default
                     }
                   />
 
+                  {/* ===== Owner: profile (stack push) ===== */}
                   <Stack.Screen
                     name="OwnerBoatForm"
                     options={{ title: "Tilføj båd" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerBoatFormScreen")
-                        .default
+                      require("./components/boatowners/profile/OwnerBoatFormScreen").default
                     }
                   />
                   <Stack.Screen
                     name="OwnerBoats"
                     options={{ title: "Mine både" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerBoatsScreen")
-                        .default
+                      require("./components/boatowners/profile/OwnerBoatsScreen").default
                     }
                   />
                   <Stack.Screen
                     name="OwnerPersonalDetails"
                     options={{ title: "Personlige detaljer" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerPersonalDetailsScreen")
-                        .default
+                      require("./components/boatowners/profile/OwnerPersonalDetailsScreen").default
                     }
                   />
                   <Stack.Screen
                     name="OwnerHistory"
                     options={{ title: "Afsluttede opgaver" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerHistoryScreen")
-                        .default
+                      require("./components/boatowners/profile/OwnerHistoryScreen").default
                     }
                   />
                   <Stack.Screen
                     name="OwnerChatBot"
                     options={{ title: "Chatbot" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerChatBotScreen")
-                        .default
+                      require("./components/boatowners/profile/OwnerChatBotScreen").default
                     }
                   />
 
+                  {/* ===== Owner: requests (stack push) ===== */}
                   <Stack.Screen
                     name="RequestBids"
                     options={{ title: "Bud på opgaven" }}
                     getComponent={() =>
-                      require("./components/boatowners/requests/RequestBidsScreen")
-                        .default
+                      require("./components/boatowners/requests/RequestBidsScreen").default
                     }
                   />
 
+                  {/* Reuse samme JobDetail for owner viewAs */}
                   <Stack.Screen
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/JobDetailScreen")
-                        .default
+                      require("./components/mechanics/requests/JobDetailScreen").default
                     }
                   />
 
+                  {/* ===== Shared ===== */}
                   <Stack.Screen
                     name="MapPicker"
                     options={{ title: "Vælg placering" }}
@@ -297,17 +192,15 @@ export default function App() {
                   <Stack.Screen
                     name="Chat"
                     options={{ title: "Chat" }}
-                    getComponent={() =>
-                      require("./components/shared/chat/ChatScreen").default
-                    }
+                    getComponent={() => require("./components/shared/chat/ChatScreen").default}
                   />
 
+                  {/* ===== Payments ===== */}
                   <Stack.Screen
                     name="OwnerCheckout"
                     options={{ title: "Betaling (TEST)" }}
                     getComponent={() =>
-                      require("./components/boatowners/payments/OwnerCheckoutScreen")
-                        .default
+                      require("./components/boatowners/payments/OwnerCheckoutScreen").default
                     }
                   />
                   <Stack.Screen
@@ -316,29 +209,28 @@ export default function App() {
                     options={{ title: "Betaling afventer" }}
                   />
 
+                  {/* ===== Reviews ===== */}
                   <Stack.Screen
                     name="LeaveReview"
                     options={{ title: "Giv anmeldelse" }}
                     getComponent={() =>
-                      require("./components/boatowners/reviews/LeaveReviewScreen")
-                        .default
+                      require("./components/boatowners/reviews/LeaveReviewScreen").default
                     }
                   />
 
+                  {/* ===== Owner: settings/help ===== */}
                   <Stack.Screen
                     name="OwnerHelpLegal"
                     options={{ title: "Hjælp & juridisk" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerHelpLegalScreen")
-                        .default
+                      require("./components/boatowners/profile/OwnerHelpLegalScreen").default
                     }
                   />
                   <Stack.Screen
                     name="OwnerAccountSettings"
                     options={{ title: "Kontoindstillinger" }}
                     getComponent={() =>
-                      require("./components/boatowners/profile/OwnerAccountSettingsScreen")
-                        .default
+                      require("./components/boatowners/profile/OwnerAccountSettingsScreen").default
                     }
                   />
 
@@ -370,15 +262,16 @@ export default function App() {
                 </>
               ) : (
                 <>
+                  {/* ===== Provider root tabs ===== */}
                   <Stack.Screen
                     name="ProviderRoot"
                     options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/mechanics/navigation/ProviderTabs")
-                        .default
+                      require("./components/mechanics/navigation/ProviderTabs").default
                     }
                   />
 
+                  {/* ===== Provider filters (stack push) ===== */}
                   <Stack.Screen
                     name="ProviderFiltersHome"
                     options={{ title: "Filtre" }}
@@ -404,12 +297,12 @@ export default function App() {
                     }
                   />
 
+                  {/* ===== Provider: requests/profile (stack push) ===== */}
                   <Stack.Screen
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/JobDetailScreen")
-                        .default
+                      require("./components/mechanics/requests/JobDetailScreen").default
                     }
                   />
 
@@ -417,8 +310,7 @@ export default function App() {
                     name="FinishJob"
                     options={{ title: "Dokumentér & afslut" }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/FinishJobScreen")
-                        .default
+                      require("./components/mechanics/requests/FinishJobScreen").default
                     }
                   />
 
@@ -426,59 +318,53 @@ export default function App() {
                     name="ProviderCalendar"
                     options={{ title: "Kalender" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderCalendarScreen")
-                        .default
+                      require("./components/mechanics/profile/ProviderCalendarScreen").default
                     }
                   />
                   <Stack.Screen
                     name="ProviderPayouts"
                     options={{ title: "Udbetalinger" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderPayoutsScreen")
-                        .default
+                      require("./components/mechanics/profile/ProviderPayoutsScreen").default
                     }
                   />
                   <Stack.Screen
                     name="ProviderReviews"
                     options={{ title: "Anmeldelser" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderReviewsScreen")
-                        .default
+                      require("./components/mechanics/profile/ProviderReviewsScreen").default
                     }
                   />
                   <Stack.Screen
                     name="ProviderCompletedJobs"
                     options={{ title: "Færdige jobs" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderCompletedJobsScreen")
-                        .default
+                      require("./components/mechanics/profile/ProviderCompletedJobsScreen").default
                     }
                   />
                   <Stack.Screen
                     name="ProviderIdentity"
                     options={{ title: "Identitet" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderIdentityScreen")
-                        .default
+                      require("./components/mechanics/profile/ProviderIdentityScreen").default
                     }
                   />
                   <Stack.Screen
                     name="ProviderAccountSettings"
                     options={{ title: "Kontoinstillinger" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderAccountSettingsScreen")
-                        .default
+                      require("./components/mechanics/profile/ProviderAccountSettingsScreen").default
                     }
                   />
                   <Stack.Screen
                     name="ProviderHelpLegal"
                     options={{ title: "Hjælp & juridisk" }}
                     getComponent={() =>
-                      require("./components/mechanics/profile/ProviderHelpLegalScreen")
-                        .default
+                      require("./components/mechanics/profile/ProviderHelpLegalScreen").default
                     }
                   />
 
+                  {/* ===== Shared ===== */}
                   <Stack.Screen
                     name="MapPicker"
                     options={{ title: "Vælg placering" }}
@@ -490,16 +376,13 @@ export default function App() {
                     name="ChooseWork"
                     options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/ChooseWorkScreen")
-                        .default
+                      require("./components/mechanics/requests/ChooseWorkScreen").default
                     }
                   />
                   <Stack.Screen
                     name="Chat"
                     options={{ title: "Chat" }}
-                    getComponent={() =>
-                      require("./components/shared/chat/ChatScreen").default
-                    }
+                    getComponent={() => require("./components/shared/chat/ChatScreen").default}
                   />
                 </>
               )
@@ -515,23 +398,17 @@ export default function App() {
                   component={SignUpScreen}
                   options={{ title: "Opret konto" }}
                 />
-
-                <Stack.Screen
-                  name="VerifyEmail"
-                  component={VerifyEmailScreen}
-                  options={{ title: "Bekræft din email" }}
-                />
-
                 <Stack.Screen
                   name="PasswordReset"
                   component={PasswordResetScreen}
                   options={{ title: "Nulstil kodeord" }}
                 />
 
+                {/* VIGTIGT: Altid tilgængelig for deep links */}
                 <Stack.Screen
-                  name="AuthCallback"
-                  component={VerifyEmailScreen}
-                  options={{ title: "Bekræfter..." }}
+                  name="NewPassword"
+                  component={NewPasswordScreen}
+                  options={{ title: "Ny adgangskode" }}
                 />
               </>
             )}
@@ -541,8 +418,7 @@ export default function App() {
               name="RequestMediaViewer"
               options={{ headerShown: false, presentation: "modal" }}
               getComponent={() =>
-                require("./components/mechanics/requests/RequestMediaViewerScreen")
-                  .default
+                require("./components/mechanics/requests/RequestMediaViewerScreen").default
               }
             />
             <Stack.Screen
@@ -554,12 +430,14 @@ export default function App() {
               }
             />
 
-            {/* ✅ Altid tilgængelig for deep links (også når logget ind) */}
-            <Stack.Screen
-              name="NewPassword"
-              component={NewPasswordScreen}
-              options={{ title: "Ny adgangskode" }}
-            />
+            {/* VIGTIGT: Altid tilgængelig for deep links (også når logget ind) */}
+            {user ? (
+              <Stack.Screen
+                name="NewPassword"
+                component={NewPasswordScreen}
+                options={{ title: "Ny adgangskode" }}
+              />
+            ) : null}
           </Stack.Navigator>
         </NavigationContainer>
       </StripeProvider>

@@ -1,16 +1,14 @@
+// /styles/mechanics/requests/requestMediaCarouselStyles.js
 import { StyleSheet, Platform } from "react-native";
 
 export default StyleSheet.create({
   wrap: { flex: 1 },
   scrollContent: { height: "100%" },
-
   center: { alignItems: "center", justifyContent: "center" },
-
   placeholderText: { fontWeight: "900", opacity: 0.55 },
 
   slide: { height: "100%" },
 
-  // Video preview tile
   videoPreview: {
     alignItems: "center",
     justifyContent: "center",
@@ -31,20 +29,9 @@ export default StyleSheet.create({
     borderColor: "rgba(255,255,255,0.18)",
   },
 
-  videoText: {
-    marginTop: 10,
-    color: "rgba(255,255,255,0.95)",
-    fontWeight: "900",
-  },
+  videoText: { marginTop: 10, color: "rgba(255,255,255,0.95)", fontWeight: "900" },
+  videoSubText: { marginTop: 6, color: "rgba(255,255,255,0.80)", fontWeight: "800", fontSize: 12 },
 
-  videoSubText: {
-    marginTop: 6,
-    color: "rgba(255,255,255,0.80)",
-    fontWeight: "800",
-    fontSize: 12,
-  },
-
-  // Zoom badge
   zoomBadge: {
     position: "absolute",
     left: 12,
@@ -62,7 +49,6 @@ export default StyleSheet.create({
 
   zoomText: { fontWeight: "900", fontSize: 12, color: "rgba(0,0,0,0.75)" },
 
-  // Dots
   dotsWrap: {
     position: "absolute",
     left: 0,
@@ -77,7 +63,6 @@ export default StyleSheet.create({
   dotActive: { backgroundColor: "rgba(255,255,255,0.95)" },
   dotInactive: { backgroundColor: "rgba(255,255,255,0.45)" },
 
-  // Counter
   counterWrap: {
     position: "absolute",
     right: 14,

@@ -27,12 +27,14 @@ function normalizeMediaInput(media) {
     if (typeof item === "object") {
       const path = item.path || item.uri || item.url || item.signedUrl || null;
       if (!path) continue;
+
       const type =
         item.type === "video"
           ? "video"
           : item.type === "image"
           ? "image"
           : inferTypeFromPath(path);
+
       out.push({ path, type });
     }
   }
@@ -47,6 +49,17 @@ function normalizeMediaInput(media) {
   });
 }
 
+// Stable sort: billeder først, videoer sidst (men bevar intern rækkefølge indenfor hver type)
+function sortImagesFirst(list) {
+  const images = [];
+  const videos = [];
+  for (const x of list) {
+    if (x.type === "video") videos.push(x);
+    else images.push(x);
+  }
+  return [...images, ...videos];
+}
+
 export default function RequestMediaCarousel({
   media,
   imageStyle,
@@ -56,56 +69,53 @@ export default function RequestMediaCarousel({
   onPressMedia, // ({ index, item, resolved }) => void
 }) {
   const scrollRef = useRef(null);
+
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [resolved, setResolved] = useState([]); // [{ uri, type }]
 
+  // resolved items: [{ id, uri, type }]
+  const [resolved, setResolved] = useState([]);
+
+  // Hold styr på hvilket media-sæt vi sidst har vist, så vi ikke nulstiller unødigt
   const items = useMemo(() => normalizeMediaInput(media), [media]);
 
-  useEffect(() => {
-    let alive = true;
+  // Signature der kun ændrer sig hvis paths/type ændrer sig (ikke hvis parent re-render/reload laver nye objekter)
+  const signature = useMemo(() => {
+    return items.map((m) => `${m.type}:${m.path}`).join("|");
+  }, [items]);
 
-    (async () => {
-      if (!items.length) {
-        setResolved([]);
+  // Hjælp til at scroll’e når width først er kendt
+  const pendingIndexRef = useRef(null);
+  const scrollToIndex = useCallback(
+    (idx, animated = false) => {
+      if (!scrollRef.current) return;
+
+      if (!width) {
+        pendingIndexRef.current = idx;
         return;
       }
 
-      setLoading(true);
-      try {
-        const next = await Promise.all(
-          items.map(async (m) => {
-            const uri = await resolveRequestImageUri(m.path); // signed url (image + video)
-            return { uri: uri || null, type: m.type };
-          })
-        );
-
-        if (!alive) return;
-
-        const clean = next.filter((x) => !!x.uri);
-        setResolved(clean);
-        setActive(0);
-
-        requestAnimationFrame(() => {
-          scrollRef.current?.scrollTo({ x: 0, animated: false });
-        });
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, [items]);
+      scrollRef.current.scrollTo({ x: idx * width, animated });
+    },
+    [width]
+  );
 
   const onLayout = useCallback(
     (e) => {
       const w = e?.nativeEvent?.layout?.width;
-      if (w && w !== width) setWidth(w);
+      if (w && w !== width) {
+        setWidth(w);
+
+        // Hvis vi havde en pending scroll (fx sat før width var kendt)
+        if (pendingIndexRef.current !== null) {
+          const idx = pendingIndexRef.current;
+          pendingIndexRef.current = null;
+          requestAnimationFrame(() => scrollToIndex(idx, false));
+        }
+      }
     },
-    [width]
+    [width, scrollToIndex]
   );
 
   const onMomentumEnd = useCallback(
@@ -117,6 +127,68 @@ export default function RequestMediaCarousel({
     },
     [width]
   );
+
+  useEffect(() => {
+    let alive = true;
+
+    (async () => {
+      if (!items.length) {
+        setResolved([]);
+        setActive(0);
+        return;
+      }
+
+      setLoading(true);
+      try {
+        // Resolve signed urls (stabile id'er = path)
+        const next = await Promise.all(
+          items.map(async (m) => {
+            const uri = await resolveRequestImageUri(m.path);
+            return { id: m.path, uri: uri || null, type: m.type };
+          })
+        );
+
+        if (!alive) return;
+
+        // drop nulls
+        const clean = next.filter((x) => !!x.uri);
+
+        // ✅ billeder først
+        const sorted = sortImagesFirst(clean);
+
+        setResolved(sorted);
+
+        // ✅ IMPORTANT:
+        // Bevar nuværende active index hvis muligt (så den ikke hopper tilbage til video)
+        // Hvis det er første gang, eller active er udenfor bounds, så start ved første billede.
+        const maxIdx = Math.max(0, sorted.length - 1);
+
+        let nextActive = Math.min(active, maxIdx);
+
+        // Hvis vi står på en video (fx index 0 før sort), så start ved første billede (index 0 efter sort)
+        // eller find første billede hvis der mod forventning ligger video først
+        const firstImageIdx = sorted.findIndex((x) => x.type === "image");
+        const fallbackStart = firstImageIdx >= 0 ? firstImageIdx : 0;
+
+        // Hvis vi reloader samme job og active var 0 før, så vil den ellers lande på 0.
+        // Det er ok (nu er 0 et billede pga. sort). Men hvis active er out of bounds, brug fallbackStart.
+        if (active > maxIdx) nextActive = fallbackStart;
+
+        setActive(nextActive);
+
+        // Scroll til samme index (eller startindex)
+        requestAnimationFrame(() => scrollToIndex(nextActive, false));
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+
+    // ✅ KUN hvis signature ændrer sig (ikke bare fordi parent har reloadet samme data)
+  }, [signature, scrollToIndex, items, active]);
 
   if (loading) {
     return (
@@ -151,7 +223,7 @@ export default function RequestMediaCarousel({
 
           return (
             <Pressable
-              key={`${m.uri}_${idx}`}
+              key={m.id} // ✅ stabil key (path), ikke signed uri
               style={[carouselStyles.slide, { width: w }]}
               onPress={() => onPressMedia?.({ index: idx, item: m, resolved })}
             >
@@ -184,7 +256,10 @@ export default function RequestMediaCarousel({
             {resolved.map((_, i) => (
               <View
                 key={`dot_${i}`}
-                style={[carouselStyles.dot, i === active ? carouselStyles.dotActive : carouselStyles.dotInactive]}
+                style={[
+                  carouselStyles.dot,
+                  i === active ? carouselStyles.dotActive : carouselStyles.dotInactive,
+                ]}
               />
             ))}
           </View>
