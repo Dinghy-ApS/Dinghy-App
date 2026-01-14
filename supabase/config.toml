@@ -18,3 +18,14 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/chat-send-message/index.ts"
 
+[functions.create-payment-intent]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/create-payment-intent/index.ts"
+
+[functions.stripe-webhook]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/stripe-webhook/index.ts"
+
+

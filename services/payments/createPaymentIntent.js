@@ -13,13 +13,30 @@ export async function createPaymentIntentForServiceRequest({ service_request_id 
 
   const jwt = await getJwt();
 
-  // ✅ invoke er pænere end manual fetch
   const { data, error } = await supabase.functions.invoke("create-payment-intent", {
     body: { service_request_id },
     headers: { Authorization: `Bearer ${jwt}` },
   });
 
-  if (error) throw new Error(error.message || "Serverfejl");
+  if (error) {
+    // ✅ HER ligger den rigtige fejl (JSON body) – ikke i error.message
+    let bodyText = "";
+    try {
+      bodyText = await error.context?.text?.();
+    } catch (_) {}
+
+    console.log("EDGE ERROR MESSAGE:", error.message);
+    console.log("EDGE ERROR BODY TEXT:", bodyText);
+
+    let parsed = null;
+    try {
+      parsed = bodyText ? JSON.parse(bodyText) : null;
+    } catch (_) {}
+
+    const msg = parsed?.error || parsed?.message || bodyText || error.message || "Serverfejl";
+    throw new Error(msg);
+  }
+
   if (!data?.clientSecret) throw new Error("Serveren returnerede ikke clientSecret.");
 
   return data;
