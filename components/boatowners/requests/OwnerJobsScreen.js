@@ -14,7 +14,6 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/boatowners/requests/ownerJobsStyles";
-
 import { listenOwnerRequestsSafe, getRequestsByOwner } from "../../../services/requestsService";
 
 /* ---------- Helpers ---------- */
@@ -39,19 +38,25 @@ const DKK = (n) =>
 
 function normalizeStatus(raw) {
   const s = String(raw || "").trim().toLowerCase();
+
+  // english
   if (["open"].includes(s)) return "open";
   if (["assigned"].includes(s)) return "assigned";
   if (["in_progress", "in-progress"].includes(s)) return "in_progress";
   if (["completed"].includes(s)) return "completed";
   if (["paid"].includes(s)) return "paid";
   if (["reviewed"].includes(s)) return "reviewed";
+  if (["deleted"].includes(s)) return "deleted";
 
+  // danish
   if (["åben", "aben", "aaben"].includes(s)) return "open";
   if (["tildelt"].includes(s)) return "assigned";
   if (["i_gang", "i-gang", "igang"].includes(s)) return "in_progress";
   if (["afsluttet"].includes(s)) return "completed";
   if (["betalt"].includes(s)) return "paid";
   if (["anmeldt"].includes(s)) return "reviewed";
+  if (["slettet"].includes(s)) return "deleted";
+
   return "open";
 }
 
@@ -70,6 +75,8 @@ function statusDisplay(raw) {
       return { label: "Betalt", key: "paid" };
     case "reviewed":
       return { label: "Anmeldt", key: "reviewed" };
+    case "deleted":
+      return { label: "Slettet", key: "deleted" };
     default:
       return { label: "Ukendt", key: "unknown" };
   }
@@ -77,18 +84,27 @@ function statusDisplay(raw) {
 
 function isReviewed(job) {
   if (!job) return false;
+
   const direct =
     job?.isReviewed === true ||
     job?.reviewGiven === true ||
     job?.review_given === true ||
     job?.__hasReview === true;
+
   const joined = Array.isArray(job?.reviews) ? job.reviews.length > 0 : false;
+
   const statusReviewed = normalizeStatus(job?.status) === "reviewed";
   return !!(direct || joined || statusReviewed);
 }
 
 function serviceTitle(job) {
-  return job?.service_name || job?.serviceName || job?.service_type || job?.title || "Serviceopgave";
+  return (
+    job?.service_name ||
+    job?.serviceName ||
+    job?.service_type ||
+    job?.title ||
+    "Serviceopgave"
+  );
 }
 
 function deadlineLabel(job) {
@@ -105,6 +121,25 @@ function deadlineLabel(job) {
   return String(t).toLowerCase().includes("før") ? `Senest ${dateStr}` : dateStr;
 }
 
+/** location kan være jsonb object eller string – vi gør den robust */
+function getLocationLabel(job) {
+  const raw = job?.location ?? null;
+  if (!raw) return "";
+
+  if (typeof raw === "object" && raw?.label) return String(raw.label);
+
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && parsed.label) return String(parsed.label);
+    } catch {
+      // ignore
+    }
+  }
+
+  return "";
+}
+
 /* ---------- Component ---------- */
 export default function OwnerJobsScreen() {
   const navigation = useNavigation();
@@ -117,8 +152,10 @@ export default function OwnerJobsScreen() {
 
   const unsubRef = useRef(null);
 
+  // 1) load ownerId
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
         const { data, error } = await supabase.auth.getUser();
@@ -130,11 +167,13 @@ export default function OwnerJobsScreen() {
         setOwnerId(null);
       }
     })();
+
     return () => {
       alive = false;
     };
   }, []);
 
+  // 2) realtime listener
   useEffect(() => {
     if (!ownerId) {
       setRows([]);
@@ -146,28 +185,44 @@ export default function OwnerJobsScreen() {
     unsubRef.current?.();
     unsubRef.current = listenOwnerRequestsSafe(
       ownerId,
-      (list) => setRows(Array.isArray(list) ? list : []),
+      (list) => {
+        const arr = Array.isArray(list) ? list : [];
+
+        // ✅ FILTER: deleted jobs skal aldrig ses
+        const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
+        setRows(cleaned);
+      },
       () => setRows([])
     );
 
     return () => unsubRef.current?.();
   }, [ownerId]);
 
+  // 3) manual refresh
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       if (ownerId) {
         const list = await getRequestsByOwner(ownerId).catch(() => []);
-        setRows(Array.isArray(list) ? list : []);
+        const arr = Array.isArray(list) ? list : [];
+
+        // ✅ FILTER: deleted jobs skal aldrig ses
+        const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
+        setRows(cleaned);
       }
     } finally {
       setTimeout(() => setRefreshing(false), 250);
     }
   }, [ownerId]);
 
+  // 4) sort + filter
   const sorted = useMemo(() => {
     if (!Array.isArray(rows)) return null;
-    const keep = rows.filter((r) => !isReviewed(r));
+
+    // ✅ fjern reviewed + deleted
+    const keep = rows.filter(
+      (r) => normalizeStatus(r?.status) !== "deleted" && !isReviewed(r)
+    );
 
     keep.sort(
       (a, b) =>
@@ -178,8 +233,15 @@ export default function OwnerJobsScreen() {
     return keep;
   }, [rows]);
 
-  const openJobs = useMemo(() => (sorted || []).filter((r) => normalizeStatus(r.status) === "open"), [sorted]);
-  const activeJobs = useMemo(() => (sorted || []).filter((r) => normalizeStatus(r.status) !== "open"), [sorted]);
+  const openJobs = useMemo(
+    () => (sorted || []).filter((r) => normalizeStatus(r.status) === "open"),
+    [sorted]
+  );
+
+  const activeJobs = useMemo(
+    () => (sorted || []).filter((r) => normalizeStatus(r.status) !== "open"),
+    [sorted]
+  );
 
   const sections = useMemo(() => {
     const list = tab === "open" ? openJobs : activeJobs;
@@ -187,6 +249,7 @@ export default function OwnerJobsScreen() {
     if (tab === "open") return [{ title: "Åbne opgaver", data: list }];
 
     const buckets = { assigned: [], in_progress: [], completed: [], paid: [] };
+
     for (const j of list) {
       const s = normalizeStatus(j.status);
       if (buckets[s]) buckets[s].push(j);
@@ -202,16 +265,25 @@ export default function OwnerJobsScreen() {
     return result.length ? result : [{ title: "Igangværende", data: [] }];
   }, [tab, openJobs, activeJobs]);
 
+  // ---------- Actions ----------
   const openChat = useCallback(
     (job) => {
       const ownerId = job?.owner_id;
-      const providerId =
-        job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
+      const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
 
       if (!ownerId || !providerId) {
-        return Alert.alert("Chat ikke tilgængelig", "Chatten er først tilgængelig, når opgaven er tildelt.");
+        return Alert.alert(
+          "Chat ikke tilgængelig",
+          "Chatten er først tilgængelig, når opgaven er tildelt."
+        );
       }
-      navigation.navigate("Chat", { jobId: job.id, ownerId, providerId, otherName: "Mekaniker" });
+
+      navigation.navigate("Chat", {
+        jobId: job.id,
+        ownerId,
+        providerId,
+        otherName: "Mekaniker",
+      });
     },
     [navigation]
   );
@@ -223,29 +295,38 @@ export default function OwnerJobsScreen() {
 
   const goToPayment = useCallback(
     (job) => {
-      const providerId =
-        job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
+      const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
       const amount = Number(job?.acceptedPrice ?? job?.accepted_price ?? 0);
 
       if (!providerId || !Number.isFinite(amount) || amount <= 0) {
         return Alert.alert("Manglende info", "Betaling kan ikke åbnes – mangler pris eller mekaniker.");
       }
-      navigation.navigate("OwnerCheckout", { jobId: job.id, providerId, amount, ownerId: job.owner_id });
+
+      navigation.navigate("OwnerCheckout", {
+        jobId: job.id,
+        providerId,
+        amount,
+        ownerId: job.owner_id,
+      });
     },
     [navigation]
   );
 
   const openReview = useCallback(
     (job) => {
-      const providerId =
-        job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
+      const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
       if (!providerId) return Alert.alert("Manglende info", "Mangler mekaniker på opgaven.");
 
-      navigation.navigate("LeaveReview", { jobId: job.id, providerId, ownerId: job.owner_id });
+      navigation.navigate("LeaveReview", {
+        jobId: job.id,
+        providerId,
+        ownerId: job.owner_id,
+      });
     },
     [navigation]
   );
 
+  // ---------- Render ----------
   const renderCard = ({ item: job }) => {
     const st = statusDisplay(job?.status);
     const slug = normalizeStatus(job?.status);
@@ -253,20 +334,28 @@ export default function OwnerJobsScreen() {
     const acceptedPrice = Number(job?.acceptedPrice ?? job?.accepted_price ?? NaN);
     const isPaid = slug === "paid" || !!job?.payment?.succeededAt;
 
-    const canPay = slug === "completed" && !isPaid && Number.isFinite(acceptedPrice) && acceptedPrice > 0;
-    const canReview = isPaid && !job?.reviewGiven && !job?.review_given && !job?.isReviewed;
+    const canPay =
+      slug === "completed" &&
+      !isPaid &&
+      Number.isFinite(acceptedPrice) &&
+      acceptedPrice > 0;
+
+    const canReview =
+      isPaid &&
+      !job?.reviewGiven &&
+      !job?.review_given &&
+      !job?.isReviewed;
+
     const isOpen = slug === "open";
+
+    const locationLabel = getLocationLabel(job);
 
     return (
       <View style={styles.card}>
-        {/* Header med ikon */}
+        {/* Header */}
         <View style={styles.cardHeader}>
           <View style={styles.serviceIconWrap}>
-            <Ionicons
-              name="construct-outline"
-              size={16}
-              color={styles._iconPrimary.color}
-            />
+            <Ionicons name="construct-outline" size={16} color={styles._iconPrimary.color} />
           </View>
 
           <Text style={styles.cardTitle} numberOfLines={1}>
@@ -285,7 +374,7 @@ export default function OwnerJobsScreen() {
           </Text>
         )}
 
-        {/* Meta rows med ikoner */}
+        {/* Meta */}
         <View style={styles.metaRow}>
           <View style={styles.metaLeft}>
             <Ionicons name="cash-outline" size={16} color={styles._iconMuted.color} />
@@ -302,14 +391,14 @@ export default function OwnerJobsScreen() {
           <Text style={styles.metaValue}>{deadlineLabel(job)}</Text>
         </View>
 
-        {!!job?.location?.label && (
+        {!!locationLabel && (
           <View style={styles.metaRow}>
             <View style={styles.metaLeft}>
               <Ionicons name="location-outline" size={16} color={styles._iconMuted.color} />
               <Text style={styles.metaLabel}>Placering</Text>
             </View>
             <Text style={styles.metaValue} numberOfLines={1}>
-              {job.location.label}
+              {locationLabel}
             </Text>
           </View>
         )}
@@ -338,7 +427,11 @@ export default function OwnerJobsScreen() {
 
               <TouchableOpacity onPress={() => openChat(job)} style={styles.btnPrimary} activeOpacity={0.9}>
                 <View style={styles.btnContent}>
-                  <Ionicons name="chatbubble-ellipses-outline" size={18} color={styles._iconOnPrimary.color} />
+                  <Ionicons
+                    name="chatbubble-ellipses-outline"
+                    size={18}
+                    color={styles._iconOnPrimary.color}
+                  />
                   <Text style={styles.btnPrimaryText}>Åbn chat</Text>
                 </View>
               </TouchableOpacity>
@@ -348,7 +441,9 @@ export default function OwnerJobsScreen() {
               <TouchableOpacity onPress={() => goToPayment(job)} style={styles.btnPrimaryLarge} activeOpacity={0.9}>
                 <View style={styles.btnContent}>
                   <Ionicons name="card-outline" size={18} color={styles._iconOnPrimary.color} />
-                  <Text style={styles.btnPrimaryText}>Betal nu ({DKK(acceptedPrice)})</Text>
+                  <Text style={styles.btnPrimaryText}>
+                    Betal nu ({DKK(acceptedPrice)})
+                  </Text>
                 </View>
               </TouchableOpacity>
             )}
@@ -367,6 +462,7 @@ export default function OwnerJobsScreen() {
     );
   };
 
+  // ---------- Loading ----------
   if (rows === null) {
     return (
       <View style={styles.loader}>
@@ -383,7 +479,7 @@ export default function OwnerJobsScreen() {
     <View style={styles.container}>
       <Text style={styles.title}>Mine opgaver</Text>
 
-      {/* Segment: Åbne / I gang */}
+      {/* Segment */}
       <View style={styles.segment}>
         <TouchableOpacity
           style={[styles.segmentBtn, tab === "open" && styles.segmentBtnActive]}

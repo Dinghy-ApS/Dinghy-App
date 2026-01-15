@@ -10,13 +10,15 @@ import {
   RefreshControl,
 } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import { getProviderPublicSummary, getAvailableServices } from "../../../services/providersService";
+import { softDeleteServiceRequest, rejectBid } from "../../../services/requestsService";
 import { recommendBid } from "../../../utils/recommendation/recommendation";
 import styles, { sx } from "../../../styles/boatowners/requests/requestBidsStyles";
-import { Ionicons } from "@expo/vector-icons";
 
+/* ---------- helpers ---------- */
 const DKK = (n) =>
   Number.isFinite(Number(n))
     ? new Intl.NumberFormat("da-DK", {
@@ -77,7 +79,7 @@ function Stars({ rating }) {
   );
 }
 
-/* ---------- status helpers (så chip kan vise dansk label) ---------- */
+/* ---------- status helpers ---------- */
 function normalizeStatus(raw) {
   const s = String(raw || "").trim().toLowerCase();
   if (["open"].includes(s)) return "open";
@@ -86,6 +88,7 @@ function normalizeStatus(raw) {
   if (["completed"].includes(s)) return "completed";
   if (["paid"].includes(s)) return "paid";
   if (["reviewed"].includes(s)) return "reviewed";
+  if (["deleted"].includes(s)) return "deleted";
 
   if (["åben", "aben", "aaben"].includes(s)) return "open";
   if (["tildelt"].includes(s)) return "assigned";
@@ -93,6 +96,8 @@ function normalizeStatus(raw) {
   if (["afsluttet"].includes(s)) return "completed";
   if (["betalt"].includes(s)) return "paid";
   if (["anmeldt"].includes(s)) return "reviewed";
+  if (["slettet"].includes(s)) return "deleted";
+
   return "open";
 }
 
@@ -111,6 +116,8 @@ function statusDisplay(raw) {
       return { label: "Betalt", styleKey: "paid" };
     case "reviewed":
       return { label: "Anmeldt", styleKey: "reviewed" };
+    case "deleted":
+      return { label: "Slettet", styleKey: "deleted" };
     default:
       return { label: "Ukendt", styleKey: "unknown" };
   }
@@ -129,7 +136,7 @@ function flattenLeaves(nodes, acc = []) {
   return acc;
 }
 
-/* ---------- Supabase helpers ---------- */
+/* ---------- Supabase hydration ---------- */
 function hydrateRequest(row) {
   if (!row) return null;
   const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
@@ -158,8 +165,8 @@ function hydrateRequest(row) {
 
 function hydrateBid(row) {
   if (!row) return null;
-  const status = String(row.status || "").toLowerCase();
-  return { ...row, accepted: status === "accepted" };
+  const status = String(row.status || "active").toLowerCase();
+  return { ...row, status, accepted: status === "accepted" };
 }
 
 async function getServiceRequest(jobId) {
@@ -172,6 +179,10 @@ async function getServiceRequest(jobId) {
   return hydrateRequest(data);
 }
 
+/**
+ * Live listener på bids – vi henter KUN active + accepted
+ * rejected/withdrawn vises aldrig
+ */
 function listenBids(jobId, callback) {
   let alive = true;
 
@@ -181,10 +192,12 @@ function listenBids(jobId, callback) {
         .from("bids")
         .select("*")
         .eq("service_request_id", jobId)
+        .in("status", ["active", "accepted"])
         .order("created_at", { ascending: false });
 
       if (!alive) return;
       if (error) throw error;
+
       callback?.((data || []).map(hydrateBid));
     } catch {
       if (alive) callback?.([]);
@@ -208,12 +221,11 @@ function listenBids(jobId, callback) {
   };
 }
 
+/* ---------- accept bid (robust) ---------- */
 async function acceptBidSafe(jobId, bidId) {
-  // 1) Prøv RPC først (hvis den findes)
   const { data, error } = await supabase.rpc("accept_bid", { p_bid_id: bidId });
   if (!error) return data;
 
-  // 2) Fallback (client-side) — opdater ALT det vigtige
   const { data: bid, error: bErr } = await supabase
     .from("bids")
     .select("id,service_request_id,provider_id,price,status")
@@ -232,7 +244,6 @@ async function acceptBidSafe(jobId, bidId) {
 
   const acceptedAtIso = new Date().toISOString();
 
-  // hent eksisterende payload (så vi kan merge)
   const { data: cur, error: curErr } = await supabase
     .from("service_requests")
     .select("id,payload,status")
@@ -242,7 +253,6 @@ async function acceptBidSafe(jobId, bidId) {
   if (curErr) throw curErr;
 
   const prevPayload = cur?.payload && typeof cur.payload === "object" ? cur.payload : {};
-
   const nextPayload = {
     ...prevPayload,
     status: "assigned",
@@ -252,12 +262,11 @@ async function acceptBidSafe(jobId, bidId) {
     acceptedAt: acceptedAtIso,
   };
 
-  // ✅ VIGTIGT: skriv både snake_case kolonner + payload
   const { error: rErr } = await supabase
     .from("service_requests")
     .update({
       status: "assigned",
-      provider_id: providerId,               // hvis du stadig bruger den
+      provider_id: providerId,
       accepted_bid_id: bidId,
       accepted_provider_id: providerId,
       accepted_price: price,
@@ -269,15 +278,9 @@ async function acceptBidSafe(jobId, bidId) {
 
   if (rErr) throw rErr;
 
-  // markér bud som accepted
-  const { error: accErr } = await supabase
-    .from("bids")
-    .update({ status: "accepted" })
-    .eq("id", bidId);
-
+  const { error: accErr } = await supabase.from("bids").update({ status: "accepted" }).eq("id", bidId);
   if (accErr) throw accErr;
 
-  // afvis de andre aktive bud
   await supabase
     .from("bids")
     .update({ status: "rejected" })
@@ -297,19 +300,17 @@ export default function RequestBidsScreen() {
   const [bids, setBids] = useState([]);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [accepting, setAccepting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [requestAssigned, setRequestAssigned] = useState(false);
 
   const [serviceNameById, setServiceNameById] = useState({});
 
-  // cache af provider-summaries
   const providerCache = useRef(new Map());
 
-  /* Hent service-katalog (id -> name) fra Supabase app_meta */
+  /* --- service catalog map --- */
   useEffect(() => {
     let alive = true;
-
     (async () => {
       try {
         const catalog = await getAvailableServices().catch(() => []);
@@ -321,7 +322,6 @@ export default function RequestBidsScreen() {
         if (alive) setServiceNameById({});
       }
     })();
-
     return () => {
       alive = false;
     };
@@ -337,14 +337,11 @@ export default function RequestBidsScreen() {
     [serviceNameById]
   );
 
-  // Allerede accepteret?
   const acceptedBidId = useMemo(() => bids.find((b) => b.accepted)?.id || null, [bids]);
 
-  // "AI"-anbefaling (kun relevant før accept)
   const ai = useMemo(() => recommendBid(bids || []), [bids]);
   const recommendedId = ai?.bestId;
 
-  // Sortér bud (bruges kun før accept)
   const sortedBids = useMemo(() => {
     const arr = [...(bids || [])];
     arr.sort((a, b) => {
@@ -360,13 +357,19 @@ export default function RequestBidsScreen() {
     return arr;
   }, [bids, recommendedId]);
 
-  // Efter accept viser vi KUN det accepterede bud
   const visibleBids = useMemo(() => {
     if (requestAssigned || acceptedBidId) {
       return sortedBids.filter((b) => b.accepted || b.id === acceptedBidId);
     }
     return sortedBids;
   }, [sortedBids, requestAssigned, acceptedBidId]);
+
+  const reloadJob = useCallback(async () => {
+    if (!jobId) return;
+    const req = await getServiceRequest(jobId).catch(() => null);
+    if (req) setJob(req);
+    if (req?.status && normalizeStatus(req.status) !== "open") setRequestAssigned(true);
+  }, [jobId]);
 
   /* Boot: hent job + lyt bids */
   useEffect(() => {
@@ -380,27 +383,22 @@ export default function RequestBidsScreen() {
 
     (async () => {
       try {
-        // Hent job én gang (til header/status)
-        const req = await getServiceRequest(jobId).catch(() => null);
-        if (req) setJob(req);
+        await reloadJob();
 
-        // Hvis job ikke er open, så er det “tildelt/igang/…” i praksis
-        if (req?.status && normalizeStatus(req.status) !== "open") {
-          setRequestAssigned(true);
-        }
-
-        // Live-lyt bud + hydrér med provider-opsummering (med cache)
         unsub = listenBids(jobId, async (list) => {
           try {
             const enriched = await Promise.all(
               (list || []).map(async (b) => {
                 const pid = b.provider_id;
                 let s = pid ? providerCache.current.get(pid) : null;
+
                 if (!s && pid) {
                   s = await getProviderPublicSummary(pid).catch(() => null);
                   if (s) providerCache.current.set(pid, s);
                 }
+
                 const name = s?.companyName || s?.displayName || s?.email || "Ukendt udbyder";
+
                 return {
                   ...b,
                   provider: {
@@ -411,6 +409,7 @@ export default function RequestBidsScreen() {
                 };
               })
             );
+
             setBids(enriched);
             setRequestAssigned(enriched.some((b) => !!b.accepted));
           } catch {
@@ -425,8 +424,9 @@ export default function RequestBidsScreen() {
     })();
 
     return () => unsub?.();
-  }, [jobId]);
+  }, [jobId, reloadJob]);
 
+  /* ---------- actions ---------- */
   const confirmAndAccept = (bid) => {
     const price = DKK(bid?.price);
     Alert.alert(
@@ -439,10 +439,21 @@ export default function RequestBidsScreen() {
     );
   };
 
-  const confirmAndDelete = () => {
+  const confirmAndReject = (bid) => {
+    Alert.alert(
+      "Afvis bud?",
+      "Buddet bliver fjernet fra listen. (Det kan ikke genskabes i appen.)",
+      [
+        { text: "Fortryd", style: "cancel" },
+        { text: "Afvis", style: "destructive", onPress: () => onRejectBid(bid) },
+      ]
+    );
+  };
+
+  const confirmAndDeleteRequest = () => {
     Alert.alert(
       "Slet opgave?",
-      "Denne handling kan ikke fortrydes. Opgaven og alle bud bliver slettet.",
+      "Opgaven fjernes fra din oversigt.",
       [
         { text: "Fortryd", style: "cancel" },
         { text: "Slet", style: "destructive", onPress: onDeleteRequest },
@@ -454,58 +465,46 @@ export default function RequestBidsScreen() {
     if (!jobId) return;
 
     const isNowAssigned = requestAssigned || !!acceptedBidId;
-
-    // Kun hvis den stadig er åben
     if (isNowAssigned || normalizeStatus(job?.status || "open") !== "open") {
       Alert.alert("Kan ikke slettes", "Opgaven er ikke længere åben, så den kan ikke slettes.");
       return;
     }
 
     try {
-      setAccepting(true);
-
-      // Hent image_url så vi evt. kan slette den fra storage
-      const { data: reqRow, error: reqErr } = await supabase
-        .from("service_requests")
-        .select("id,image_url")
-        .eq("id", jobId)
-        .maybeSingle();
-
-      if (reqErr) throw reqErr;
-
-      // 1) Slet alle bud (undgår FK-problemer)
-      const { error: bidsErr } = await supabase
-        .from("bids")
-        .delete()
-        .eq("service_request_id", jobId);
-
-      if (bidsErr) throw bidsErr;
-
-      // 2) Slet selve opgaven
-      const { error: delErr } = await supabase
-        .from("service_requests")
-        .delete()
-        .eq("id", jobId);
-
-      if (delErr) throw delErr;
-
-      // 3) (valgfrit) slet billede fra storage
-      if (reqRow?.image_url) {
-        await supabase.storage.from("requests").remove([reqRow.image_url]);
-      }
-
-      Alert.alert("Slettet", "Opgaven er slettet.");
+      setBusy(true);
+      await softDeleteServiceRequest(jobId);
+      Alert.alert("Slettet", "Opgaven er fjernet fra dine opgaver.");
       navigation.goBack();
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke slette opgaven.");
     } finally {
-      setAccepting(false);
+      setBusy(false);
     }
   };
 
+  const onRejectBid = async (bid) => {
+    if (!bid?.id) return;
+
+    const isNowAssigned = requestAssigned || !!acceptedBidId;
+    if (isNowAssigned) return;
+
+    try {
+      setBusy(true);
+
+      // ✅ DB update (rejected)
+      await rejectBid(bid.id);
+
+      // ✅ Optimistisk UI: fjern fra list nu
+      setBids((prev) => (prev || []).filter((x) => x.id !== bid.id));
+    } catch (e) {
+      Alert.alert("Fejl", e?.message || "Kunne ikke afvise buddet.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   async function onAccept(bid) {
-    if (!bid?.id || accepting) return;
+    if (!bid?.id || busy) return;
 
     const { data: uData } = await supabase.auth.getUser();
     if (!uData?.user?.id) {
@@ -523,22 +522,24 @@ export default function RequestBidsScreen() {
     }
 
     try {
-      setAccepting(true);
+      setBusy(true);
       await acceptBidSafe(jobId, bid.id);
       setRequestAssigned(true);
       navigation.navigate("OwnerAssigned");
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke acceptere bud.");
     } finally {
-      setAccepting(false);
+      setBusy(false);
     }
   }
 
-  const onRefresh = () => {
+  const onRefresh = async () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 350);
+    await reloadJob();
+    setTimeout(() => setRefreshing(false), 250);
   };
 
+  /* ---------- UI ---------- */
   if (loading) {
     return (
       <View style={styles.loader}>
@@ -596,22 +597,20 @@ export default function RequestBidsScreen() {
           )}
         </View>
       ) : null}
+
       {/* Slet opgave (kun åben) */}
       {!isNowAssigned && normalizeStatus(job?.status || "open") === "open" ? (
-        
-<TouchableOpacity
-  style={[styles.btnDeleteGhost, accepting && styles.btnDeleteGhostDisabled]}
-  onPress={confirmAndDelete}
-  disabled={accepting}
-  activeOpacity={0.9}
->
-  <Ionicons name="trash-outline" size={18} color={styles._deleteIcon.color} />
-  <Text style={styles.btnDeleteGhostText}>
-    {accepting ? "Sletter..." : "Slet"}
-  </Text>
-</TouchableOpacity>
-
+        <TouchableOpacity
+          style={[styles.btnDeleteGhost, busy && styles.btnDeleteGhostDisabled]}
+          onPress={confirmAndDeleteRequest}
+          disabled={busy}
+          activeOpacity={0.9}
+        >
+          <Ionicons name="trash-outline" size={18} color={styles._deleteIcon.color} />
+          <Text style={styles.btnDeleteGhostText}>{busy ? "Sletter..." : "Slet opgave"}</Text>
+        </TouchableOpacity>
       ) : null}
+
       {/* AI-anbefaling kun før accept */}
       {!isNowAssigned && visibleBids.length > 0 && recommendedId ? (
         <View style={sx.aiBox}>
@@ -651,17 +650,27 @@ export default function RequestBidsScreen() {
               </View>
             )}
 
-            {/* Knapper */}
             {!isNowAssigned ? (
-              <TouchableOpacity
-                style={styles.btnPrimary}
-                onPress={() => confirmAndAccept(b)}
-                disabled={accepting}
-              >
-                <Text style={styles.btnPrimaryText}>
-                  {accepting ? "Accepterer…" : "Accepter bud"}
-                </Text>
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity
+                  style={styles.btnPrimary}
+                  onPress={() => confirmAndAccept(b)}
+                  disabled={busy}
+                >
+                  <Text style={styles.btnPrimaryText}>{busy ? "Arbejder…" : "Accepter bud"}</Text>
+                </TouchableOpacity>
+
+                {/* ✅ Afvis bud */}
+                <TouchableOpacity
+                  style={[styles.btnDeleteGhost, { marginTop: 10 }]}
+                  onPress={() => confirmAndReject(b)}
+                  disabled={busy}
+                  activeOpacity={0.9}
+                >
+                  <Ionicons name="close-circle-outline" size={18} color={styles._deleteIcon.color} />
+                  <Text style={styles.btnDeleteGhostText}>Afvis bud</Text>
+                </TouchableOpacity>
+              </>
             ) : isAccepted ? (
               <TouchableOpacity
                 style={[styles.btnPrimary, { backgroundColor: "#111827", marginTop: 8 }]}
