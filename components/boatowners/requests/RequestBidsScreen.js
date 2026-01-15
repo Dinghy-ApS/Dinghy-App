@@ -1,4 +1,4 @@
-// components/boatowners/RequestBidsScreen.js
+// components/boatowners/requests/RequestBidsScreen.js
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   View,
@@ -223,9 +223,11 @@ function listenBids(jobId, callback) {
 
 /* ---------- accept bid (robust) ---------- */
 async function acceptBidSafe(jobId, bidId) {
+  // 1) Prøv RPC først
   const { data, error } = await supabase.rpc("accept_bid", { p_bid_id: bidId });
   if (!error) return data;
 
+  // 2) Fallback (client-side)
   const { data: bid, error: bErr } = await supabase
     .from("bids")
     .select("id,service_request_id,provider_id,price,status")
@@ -305,6 +307,9 @@ export default function RequestBidsScreen() {
   const [requestAssigned, setRequestAssigned] = useState(false);
 
   const [serviceNameById, setServiceNameById] = useState({});
+
+  // ✅ Success besked der vises på skærmen
+  const [notice, setNotice] = useState("");
 
   const providerCache = useRef(new Map());
 
@@ -431,7 +436,7 @@ export default function RequestBidsScreen() {
     const price = DKK(bid?.price);
     Alert.alert(
       "Accepter bud?",
-      `Du accepterer buddet på ${price}. Opgaven flyttes derefter til “Igangværende”.`,
+      `Du accepterer buddet på ${price}. Opgaven flyttes derefter til “I gang”.`,
       [
         { text: "Fortryd", style: "cancel" },
         { text: "Accepter", style: "default", onPress: () => onAccept(bid) },
@@ -442,7 +447,7 @@ export default function RequestBidsScreen() {
   const confirmAndReject = (bid) => {
     Alert.alert(
       "Afvis bud?",
-      "Buddet bliver fjernet fra listen. (Det kan ikke genskabes i appen.)",
+      "Buddet bliver fjernet fra listen.",
       [
         { text: "Fortryd", style: "cancel" },
         { text: "Afvis", style: "destructive", onPress: () => onRejectBid(bid) },
@@ -490,11 +495,9 @@ export default function RequestBidsScreen() {
 
     try {
       setBusy(true);
-
-      // ✅ DB update (rejected)
       await rejectBid(bid.id);
 
-      // ✅ Optimistisk UI: fjern fra list nu
+      // Optimistisk: fjern buddet fra listen
       setBids((prev) => (prev || []).filter((x) => x.id !== bid.id));
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke afvise buddet.");
@@ -523,9 +526,17 @@ export default function RequestBidsScreen() {
 
     try {
       setBusy(true);
+
       await acceptBidSafe(jobId, bid.id);
+
+      // ✅ Bliv på siden – men opdater UI og vis besked
       setRequestAssigned(true);
-      navigation.navigate("OwnerAssigned");
+      setJob((prev) => (prev ? { ...prev, status: "assigned" } : prev));
+
+      setNotice("✅ Bud accepteret! Opgaven er rykket til fanen “I gang” under Mine opgaver.");
+
+      // auto-hide efter lidt tid (valgfrit)
+      setTimeout(() => setNotice(""), 6000);
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke acceptere bud.");
     } finally {
@@ -559,6 +570,26 @@ export default function RequestBidsScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <Text style={styles.title}>Bud på opgaven</Text>
+
+      {/* ✅ Success notice (synlig på siden) */}
+      {!!notice && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            padding: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: "#86EFAC",
+            backgroundColor: "#ECFDF5",
+            marginBottom: 12,
+          }}
+        >
+          <Ionicons name="checkmark-circle-outline" size={18} color="#16A34A" />
+          <Text style={{ color: "#065F46", fontWeight: "700", flex: 1 }}>{notice}</Text>
+        </View>
+      )}
 
       {/* Job header */}
       {job ? (
@@ -650,6 +681,7 @@ export default function RequestBidsScreen() {
               </View>
             )}
 
+            {/* Buttons */}
             {!isNowAssigned ? (
               <>
                 <TouchableOpacity
@@ -660,7 +692,7 @@ export default function RequestBidsScreen() {
                   <Text style={styles.btnPrimaryText}>{busy ? "Arbejder…" : "Accepter bud"}</Text>
                 </TouchableOpacity>
 
-                {/* ✅ Afvis bud */}
+                {/* Afvis bud */}
                 <TouchableOpacity
                   style={[styles.btnDeleteGhost, { marginTop: 10 }]}
                   onPress={() => confirmAndReject(b)}
@@ -672,12 +704,12 @@ export default function RequestBidsScreen() {
                 </TouchableOpacity>
               </>
             ) : isAccepted ? (
-              <TouchableOpacity
-                style={[styles.btnPrimary, { backgroundColor: "#111827", marginTop: 8 }]}
-                onPress={() => navigation.navigate("OwnerAssigned")}
-              >
-                <Text style={styles.btnPrimaryText}>Gå til opgaven</Text>
-              </TouchableOpacity>
+              // ✅ INGEN navigation til OwnerAssigned
+              <View style={{ marginTop: 8 }}>
+                <Text style={{ color: "#111827", fontWeight: "700", textAlign: "center" }}>
+                  Buddet er accepteret ✅
+                </Text>
+              </View>
             ) : null}
           </View>
         );
