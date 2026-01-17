@@ -28,4 +28,7 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/stripe-webhook/index.ts"
 
-
+[functions.send-service-request-completed-email]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-service-request-completed-email/index.ts"
