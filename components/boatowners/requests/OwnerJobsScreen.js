@@ -1,20 +1,44 @@
 // components/boatowners/requests/OwnerJobsScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  SafeAreaView,
   View,
   Text,
-  SectionList,
-  TouchableOpacity,
+  FlatList,
   ActivityIndicator,
   RefreshControl,
   Alert,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/boatowners/requests/ownerJobsStyles";
-import { listenOwnerRequestsSafe, getRequestsByOwner } from "../../../services/requestsService";
+import {
+  listenOwnerRequestsSafe,
+  getRequestsByOwner,
+} from "../../../services/requestsService";
+
+import OwnerJobTile from "./OwnerJobTile";
+
+/* ---------- Labels (kategorier) ---------- */
+const ROOT_LABELS = {
+  engine: "Motor",
+  hull: "Skrog",
+  electrical: "El",
+  rigging: "Rig & sejl",
+  winter: "Vinteropbevaring",
+  plumbing: "Vand & gas",
+  nav: "Elektronik",
+  cleaning: "Rengøring & klargøring",
+  misc: "Diverse",
+};
+
+function rootIdFromServiceType(serviceType) {
+  const s = String(serviceType || "");
+  if (!s) return "misc";
+  const root = s.split(".")[0];
+  return root || "misc";
+}
 
 /* ---------- Helpers ---------- */
 const ts = (v) => {
@@ -60,7 +84,7 @@ function normalizeStatus(raw) {
   return "open";
 }
 
-function statusDisplay(raw) {
+function statusDisplayKey(raw) {
   const slug = normalizeStatus(raw);
   switch (slug) {
     case "open":
@@ -73,10 +97,6 @@ function statusDisplay(raw) {
       return { label: "Afsluttet", key: "completed" };
     case "paid":
       return { label: "Betalt", key: "paid" };
-    case "reviewed":
-      return { label: "Anmeldt", key: "reviewed" };
-    case "deleted":
-      return { label: "Slettet", key: "deleted" };
     default:
       return { label: "Ukendt", key: "unknown" };
   }
@@ -121,7 +141,6 @@ function deadlineLabel(job) {
   return String(t).toLowerCase().includes("før") ? `Senest ${dateStr}` : dateStr;
 }
 
-/** location kan være jsonb object eller string – vi gør den robust */
 function getLocationLabel(job) {
   const raw = job?.location ?? null;
   if (!raw) return "";
@@ -140,7 +159,6 @@ function getLocationLabel(job) {
   return "";
 }
 
-/* ---------- Component ---------- */
 export default function OwnerJobsScreen() {
   const navigation = useNavigation();
 
@@ -187,8 +205,6 @@ export default function OwnerJobsScreen() {
       ownerId,
       (list) => {
         const arr = Array.isArray(list) ? list : [];
-
-        // ✅ FILTER: deleted jobs skal aldrig ses
         const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
         setRows(cleaned);
       },
@@ -205,8 +221,6 @@ export default function OwnerJobsScreen() {
       if (ownerId) {
         const list = await getRequestsByOwner(ownerId).catch(() => []);
         const arr = Array.isArray(list) ? list : [];
-
-        // ✅ FILTER: deleted jobs skal aldrig ses
         const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
         setRows(cleaned);
       }
@@ -215,11 +229,10 @@ export default function OwnerJobsScreen() {
     }
   }, [ownerId]);
 
-  // 4) sort + filter
+  // 4) sort + filter (fjern reviewed + deleted)
   const sorted = useMemo(() => {
     if (!Array.isArray(rows)) return null;
 
-    // ✅ fjern reviewed + deleted
     const keep = rows.filter(
       (r) => normalizeStatus(r?.status) !== "deleted" && !isReviewed(r)
     );
@@ -243,33 +256,93 @@ export default function OwnerJobsScreen() {
     [sorted]
   );
 
-  const sections = useMemo(() => {
+  // 5) normalize til tiles
+  const items = useMemo(() => {
     const list = tab === "open" ? openJobs : activeJobs;
 
-    if (tab === "open") return [{ title: "Åbne opgaver", data: list }];
+    return (list || [])
+      .map((job) => {
+        const st = statusDisplayKey(job?.status);
+        const slug = normalizeStatus(job?.status);
 
-    const buckets = { assigned: [], in_progress: [], completed: [], paid: [] };
+        const location = getLocationLabel(job);
+        const dl = deadlineLabel(job);
 
-    for (const j of list) {
-      const s = normalizeStatus(j.status);
-      if (buckets[s]) buckets[s].push(j);
-      else buckets.assigned.push(j);
-    }
+        const budget = Number(job?.budget ?? NaN);
+        const accepted = Number(job?.acceptedPrice ?? job?.accepted_price ?? NaN);
 
-    const result = [];
-    if (buckets.in_progress.length) result.push({ title: "I gang", data: buckets.in_progress });
-    if (buckets.assigned.length) result.push({ title: "Tildelt", data: buckets.assigned });
-    if (buckets.completed.length) result.push({ title: "Afsluttet", data: buckets.completed });
-    if (buckets.paid.length) result.push({ title: "Betalt", data: buckets.paid });
+        const priceLabel =
+          Number.isFinite(accepted) && accepted > 0 ? DKK(accepted) : DKK(budget);
 
-    return result.length ? result : [{ title: "Igangværende", data: [] }];
+        // image (forsøg alle felt-navne)
+        const imageUrl =
+          job?.image_url ||
+          job?.imageUrl ||
+          job?.payload?.image_url ||
+          job?.payload?.imageUrl ||
+          null;
+
+        const metaBits = [];
+        if (location) metaBits.push(location);
+        if (dl) metaBits.push(`Deadline: ${dl}`);
+
+        return {
+          ...job,
+          __title: serviceTitle(job),
+          __meta: metaBits.join(" • "),
+          __statusLabel: st.label,
+          __statusKey: st.key,
+          __statusSlug: slug,
+          __priceLabel: priceLabel,
+          __imageUrl: imageUrl,
+          __rootId: rootIdFromServiceType(job?.service_type),
+          __locationLabel: location,
+          __deadlineLabel: dl,
+        };
+      })
+      .filter(Boolean);
   }, [tab, openJobs, activeJobs]);
 
+  // 6) grupper som mekaniker (kategori -> horizontal)
+  const groups = useMemo(() => {
+    const map = new Map();
+
+    for (const j of items) {
+      const rootId = j.__rootId || "misc";
+      if (!map.has(rootId)) map.set(rootId, []);
+      map.get(rootId).push(j);
+    }
+
+    const arr = Array.from(map.entries()).map(([rootId, jobsInGroup]) => ({
+      key: rootId,
+      title: ROOT_LABELS[rootId] || "Andre",
+      rootId,
+      jobs: jobsInGroup.slice(0, 20),
+    }));
+
+    arr.sort((a, b) => a.title.localeCompare(b.title, "da"));
+    return arr;
+  }, [items]);
+
   // ---------- Actions ----------
+  const openBids = useCallback(
+    (jobId) => navigation.navigate("RequestBids", { jobId }),
+    [navigation]
+  );
+
+  const openDetail = useCallback(
+    (jobId) => navigation.navigate("JobDetail", { jobId, viewAs: "owner" }),
+    [navigation]
+  );
+
   const openChat = useCallback(
     (job) => {
       const ownerId = job?.owner_id;
-      const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
+      const providerId =
+        job?.acceptedProviderId ??
+        job?.accepted_provider_id ??
+        job?.provider_id ??
+        null;
 
       if (!ownerId || !providerId) {
         return Alert.alert(
@@ -288,14 +361,14 @@ export default function OwnerJobsScreen() {
     [navigation]
   );
 
-  const openDetail = useCallback(
-    (job) => navigation.navigate("JobDetail", { jobId: job.id, viewAs: "owner" }),
-    [navigation]
-  );
-
   const goToPayment = useCallback(
     (job) => {
-      const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
+      const providerId =
+        job?.acceptedProviderId ??
+        job?.accepted_provider_id ??
+        job?.provider_id ??
+        null;
+
       const amount = Number(job?.acceptedPrice ?? job?.accepted_price ?? 0);
 
       if (!providerId || !Number.isFinite(amount) || amount <= 0) {
@@ -314,7 +387,12 @@ export default function OwnerJobsScreen() {
 
   const openReview = useCallback(
     (job) => {
-      const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
+      const providerId =
+        job?.acceptedProviderId ??
+        job?.accepted_provider_id ??
+        job?.provider_id ??
+        null;
+
       if (!providerId) return Alert.alert("Manglende info", "Mangler mekaniker på opgaven.");
 
       navigation.navigate("LeaveReview", {
@@ -325,142 +403,6 @@ export default function OwnerJobsScreen() {
     },
     [navigation]
   );
-
-  // ---------- Render ----------
-  const renderCard = ({ item: job }) => {
-    const st = statusDisplay(job?.status);
-    const slug = normalizeStatus(job?.status);
-
-    const acceptedPrice = Number(job?.acceptedPrice ?? job?.accepted_price ?? NaN);
-    const isPaid = slug === "paid" || !!job?.payment?.succeededAt;
-
-    const canPay =
-      slug === "completed" &&
-      !isPaid &&
-      Number.isFinite(acceptedPrice) &&
-      acceptedPrice > 0;
-
-    const canReview =
-      isPaid &&
-      !job?.reviewGiven &&
-      !job?.review_given &&
-      !job?.isReviewed;
-
-    const isOpen = slug === "open";
-
-    const locationLabel = getLocationLabel(job);
-
-    return (
-      <View style={styles.card}>
-        {/* Header */}
-        <View style={styles.cardHeader}>
-          <View style={styles.serviceIconWrap}>
-            <Ionicons name="construct-outline" size={16} color={styles._iconPrimary.color} />
-          </View>
-
-          <Text style={styles.cardTitle} numberOfLines={1}>
-            {serviceTitle(job)}
-          </Text>
-
-          <View style={[styles.chip, styles[`chip_${st.key}`] || styles.chip_unknown]}>
-            <View style={[styles.chipDot, styles[`chipDot_${st.key}`] || styles.chipDot_unknown]} />
-            <Text style={styles.chipText}>{st.label}</Text>
-          </View>
-        </View>
-
-        {!!job?.description && (
-          <Text style={styles.cardDesc} numberOfLines={3}>
-            {job.description}
-          </Text>
-        )}
-
-        {/* Meta */}
-        <View style={styles.metaRow}>
-          <View style={styles.metaLeft}>
-            <Ionicons name="cash-outline" size={16} color={styles._iconMuted.color} />
-            <Text style={styles.metaLabel}>Budget</Text>
-          </View>
-          <Text style={styles.metaValue}>{DKK(job?.budget)}</Text>
-        </View>
-
-        <View style={styles.metaRow}>
-          <View style={styles.metaLeft}>
-            <Ionicons name="calendar-outline" size={16} color={styles._iconMuted.color} />
-            <Text style={styles.metaLabel}>Deadline</Text>
-          </View>
-          <Text style={styles.metaValue}>{deadlineLabel(job)}</Text>
-        </View>
-
-        {!!locationLabel && (
-          <View style={styles.metaRow}>
-            <View style={styles.metaLeft}>
-              <Ionicons name="location-outline" size={16} color={styles._iconMuted.color} />
-              <Text style={styles.metaLabel}>Placering</Text>
-            </View>
-            <Text style={styles.metaValue} numberOfLines={1}>
-              {locationLabel}
-            </Text>
-          </View>
-        )}
-
-        {isOpen ? (
-          <TouchableOpacity
-            style={styles.btnPrimaryLarge}
-            onPress={() => navigation.navigate("RequestBids", { jobId: job.id })}
-            activeOpacity={0.9}
-          >
-            <View style={styles.btnContent}>
-              <Ionicons name="pricetags-outline" size={18} color={styles._iconOnPrimary.color} />
-              <Text style={styles.btnPrimaryText}>Se bud</Text>
-              <Ionicons name="chevron-forward" size={18} color={styles._iconOnPrimary.color} />
-            </View>
-          </TouchableOpacity>
-        ) : (
-          <>
-            <View style={styles.actionsRow}>
-              <TouchableOpacity onPress={() => openDetail(job)} style={styles.btnDark} activeOpacity={0.9}>
-                <View style={styles.btnContent}>
-                  <Ionicons name="document-text-outline" size={18} color={styles._iconOnDark.color} />
-                  <Text style={styles.btnDarkText}>Detaljer</Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity onPress={() => openChat(job)} style={styles.btnPrimary} activeOpacity={0.9}>
-                <View style={styles.btnContent}>
-                  <Ionicons
-                    name="chatbubble-ellipses-outline"
-                    size={18}
-                    color={styles._iconOnPrimary.color}
-                  />
-                  <Text style={styles.btnPrimaryText}>Åbn chat</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            {canPay && (
-              <TouchableOpacity onPress={() => goToPayment(job)} style={styles.btnPrimaryLarge} activeOpacity={0.9}>
-                <View style={styles.btnContent}>
-                  <Ionicons name="card-outline" size={18} color={styles._iconOnPrimary.color} />
-                  <Text style={styles.btnPrimaryText}>
-                    Betal nu ({DKK(acceptedPrice)})
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            )}
-
-            {canReview && (
-              <TouchableOpacity onPress={() => openReview(job)} style={styles.btnSuccess} activeOpacity={0.9}>
-                <View style={styles.btnContent}>
-                  <Ionicons name="star-outline" size={18} color={styles._iconOnPrimary.color} />
-                  <Text style={styles.btnSuccessText}>Giv anmeldelse</Text>
-                </View>
-              </TouchableOpacity>
-            )}
-          </>
-        )}
-      </View>
-    );
-  };
 
   // ---------- Loading ----------
   if (rows === null) {
@@ -476,56 +418,97 @@ export default function OwnerJobsScreen() {
   const isEmptyActive = tab === "active" && activeJobs.length === 0;
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Mine opgaver</Text>
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.screen}>
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={styles.topRow}>
+            <View style={styles.topRowSpacer} />
+            <Text style={styles.headerTitle}>Mine opgaver</Text>
+            <View style={styles.topRowSpacer} />
+          </View>
 
-      {/* Segment */}
-      <View style={styles.segment}>
-        <TouchableOpacity
-          style={[styles.segmentBtn, tab === "open" && styles.segmentBtnActive]}
-          onPress={() => setTab("open")}
-          activeOpacity={0.85}
-        >
-          <Text style={[styles.segmentText, tab === "open" && styles.segmentTextActive]}>
-            Åbne ({openJobs.length})
-          </Text>
-        </TouchableOpacity>
+          {/* Segment */}
+          <View style={styles.segment}>
+            <Text
+              onPress={() => setTab("open")}
+              style={[
+                styles.segmentBtn,
+                tab === "open" && styles.segmentBtnActive,
+                styles.segmentText,
+                tab === "open" && styles.segmentTextActive,
+              ]}
+            >
+              Åbne ({openJobs.length})
+            </Text>
 
-        <TouchableOpacity
-          style={[styles.segmentBtn, tab === "active" && styles.segmentBtnActive]}
-          onPress={() => setTab("active")}
-          activeOpacity={0.85}
-        >
-          <Text style={[styles.segmentText, tab === "active" && styles.segmentTextActive]}>
-            I gang ({activeJobs.length})
-          </Text>
-        </TouchableOpacity>
+            <Text
+              onPress={() => setTab("active")}
+              style={[
+                styles.segmentBtn,
+                tab === "active" && styles.segmentBtnActive,
+                styles.segmentText,
+                tab === "active" && styles.segmentTextActive,
+              ]}
+            >
+              I gang ({activeJobs.length})
+            </Text>
+          </View>
+        </View>
+
+        {isEmptyOpen ? (
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyTitle}>Ingen åbne opgaver</Text>
+            <Text style={styles.emptySubtitle}>
+              Når du opretter en opgave, vil den dukke op her indtil den bliver tildelt.
+            </Text>
+          </View>
+        ) : isEmptyActive ? (
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyTitle}>Ingen igangværende opgaver</Text>
+            <Text style={styles.emptySubtitle}>
+              Når en mekaniker bliver tildelt din opgave, vises den her.
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={groups}
+            keyExtractor={(g) => g.key}
+            contentContainerStyle={styles.groupListContent}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            renderItem={({ item: group }) => (
+              <View style={styles.groupSection}>
+                <View style={styles.groupHeader}>
+                  <Text style={styles.groupTitle}>{group.title}</Text>
+                  <Text style={styles.groupCount}>{group.jobs.length} job</Text>
+                </View>
+
+                <FlatList
+                  data={group.jobs}
+                  keyExtractor={(j) => String(j.id)}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.hRowContent}
+                  snapToAlignment="start"
+                  decelerationRate="fast"
+                  renderItem={({ item }) => (
+                    <OwnerJobTile
+                      styles={styles}
+                      job={item}
+                      tab={tab}
+                      onPress={() => openDetail(item.id)}
+                      onSeeBids={() => openBids(item.id)}
+                      onChat={() => openChat(item)}
+                      onPay={() => goToPayment(item)}
+                      onReview={() => openReview(item)}
+                    />
+                  )}
+                />
+              </View>
+            )}
+          />
+        )}
       </View>
-
-      {isEmptyOpen ? (
-        <View style={styles.emptyCard}>
-          <Ionicons name="file-tray-outline" size={34} color={styles._iconMuted.color} />
-          <Text style={styles.emptyText}>Du har ingen åbne opgaver lige nu.</Text>
-        </View>
-      ) : isEmptyActive ? (
-        <View style={styles.emptyCard}>
-          <Ionicons name="time-outline" size={34} color={styles._iconMuted.color} />
-          <Text style={styles.emptyText}>Du har ingen igangværende opgaver lige nu.</Text>
-        </View>
-      ) : (
-        <SectionList
-          sections={sections}
-          keyExtractor={(it) => String(it.id)}
-          renderItem={renderCard}
-          renderSectionHeader={({ section }) =>
-            section?.title ? <Text style={styles.sectionTitle}>{section.title}</Text> : null
-          }
-          ItemSeparatorComponent={() => <View style={styles.itemSeparator} />}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          contentContainerStyle={styles.listContent}
-          stickySectionHeadersEnabled={false}
-        />
-      )}
-    </View>
+    </SafeAreaView>
   );
 }

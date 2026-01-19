@@ -1,4 +1,3 @@
-// components/shared/profile/LoginScreen.js
 import React, { useState } from "react";
 import {
   View,
@@ -10,7 +9,6 @@ import {
   ActivityIndicator,
 } from "react-native";
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { signIn } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/loginStyles";
 
@@ -40,24 +38,16 @@ export default function LoginScreen({ navigation }) {
 
       const { session } = await signIn(cleanEmail, password);
 
-      // Hvis email confirmation er slået til, kan session være null indtil brugeren har verified
+      // ✅ Ingen email-confirmation flow længere:
+      // Hvis Supabase af en eller anden grund ikke giver en session,
+      // så betragter vi det som et normalt login-fail.
       if (!session) {
-        // Persist pending verification, så verify-flow ikke "blinker" væk
-        await AsyncStorage.setItem("pending_verify_email", cleanEmail);
-
-        try {
-          navigation.replace("VerifyEmail", { email: cleanEmail, pending: true });
-        } catch (_) {
-          Alert.alert(
-            "Bekræft e-mail",
-            "Konto fundet. Tjek din e-mail og bekræft din konto før du kan logge ind."
-          );
-        }
+        Alert.alert(
+          "Login fejl",
+          "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen."
+        );
         return;
       }
-
-      // Hvis login lykkes rigtigt, så ryd evt. pending verification
-      await AsyncStorage.removeItem("pending_verify_email");
 
       // Navigation håndteres typisk af App.js via auth state listener
       Alert.alert("Success", "Du er logget ind!");
@@ -106,7 +96,11 @@ export default function LoginScreen({ navigation }) {
         onPress={handleEmailLogin}
         disabled={isSubmitting}
       >
-        {isSubmitting ? <ActivityIndicator /> : <Text style={styles.loginText}>Log ind</Text>}
+        {isSubmitting ? (
+          <ActivityIndicator />
+        ) : (
+          <Text style={styles.loginText}>Log ind</Text>
+        )}
       </TouchableOpacity>
 
       <TouchableOpacity
@@ -116,7 +110,10 @@ export default function LoginScreen({ navigation }) {
         <Text style={styles.forgotPassword}>Glemt adgangskode?</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => navigation.navigate("SignUp")} disabled={isSubmitting}>
+      <TouchableOpacity
+        onPress={() => navigation.navigate("SignUp")}
+        disabled={isSubmitting}
+      >
         <Text style={styles.signUpText}>
           Ingen konto? <Text style={{ fontWeight: "bold" }}>Tilmeld</Text>
         </Text>

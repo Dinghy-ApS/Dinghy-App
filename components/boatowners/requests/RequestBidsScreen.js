@@ -3,20 +3,28 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import {
   View,
   Text,
-  ScrollView,
+  FlatList,
   TouchableOpacity,
   Alert,
   ActivityIndicator,
   RefreshControl,
+  StatusBar,
+  Modal,
+  Pressable,
 } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView } from "react-native-safe-area-context";
+
 
 import { supabase } from "../../../supabase";
-import { getProviderPublicSummary, getAvailableServices } from "../../../services/providersService";
+import { getAvailableServices } from "../../../services/providersService";
 import { softDeleteServiceRequest, rejectBid } from "../../../services/requestsService";
 import { recommendBid } from "../../../utils/recommendation/recommendation";
 import styles, { sx } from "../../../styles/boatowners/requests/requestBidsStyles";
+
+// ✅ Genbrug RequestImage (samme som mekaniker bruger)
+import RequestImage from "../../mechanics/requests/RequestImage";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -31,26 +39,57 @@ const DKK = (n) =>
 const toMs = (v) => {
   if (!v) return 0;
   try {
-    if (typeof v === "string") {
-      const t = new Date(v).getTime();
-      return Number.isFinite(t) ? t : 0;
-    }
-    if (v instanceof Date) {
-      const t = v.getTime();
-      return Number.isFinite(t) ? t : 0;
-    }
-    if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-    return 0;
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) ? t : 0;
   } catch {
     return 0;
   }
 };
 
-const deadlineLabel = (req) => {
-  const t = req?.deadlineType;
-  if (!t || t === "Fleksibel") return "Fleksibel";
+const fmtDate = (iso) => {
+  if (!iso) return "";
   try {
-    const raw = req?.deadline;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const date = d.toLocaleDateString("da-DK");
+    const time = d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
+    return `${date} kl. ${time}`;
+  } catch {
+    return "";
+  }
+};
+
+function emailToPrettyName(email) {
+  if (!email || typeof email !== "string") return "";
+  const local = email.split("@")[0] || "";
+  if (!local) return "";
+  const cleaned = local
+    .replaceAll(".", " ")
+    .replaceAll("_", " ")
+    .replaceAll("-", " ")
+    .trim();
+  if (!cleaned) return "";
+  return cleaned
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => w.slice(0, 1).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+function initialsFromName(name) {
+  const s = String(name || "").trim();
+  if (!s) return "M";
+  const parts = s.split(" ").filter(Boolean);
+  const chars = parts.slice(0, 2).map((x) => x[0]?.toUpperCase()).filter(Boolean);
+  return chars.join("") || "M";
+}
+
+const deadlineLabel = (req) => {
+  const t = req?.deadline_type ?? req?.deadlineType;
+  if (!t || String(t).toLowerCase().includes("fleks")) return "Fleksibel";
+
+  try {
+    const raw = req?.deadline_at ?? req?.deadline;
     const d =
       raw instanceof Date
         ? raw
@@ -60,21 +99,28 @@ const deadlineLabel = (req) => {
         ? raw.toDate()
         : new Date(raw);
 
-    if (!(d instanceof Date) || isNaN(d)) return t;
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return String(t);
     const dateStr = d.toLocaleDateString("da-DK");
-    return t === "Før Dato" ? `Senest ${dateStr}` : dateStr;
+    const lower = String(t).toLowerCase();
+    if (lower.includes("før") || lower.includes("senest")) return `Senest ${dateStr}`;
+    return dateStr;
   } catch {
-    return t;
+    return String(t);
   }
 };
 
+/* ---------- Stars ---------- */
 function Stars({ rating }) {
   const r = Number(rating || 0);
+  if (!r) return <Text style={sx.ratingMuted}>—</Text>;
+
   const full = Math.floor(r);
   const half = r - full >= 0.5;
+
   return (
-    <Text style={{ color: "#F59E0B", fontWeight: "600" }}>
-      {`${"★".repeat(full)}${half ? "½" : ""}` || "—"} {r ? `(${r.toFixed(1)})` : ""}
+    <Text style={sx.ratingText}>
+      {`${"★".repeat(full)}${half ? "½" : ""}`}{" "}
+      <Text style={sx.ratingSub}>{`(${r.toFixed(1)})`}</Text>
     </Text>
   );
 }
@@ -116,8 +162,6 @@ function statusDisplay(raw) {
       return { label: "Betalt", styleKey: "paid" };
     case "reviewed":
       return { label: "Anmeldt", styleKey: "reviewed" };
-    case "deleted":
-      return { label: "Slettet", styleKey: "deleted" };
     default:
       return { label: "Ukendt", styleKey: "unknown" };
   }
@@ -136,30 +180,14 @@ function flattenLeaves(nodes, acc = []) {
   return acc;
 }
 
-/* ---------- Supabase hydration ---------- */
+/* ---------- Supabase hydration (MINIMAL SELECT-friendly) ---------- */
 function hydrateRequest(row) {
   if (!row) return null;
-  const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
-  const merged = { ...payload, ...row };
-
-  const providerId =
-    merged.acceptedProviderId ?? merged.accepted_provider_id ?? merged.provider_id ?? null;
-  const acceptedBidId =
-    merged.acceptedBidId ?? merged.accepted_bid_id ?? merged.accepted_bid ?? null;
-  const acceptedPrice = merged.acceptedPrice ?? merged.accepted_price ?? null;
-  const acceptedAt = merged.acceptedAt ?? merged.accepted_at ?? null;
-
-  const image = merged.image ?? merged.imageUrl ?? merged.image_url ?? null;
 
   return {
-    ...merged,
-    acceptedProviderId: providerId,
-    acceptedBidId,
-    acceptedPrice,
-    acceptedAt,
-    provider_id: merged.provider_id ?? providerId,
-    image,
-    imageUrl: merged.imageUrl ?? merged.image_url ?? image,
+    ...row,
+    // kompat-lag:
+    imageUrl: row.image_url ?? null,
   };
 }
 
@@ -172,16 +200,38 @@ function hydrateBid(row) {
 async function getServiceRequest(jobId) {
   const { data, error } = await supabase
     .from("service_requests")
-    .select("*")
+    .select(
+      `
+      id,
+      status,
+      service_type,
+      service_name,
+      title,
+      description,
+      budget,
+      deadline_type,
+      deadline_at,
+      image_url,
+      location,
+      accepted_bid_id,
+      accepted_provider_id,
+      accepted_price,
+      accepted_at,
+      bids_count,
+      created_at,
+      updated_at
+    `
+    )
     .eq("id", jobId)
     .maybeSingle();
+
   if (error) throw error;
   return hydrateRequest(data);
 }
 
 /**
  * Live listener på bids – vi henter KUN active + accepted
- * rejected/withdrawn vises aldrig
+ * (rejected/withdrawn vises aldrig)
  */
 function listenBids(jobId, callback) {
   let alive = true;
@@ -190,7 +240,7 @@ function listenBids(jobId, callback) {
     try {
       const { data, error } = await supabase
         .from("bids")
-        .select("*")
+        .select("id,service_request_id,provider_id,price,message,status,created_at,updated_at")
         .eq("service_request_id", jobId)
         .in("status", ["active", "accepted"])
         .order("created_at", { ascending: false });
@@ -246,24 +296,7 @@ async function acceptBidSafe(jobId, bidId) {
 
   const acceptedAtIso = new Date().toISOString();
 
-  const { data: cur, error: curErr } = await supabase
-    .from("service_requests")
-    .select("id,payload,status")
-    .eq("id", jobId)
-    .maybeSingle();
-
-  if (curErr) throw curErr;
-
-  const prevPayload = cur?.payload && typeof cur.payload === "object" ? cur.payload : {};
-  const nextPayload = {
-    ...prevPayload,
-    status: "assigned",
-    acceptedBidId: bidId,
-    acceptedProviderId: providerId,
-    acceptedPrice: price,
-    acceptedAt: acceptedAtIso,
-  };
-
+  // opdater service_requests
   const { error: rErr } = await supabase
     .from("service_requests")
     .update({
@@ -273,13 +306,13 @@ async function acceptBidSafe(jobId, bidId) {
       accepted_provider_id: providerId,
       accepted_price: price,
       accepted_at: acceptedAtIso,
-      payload: nextPayload,
       updated_at: acceptedAtIso,
     })
     .eq("id", jobId);
 
   if (rErr) throw rErr;
 
+  // opdater bids
   const { error: accErr } = await supabase.from("bids").update({ status: "accepted" }).eq("id", bidId);
   if (accErr) throw accErr;
 
@@ -293,25 +326,90 @@ async function acceptBidSafe(jobId, bidId) {
   return true;
 }
 
+/* ---------------------------------------------------------
+   ✅ Provider fetch (KORREKT ift. din SQL)
+   bids.provider_id → profiles.id
+   providers.profile_id → profiles.id
+--------------------------------------------------------- */
+async function fetchProvidersMap(profileIds) {
+  const ids = Array.from(new Set((profileIds || []).filter(Boolean).map(String)));
+  if (!ids.length) return new Map();
+
+  // ✅ 1) Prøv RPC (bypasser profiles-RLS korrekt)
+  const { data, error } = await supabase.rpc("get_provider_public_summaries", {
+    p_profile_ids: ids,
+  });
+
+  if (!error && Array.isArray(data)) {
+    const map = new Map();
+
+    for (const row of data) {
+      const id = String(row.profile_id);
+      const name = row.company_name || row.full_name || "Mekaniker";
+
+      map.set(id, {
+        id,
+        name,
+        avgRating: Number(row.avg_rating || 0),
+        reviewCount: Number(row.rating_count || 0),
+      });
+    }
+
+    return map;
+  }
+
+  // ✅ 2) Fallback: providers (hvis RPC ikke findes endnu)
+  const { data: provs } = await supabase
+    .from("providers")
+    .select("profile_id,company_name,rating,rating_sum,rating_count")
+    .in("profile_id", ids);
+
+  const map = new Map();
+  for (const id of ids) {
+    const p = (provs || []).find((x) => String(x.profile_id) === String(id));
+    const direct = Number(p?.rating);
+    const sum = Number(p?.rating_sum ?? 0);
+    const cnt = Number(p?.rating_count ?? 0);
+
+    map.set(String(id), {
+      id: String(id),
+      name: p?.company_name || "Mekaniker",
+      avgRating: Number.isFinite(direct) ? direct : cnt > 0 ? sum / cnt : 0,
+      reviewCount: cnt,
+    });
+  }
+
+  return map;
+}
+
 /* ---------- component ---------- */
 export default function RequestBidsScreen() {
   const navigation = useNavigation();
   const { params } = useRoute();
   const jobId = params?.jobId;
 
-  const [bids, setBids] = useState([]);
   const [job, setJob] = useState(null);
+  const [bids, setBids] = useState([]);
+
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [requestAssigned, setRequestAssigned] = useState(false);
 
-  const [serviceNameById, setServiceNameById] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [busyBidId, setBusyBidId] = useState(null);
 
-  // ✅ Success besked der vises på skærmen
   const [notice, setNotice] = useState("");
 
-  const providerCache = useRef(new Map());
+  const [serviceNameById, setServiceNameById] = useState({});
+  const providerCache = useRef(new Map()); // provider_id -> summary
+
+  // ✅ Bottom sheet
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [selectedBid, setSelectedBid] = useState(null);
+
+  // ✅ Custom header
+  useEffect(() => {
+    navigation?.setOptions?.({ headerShown: false });
+  }, [navigation]);
 
   /* --- service catalog map --- */
   useEffect(() => {
@@ -338,43 +436,92 @@ export default function RequestBidsScreen() {
       item?.serviceName ||
       serviceNameById[item?.service_type] ||
       item?.service_type ||
+      item?.title ||
       "Serviceopgave",
     [serviceNameById]
   );
 
-  const acceptedBidId = useMemo(() => bids.find((b) => b.accepted)?.id || null, [bids]);
+  const acceptedBidId = useMemo(() => {
+    const fromJob = job?.accepted_bid_id ?? null;
+    const fromBids = bids.find((b) => b.accepted)?.id ?? null;
+    return fromJob || fromBids;
+  }, [job, bids]);
 
+  const isNowAssigned = useMemo(() => {
+    const st = normalizeStatus(job?.status || "open");
+    return st !== "open" || !!acceptedBidId;
+  }, [job, acceptedBidId]);
+
+  // ✅ AI recommendation (kræver provider.name)
   const ai = useMemo(() => recommendBid(bids || []), [bids]);
   const recommendedId = ai?.bestId;
 
+  // ✅ Sort: “Billigst først” (kan udvides senere)
   const sortedBids = useMemo(() => {
     const arr = [...(bids || [])];
+
     arr.sort((a, b) => {
       if (a.accepted && !b.accepted) return -1;
       if (!a.accepted && b.accepted) return 1;
-      if (a.id === recommendedId && b.id !== recommendedId) return -1;
-      if (b.id === recommendedId && a.id !== recommendedId) return 1;
+
+      // anbefalet først (kun hvis ikke assigned endnu)
+      if (!isNowAssigned) {
+        if (a.id === recommendedId && b.id !== recommendedId) return -1;
+        if (b.id === recommendedId && a.id !== recommendedId) return 1;
+      }
+
       const ap = Number.isFinite(Number(a.price)) ? Number(a.price) : Number.POSITIVE_INFINITY;
       const bp = Number.isFinite(Number(b.price)) ? Number(b.price) : Number.POSITIVE_INFINITY;
       if (ap !== bp) return ap - bp;
+
       return toMs(b.created_at) - toMs(a.created_at);
     });
+
     return arr;
-  }, [bids, recommendedId]);
+  }, [bids, recommendedId, isNowAssigned]);
 
   const visibleBids = useMemo(() => {
-    if (requestAssigned || acceptedBidId) {
+    if (isNowAssigned && acceptedBidId) {
       return sortedBids.filter((b) => b.accepted || b.id === acceptedBidId);
     }
     return sortedBids;
-  }, [sortedBids, requestAssigned, acceptedBidId]);
+  }, [sortedBids, isNowAssigned, acceptedBidId]);
 
   const reloadJob = useCallback(async () => {
     if (!jobId) return;
     const req = await getServiceRequest(jobId).catch(() => null);
     if (req) setJob(req);
-    if (req?.status && normalizeStatus(req.status) !== "open") setRequestAssigned(true);
   }, [jobId]);
+
+  const enrichBidsWithProviders = useCallback(async (list) => {
+    const rows = Array.isArray(list) ? list : [];
+
+    const ids = Array.from(
+      new Set(rows.map((b) => b?.provider_id).filter(Boolean).map((x) => String(x)))
+    );
+
+    const missing = ids.filter((id) => !providerCache.current.has(id));
+    if (missing.length) {
+      const map = await fetchProvidersMap(missing);
+      map.forEach((val, key) => providerCache.current.set(key, val));
+    }
+
+    return rows.map((b) => {
+      const pid = b?.provider_id ? String(b.provider_id) : null;
+      const s = pid ? providerCache.current.get(pid) : null;
+
+      const name = s?.name || "Ukendt mekaniker";
+
+      return {
+        ...b,
+        provider: {
+          name,
+          avgRating: s?.avgRating ?? 0,
+          reviewCount: s?.reviewCount ?? 0,
+        },
+      };
+    });
+  }, []);
 
   /* Boot: hent job + lyt bids */
   useEffect(() => {
@@ -392,31 +539,8 @@ export default function RequestBidsScreen() {
 
         unsub = listenBids(jobId, async (list) => {
           try {
-            const enriched = await Promise.all(
-              (list || []).map(async (b) => {
-                const pid = b.provider_id;
-                let s = pid ? providerCache.current.get(pid) : null;
-
-                if (!s && pid) {
-                  s = await getProviderPublicSummary(pid).catch(() => null);
-                  if (s) providerCache.current.set(pid, s);
-                }
-
-                const name = s?.companyName || s?.displayName || s?.email || "Ukendt udbyder";
-
-                return {
-                  ...b,
-                  provider: {
-                    name,
-                    avgRating: s?.avgRating ?? 0,
-                    reviewCount: s?.reviewCount ?? 0,
-                  },
-                };
-              })
-            );
-
+            const enriched = await enrichBidsWithProviders(list);
             setBids(enriched);
-            setRequestAssigned(enriched.some((b) => !!b.accepted));
           } catch {
             setBids(list || []);
           } finally {
@@ -429,7 +553,7 @@ export default function RequestBidsScreen() {
     })();
 
     return () => unsub?.();
-  }, [jobId, reloadJob]);
+  }, [jobId, reloadJob, enrichBidsWithProviders]);
 
   /* ---------- actions ---------- */
   const confirmAndAccept = (bid) => {
@@ -445,32 +569,24 @@ export default function RequestBidsScreen() {
   };
 
   const confirmAndReject = (bid) => {
-    Alert.alert(
-      "Afvis bud?",
-      "Buddet bliver fjernet fra listen.",
-      [
-        { text: "Fortryd", style: "cancel" },
-        { text: "Afvis", style: "destructive", onPress: () => onRejectBid(bid) },
-      ]
-    );
+    Alert.alert("Afvis bud?", "Buddet bliver fjernet fra listen.", [
+      { text: "Fortryd", style: "cancel" },
+      { text: "Afvis", style: "destructive", onPress: () => onRejectBid(bid) },
+    ]);
   };
 
   const confirmAndDeleteRequest = () => {
-    Alert.alert(
-      "Slet opgave?",
-      "Opgaven fjernes fra din oversigt.",
-      [
-        { text: "Fortryd", style: "cancel" },
-        { text: "Slet", style: "destructive", onPress: onDeleteRequest },
-      ]
-    );
+    Alert.alert("Slet opgave?", "Opgaven fjernes fra din oversigt.", [
+      { text: "Fortryd", style: "cancel" },
+      { text: "Slet", style: "destructive", onPress: onDeleteRequest },
+    ]);
   };
 
   const onDeleteRequest = async () => {
     if (!jobId) return;
 
-    const isNowAssigned = requestAssigned || !!acceptedBidId;
-    if (isNowAssigned || normalizeStatus(job?.status || "open") !== "open") {
+    const open = normalizeStatus(job?.status || "open") === "open";
+    if (!open || isNowAssigned) {
       Alert.alert("Kan ikke slettes", "Opgaven er ikke længere åben, så den kan ikke slettes.");
       return;
     }
@@ -489,20 +605,21 @@ export default function RequestBidsScreen() {
 
   const onRejectBid = async (bid) => {
     if (!bid?.id) return;
-
-    const isNowAssigned = requestAssigned || !!acceptedBidId;
     if (isNowAssigned) return;
 
     try {
       setBusy(true);
-      await rejectBid(bid.id);
+      setBusyBidId(bid.id);
 
-      // Optimistisk: fjern buddet fra listen
+      await rejectBid(bid.id);
       setBids((prev) => (prev || []).filter((x) => x.id !== bid.id));
+      setSheetOpen(false);
+      setSelectedBid(null);
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke afvise buddet.");
     } finally {
       setBusy(false);
+      setBusyBidId(null);
     }
   };
 
@@ -515,7 +632,7 @@ export default function RequestBidsScreen() {
       return;
     }
 
-    if (requestAssigned || acceptedBidId) {
+    if (isNowAssigned) {
       Alert.alert("Allerede tildelt", "Opgaven har allerede et accepteret bud.");
       return;
     }
@@ -526,21 +643,23 @@ export default function RequestBidsScreen() {
 
     try {
       setBusy(true);
+      setBusyBidId(bid.id);
 
       await acceptBidSafe(jobId, bid.id);
 
-      // ✅ Bliv på siden – men opdater UI og vis besked
-      setRequestAssigned(true);
-      setJob((prev) => (prev ? { ...prev, status: "assigned" } : prev));
-
       setNotice("✅ Bud accepteret! Opgaven er rykket til fanen “I gang” under Mine opgaver.");
-
-      // auto-hide efter lidt tid (valgfrit)
       setTimeout(() => setNotice(""), 6000);
+
+      setSheetOpen(false);
+      setSelectedBid(null);
+
+      // refresh job
+      await reloadJob();
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke acceptere bud.");
     } finally {
       setBusy(false);
+      setBusyBidId(null);
     }
   }
 
@@ -560,46 +679,72 @@ export default function RequestBidsScreen() {
     );
   }
 
-  const isNowAssigned = requestAssigned || !!acceptedBidId;
   const st = statusDisplay(job?.status || (isNowAssigned ? "assigned" : "open"));
+  const canDelete = !isNowAssigned && normalizeStatus(job?.status || "open") === "open";
 
-  return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-    >
+  const openBidDetails = (bid) => {
+    setSelectedBid(bid);
+    setSheetOpen(true);
+  };
+
+  const closeSheet = () => {
+    setSheetOpen(false);
+    setSelectedBid(null);
+  };
+
+  const Header = () => (
+    <View>
+      {/* Topbar */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="chevron-back" size={18} color={styles._iconDark.color} />
+        </TouchableOpacity>
+
+        <Text style={styles.topBarTitle}>Bud på opgaven</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
       <Text style={styles.title}>Bud på opgaven</Text>
 
-      {/* ✅ Success notice (synlig på siden) */}
       {!!notice && (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 10,
-            padding: 12,
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: "#86EFAC",
-            backgroundColor: "#ECFDF5",
-            marginBottom: 12,
-          }}
-        >
-          <Ionicons name="checkmark-circle-outline" size={18} color="#16A34A" />
-          <Text style={{ color: "#065F46", fontWeight: "700", flex: 1 }}>{notice}</Text>
+        <View style={styles.notice}>
+          <Ionicons name="checkmark-circle-outline" size={18} color={styles._noticeIcon.color} />
+          <Text style={styles.noticeText}>{notice}</Text>
         </View>
       )}
 
-      {/* Job header */}
+      {/* Job hero */}
       {job ? (
         <View style={sx.jobCard}>
-          <View style={sx.jobHeaderRow}>
-            <Text style={sx.jobType}>{serviceTitle(job)}</Text>
+          {!!job.imageUrl && (
+            <View style={sx.jobImageWrap}>
+              <RequestImage
+                value={job.imageUrl}
+                imageStyle={sx.jobImage}
+                placeholderStyle={sx.jobImagePlaceholder}
+                placeholderText="HarborHub"
+              />
 
-            <View style={[sx.chip, sx[`chip_${st.styleKey}`] || sx.chip_unknown]}>
-              <Text style={sx.chipText}>{st.label}</Text>
+              <View style={[sx.chip, sx[`chip_${st.styleKey}`] || sx.chip_unknown, sx.chipOnImage]}>
+                <Text style={sx.chipText}>{st.label}</Text>
+              </View>
             </View>
+          )}
+
+          <View style={sx.jobHeaderRow}>
+            <Text style={sx.jobType} numberOfLines={1}>
+              {serviceTitle(job)}
+            </Text>
+
+            {!job.imageUrl ? (
+              <View style={[sx.chip, sx[`chip_${st.styleKey}`] || sx.chip_unknown]}>
+                <Text style={sx.chipText}>{st.label}</Text>
+              </View>
+            ) : null}
           </View>
 
           {!!job.description && (
@@ -608,112 +753,352 @@ export default function RequestBidsScreen() {
             </Text>
           )}
 
-          <View style={sx.metaRow}>
-            <Text style={sx.metaLabel}>Budget</Text>
-            <Text style={sx.metaValue}>{DKK(job.budget)}</Text>
-          </View>
-
-          <View style={sx.metaRow}>
-            <Text style={sx.metaLabel}>Deadline</Text>
-            <Text style={sx.metaValue}>{deadlineLabel(job)}</Text>
-          </View>
-
-          {!!job?.location?.label && (
-            <View style={sx.metaRow}>
-              <Text style={sx.metaLabel}>Placering</Text>
-              <Text style={[sx.metaValue, { maxWidth: "65%" }]} numberOfLines={1}>
-                {job.location.label}
-              </Text>
+          <View style={sx.metaGrid}>
+            <View style={sx.metaItem}>
+              <Text style={sx.metaLabel}>Budget</Text>
+              <Text style={sx.metaValue}>{DKK(job.budget)}</Text>
             </View>
-          )}
+
+            <View style={sx.metaItem}>
+              <Text style={sx.metaLabel}>Deadline</Text>
+              <Text style={sx.metaValue}>{deadlineLabel(job)}</Text>
+            </View>
+
+            {!!job?.location?.label && (
+              <View style={[sx.metaItem, { flexBasis: "100%" }]}>
+                <Text style={sx.metaLabel}>Placering</Text>
+                <Text style={sx.metaValue} numberOfLines={1}>
+                  {job.location.label}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
       ) : null}
 
-      {/* Slet opgave (kun åben) */}
-      {!isNowAssigned && normalizeStatus(job?.status || "open") === "open" ? (
+      {/* Delete request */}
+      {canDelete ? (
         <TouchableOpacity
-          style={[styles.btnDeleteGhost, busy && styles.btnDeleteGhostDisabled]}
+          style={[styles.btnDangerGhost, busy && styles.btnDisabled]}
           onPress={confirmAndDeleteRequest}
           disabled={busy}
           activeOpacity={0.9}
         >
-          <Ionicons name="trash-outline" size={18} color={styles._deleteIcon.color} />
-          <Text style={styles.btnDeleteGhostText}>{busy ? "Sletter..." : "Slet opgave"}</Text>
+          <Ionicons name="trash-outline" size={18} color={styles._dangerIcon.color} />
+          <Text style={styles.btnDangerGhostText}>{busy ? "Sletter..." : "Slet opgave"}</Text>
         </TouchableOpacity>
       ) : null}
 
-      {/* AI-anbefaling kun før accept */}
+      {/* AI box */}
       {!isNowAssigned && visibleBids.length > 0 && recommendedId ? (
         <View style={sx.aiBox}>
-          <Text style={sx.aiTitle}>AI anbefaler</Text>
+          <View style={sx.aiHeader}>
+            <Ionicons name="sparkles-outline" size={16} color={sx._aiIcon.color} />
+            <Text style={sx.aiTitle}>AI anbefaler</Text>
+          </View>
           <Text style={sx.aiText}>{ai.explanation}</Text>
         </View>
       ) : null}
 
-      {visibleBids.length === 0 && <Text style={styles.emptyText}>Ingen bud endnu</Text>}
+      {/* Section header */}
+      <View style={styles.sectionRow}>
+        <Text style={styles.sectionTitle}>Bud ({visibleBids.length})</Text>
 
-      {visibleBids.map((b) => {
-        const isAccepted = !!b.accepted || (acceptedBidId && acceptedBidId === b.id);
-        const isRecommended = recommendedId === b.id;
+        {isNowAssigned ? (
+          <View style={styles.smallPill}>
+            <Ionicons name="lock-closed-outline" size={14} color={styles._pillIcon.color} />
+            <Text style={styles.smallPillText}>Låst</Text>
+          </View>
+        ) : (
+          <View style={styles.smallPill}>
+            <Ionicons name="swap-vertical-outline" size={14} color={styles._pillIcon.color} />
+            <Text style={styles.smallPillText}>Billigst først</Text>
+          </View>
+        )}
+      </View>
 
-        return (
-          <View key={b.id} style={styles.bidCard}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <Text style={styles.bidPrice}>{DKK(Number(b.price))}</Text>
-              {!isNowAssigned && isRecommended && <Text style={sx.badgeRecommended}>Anbefalet</Text>}
-              {isAccepted && <Text style={sx.badgeAccepted}>Accepteret</Text>}
+      {visibleBids.length === 0 && (
+        <View style={styles.emptyWrap}>
+          <Ionicons name="pricetag-outline" size={28} color={styles._mutedIcon.color} />
+          <Text style={styles.emptyTitle}>Ingen bud endnu</Text>
+          <Text style={styles.emptySub}>Når en mekaniker byder, dukker det op her.</Text>
+        </View>
+      )}
+    </View>
+  );
+
+  const renderBid = ({ item: b }) => {
+    const isAccepted = !!b.accepted || (acceptedBidId && acceptedBidId === b.id);
+    const isRecommended = recommendedId === b.id;
+
+    const name = b?.provider?.name || "Ukendt mekaniker";
+    const rating = b?.provider?.avgRating ?? 0;
+    const reviewCount = b?.provider?.reviewCount ?? 0;
+
+    const initials = initialsFromName(name);
+    const disabled = busy || busyBidId === b.id;
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.92}
+        onPress={() => openBidDetails(b)}
+        style={[
+          styles.bidCard,
+          isAccepted && styles.bidCardAccepted,
+          !isNowAssigned && isRecommended && styles.bidCardRecommended,
+        ]}
+      >
+        {/* Header row */}
+        <View style={styles.bidTopRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials}</Text>
+          </View>
+
+            <View style={styles.providerCol}>
+            <Text style={styles.providerName} numberOfLines={1}>
+              {name}
+            </Text>
+
+            <View style={styles.ratingRow}>
+              <Stars rating={rating} />
+              {!!reviewCount && (
+                <Text style={styles.reviewCountText}>
+                  {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+                </Text>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.priceWrap}>
+            <Text style={styles.bidPrice}>{DKK(Number(b.price))}</Text>
+
+            <View style={styles.badgeRow}>
+              {!isNowAssigned && isRecommended && !isAccepted ? (
+                <View style={[styles.badge, styles.badgeRecommended]}>
+                  <Ionicons name="sparkles" size={12} color={styles._badgeOnGreen.color} />
+                  <Text style={styles.badgeTextOnGreen}>Anbefalet</Text>
+                </View>
+              ) : null}
+
+              {isAccepted ? (
+                <View style={[styles.badge, styles.badgeAccepted]}>
+                  <Ionicons name="checkmark" size={12} color={styles._badgeOnGray.color} />
+                  <Text style={styles.badgeTextOnGray}>Accepteret</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        {/* Message */}
+        {!!b.message && (
+          <Text style={styles.bidMessage} numberOfLines={2}>
+            {b.message}
+          </Text>
+        )}
+
+        {/* Actions inline (kun når åben) */}
+        {!isNowAssigned ? (
+          <View style={{ marginTop: 12 }}>
+            <TouchableOpacity
+              style={[styles.btnPrimary, disabled && styles.btnDisabled]}
+              onPress={() => confirmAndAccept(b)}
+              disabled={disabled}
+              activeOpacity={0.9}
+            >
+              <View style={styles.btnContent}>
+                <Ionicons
+                  name="checkmark-circle-outline"
+                  size={18}
+                  color={styles._iconOnPrimary.color}
+                />
+                <Text style={styles.btnPrimaryText}>
+                  {busyBidId === b.id ? "Arbejder…" : "Accepter bud"}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.btnRejectGhost, disabled && styles.btnDisabled]}
+              onPress={() => confirmAndReject(b)}
+              disabled={disabled}
+              activeOpacity={0.9}
+            >
+              <View style={styles.btnContent}>
+                <Ionicons name="close-circle-outline" size={18} color={styles._dangerIcon.color} />
+                <Text style={styles.btnRejectGhostText}>Afvis bud</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        ) : isAccepted ? (
+          <View style={styles.acceptedFooter}>
+            <Ionicons name="checkmark-circle" size={18} color={styles._successIcon.color} />
+            <Text style={styles.acceptedFooterText}>
+              Buddet er accepteret – opgaven ligger nu under “I gang”.
+            </Text>
+          </View>
+        ) : null}
+      </TouchableOpacity>
+    );
+  };
+
+  const Sheet = () => {
+    if (!selectedBid) return null;
+
+    const b = selectedBid;
+    const isAccepted = !!b.accepted || (acceptedBidId && acceptedBidId === b.id);
+    const isRecommended = recommendedId === b.id;
+
+    const name = b?.provider?.name || "Ukendt mekaniker";
+    const rating = b?.provider?.avgRating ?? 0;
+    const reviewCount = b?.provider?.reviewCount ?? 0;
+
+    const disabled = busy || busyBidId === b.id;
+
+    return (
+      <Modal visible={sheetOpen} transparent animationType="fade" onRequestClose={closeSheet}>
+        <Pressable style={styles.sheetOverlay} onPress={closeSheet} />
+
+        <View style={styles.sheetWrap}>
+          <View style={styles.sheetCard}>
+            <View style={styles.sheetHandle} />
+
+            <View style={styles.sheetHeader}>
+              <View style={styles.sheetAvatar}>
+                <Text style={styles.sheetAvatarText}>{initialsFromName(name)}</Text>
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sheetTitle} numberOfLines={1}>
+                  {name}
+                </Text>
+
+                <View style={styles.sheetSubRow}>
+                  <Stars rating={rating} />
+                  {!!reviewCount && (
+  <Text style={styles.reviewCountText} numberOfLines={1}>
+    {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+  </Text>
+)}
+
+                </View>
+              </View>
+
+              <TouchableOpacity style={styles.sheetCloseBtn} onPress={closeSheet} activeOpacity={0.85}>
+                <Ionicons name="close" size={18} color={styles._iconDark.color} />
+              </TouchableOpacity>
             </View>
 
-            {b.message ? <Text style={styles.bidMessage}>{b.message}</Text> : null}
+            <View style={styles.sheetPriceRow}>
+              <Text style={styles.sheetPrice}>{DKK(Number(b.price))}</Text>
 
-            {b.provider && (
-              <View style={styles.providerBox}>
-                <Text style={styles.providerName}>{b.provider.name}</Text>
-                <View style={{ marginTop: 4 }}>
-                  <Stars rating={b.provider.avgRating} />
-                  {Number(b.provider.reviewCount) > 0 && (
-                    <Text style={{ color: "#6B7280" }}>
-                      {b.provider.reviewCount}{" "}
-                      {Number(b.provider.reviewCount) === 1 ? "anmeldelse" : "anmeldelser"}
-                    </Text>
-                  )}
-                </View>
+              <View style={styles.sheetBadges}>
+                {!isNowAssigned && isRecommended && !isAccepted ? (
+                  <View style={[styles.badge, styles.badgeRecommended]}>
+                    <Ionicons name="sparkles" size={12} color={styles._badgeOnGreen.color} />
+                    <Text style={styles.badgeTextOnGreen}>Anbefalet</Text>
+                  </View>
+                ) : null}
+
+                {isAccepted ? (
+                  <View style={[styles.badge, styles.badgeAccepted]}>
+                    <Ionicons name="checkmark" size={12} color={styles._badgeOnGray.color} />
+                    <Text style={styles.badgeTextOnGray}>Accepteret</Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+
+            <View style={styles.sheetInfoGrid}>
+              <View style={styles.sheetInfoItem}>
+                <Text style={styles.sheetInfoLabel}>Sendt</Text>
+                <Text style={styles.sheetInfoValue}>{fmtDate(b.created_at) || "—"}</Text>
+              </View>
+
+              <View style={styles.sheetInfoItem}>
+                <Text style={styles.sheetInfoLabel}>Status</Text>
+                <Text style={styles.sheetInfoValue}>
+                  {isAccepted ? "Accepteret" : isNowAssigned ? "Låst" : "Aktivt"}
+                </Text>
+              </View>
+            </View>
+
+            {!!b.message ? (
+              <View style={styles.sheetMessageBox}>
+                <Text style={styles.sheetMessageTitle}>Besked</Text>
+                <Text style={styles.sheetMessageText}>{b.message}</Text>
+              </View>
+            ) : (
+              <View style={styles.sheetMessageBox}>
+                <Text style={styles.sheetMessageTitle}>Besked</Text>
+                <Text style={styles.sheetMessageEmpty}>Ingen besked</Text>
               </View>
             )}
 
-            {/* Buttons */}
             {!isNowAssigned ? (
-              <>
+              <View style={{ marginTop: 12 }}>
                 <TouchableOpacity
-                  style={styles.btnPrimary}
+                  style={[styles.btnPrimary, disabled && styles.btnDisabled]}
                   onPress={() => confirmAndAccept(b)}
-                  disabled={busy}
-                >
-                  <Text style={styles.btnPrimaryText}>{busy ? "Arbejder…" : "Accepter bud"}</Text>
-                </TouchableOpacity>
-
-                {/* Afvis bud */}
-                <TouchableOpacity
-                  style={[styles.btnDeleteGhost, { marginTop: 10 }]}
-                  onPress={() => confirmAndReject(b)}
-                  disabled={busy}
+                  disabled={disabled}
                   activeOpacity={0.9}
                 >
-                  <Ionicons name="close-circle-outline" size={18} color={styles._deleteIcon.color} />
-                  <Text style={styles.btnDeleteGhostText}>Afvis bud</Text>
+                  <View style={styles.btnContent}>
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={18}
+                      color={styles._iconOnPrimary.color}
+                    />
+                    <Text style={styles.btnPrimaryText}>
+                      {busyBidId === b.id ? "Arbejder…" : "Accepter bud"}
+                    </Text>
+                  </View>
                 </TouchableOpacity>
-              </>
-            ) : isAccepted ? (
-              // ✅ INGEN navigation til OwnerAssigned
-              <View style={{ marginTop: 8 }}>
-                <Text style={{ color: "#111827", fontWeight: "700", textAlign: "center" }}>
-                  Buddet er accepteret ✅
-                </Text>
+
+                <TouchableOpacity
+                  style={[styles.btnRejectGhost, disabled && styles.btnDisabled]}
+                  onPress={() => confirmAndReject(b)}
+                  disabled={disabled}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.btnContent}>
+                    <Ionicons name="close-circle-outline" size={18} color={styles._dangerIcon.color} />
+                    <Text style={styles.btnRejectGhostText}>Afvis bud</Text>
+                  </View>
+                </TouchableOpacity>
               </View>
-            ) : null}
+            ) : (
+              <TouchableOpacity style={styles.sheetClosePrimary} onPress={closeSheet} activeOpacity={0.9}>
+                <View style={styles.btnContent}>
+                  <Ionicons name="checkmark-outline" size={18} color={styles._iconOnPrimary.color} />
+                  <Text style={styles.sheetClosePrimaryText}>Færdig</Text>
+                </View>
+              </TouchableOpacity>
+            )}
           </View>
-        );
-      })}
-    </ScrollView>
+        </View>
+      </Modal>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <StatusBar barStyle="dark-content" />
+      <FlatList
+        data={visibleBids}
+        keyExtractor={(it) => String(it.id)}
+        renderItem={renderBid}
+        ListHeaderComponent={Header}
+        contentContainerStyle={styles.listContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews
+      />
+
+      <Sheet />
+    </SafeAreaView>
   );
 }
