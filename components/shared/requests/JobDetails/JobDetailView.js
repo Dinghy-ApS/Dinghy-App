@@ -288,47 +288,48 @@ export default function JobDetailView({
             </View>
           </View>
 
-          <View style={styles.bidRight}>
-            <Text style={styles.bidPrice}>{bidPrice}</Text>
+<View style={styles.bidRight}>
+  <Text style={styles.bidPrice}>{bidPrice}</Text>
+</View>
+</View>
 
-            <View style={styles.bidBadgesRow}>
-              {isRecommended ? (
-                <View style={[styles.bidBadge, styles.bidBadgeRecommended]}>
-                  <Ionicons
-                    name="sparkles"
-                    size={12}
-                    color={styles._badgeOnGreen?.color ?? "#FFFFFF"}
-                  />
-                  <Text style={styles.bidBadgeTextOnGreen}>Anbefalet</Text>
-                </View>
-              ) : null}
+{/* ✅ Badges på ny linje (UNDER top row) */}
+<View style={styles.bidBadgesRow}>
+  {isRecommended ? (
+    <View style={[styles.bidBadge, styles.bidBadgeRecommended]}>
+      <Ionicons
+        name="sparkles"
+        size={12}
+        color={styles._badgeOnGreen?.color ?? "#FFFFFF"}
+      />
+      <Text style={styles.bidBadgeTextOnGreen}>Anbefalet</Text>
+    </View>
+  ) : null}
 
-              <View
-                style={[
-                  styles.bidBadge,
-                  isAccepted
-                    ? styles.bidBadgeAccepted
-                    : isRejected
-                    ? styles.bidBadgeRejected
-                    : styles.bidBadgeActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.bidBadgeText,
-                    isAccepted
-                      ? styles.bidBadgeTextAccepted
-                      : isRejected
-                      ? styles.bidBadgeTextRejected
-                      : styles.bidBadgeTextActive,
-                  ]}
-                >
-                  {bidStatusLabel(status)}
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
+  <View
+    style={[
+      styles.bidBadge,
+      isAccepted
+        ? styles.bidBadgeAccepted
+        : isRejected
+        ? styles.bidBadgeRejected
+        : styles.bidBadgeActive,
+    ]}
+  >
+    <Text
+      style={[
+        styles.bidBadgeText,
+        isAccepted
+          ? styles.bidBadgeTextAccepted
+          : isRejected
+          ? styles.bidBadgeTextRejected
+          : styles.bidBadgeTextActive,
+      ]}
+    >
+      {bidStatusLabel(status)}
+    </Text>
+  </View>
+</View>
 
         {!!b?.message ? (
           <Text style={styles.bidMessage} numberOfLines={2}>

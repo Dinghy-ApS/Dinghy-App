@@ -239,9 +239,29 @@ export default StyleSheet.create({
 
   /** ✅ Bids section */
   bidsSection: { marginTop: 16 },
-  bidsHeaderRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  bidsTitle: { fontSize: 18, fontWeight: "950", color: TEXT },
-  bidsHint: { color: MUTED, fontWeight: "800", fontSize: 12 },
+bidsHeaderRow: {
+  flexDirection: "row",
+  alignItems: "flex-end",
+  justifyContent: "space-between",
+  gap: 10,
+},
+
+bidsTitle: {
+  fontSize: 16,
+  fontWeight: "900",
+  color: "#0F172A",
+  flexShrink: 0,
+},
+
+bidsHint: {
+  flex: 1,
+  textAlign: "right",
+  color: "#64748B",
+  fontWeight: "800",
+  fontSize: 12,
+  lineHeight: 14,
+},
+
 
   bidsEmpty: {
     marginTop: 12,
@@ -280,7 +300,7 @@ export default StyleSheet.create({
     backgroundColor: "#ECFDF5",
   },
 
-  bidTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+bidTopRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
 
   bidAvatar: {
     width: 48,
@@ -303,10 +323,21 @@ export default StyleSheet.create({
   bidMuted: { color: MUTED, fontWeight: "900" },
   bidReviews: { color: MUTED, fontWeight: "800" },
 
-  bidRight: { alignItems: "flex-end" },
+bidRight: {
+  alignItems: "flex-end",
+  justifyContent: "flex-start",
+  minWidth: 120,
+},
   bidPrice: { fontWeight: "950", color: TEXT },
 
-  bidBadgesRow: { flexDirection: "row", gap: 6, marginTop: 6, alignItems: "center" },
+bidBadgesRow: {
+  flexDirection: "row",
+  gap: 6,
+  marginTop: 8,
+  alignItems: "flex-end",
+  justifyContent: "flex-end",
+  flexWrap: "wrap", // ✅ hvis der ikke er plads, går de ned på næste linje
+},
 
   bidBadge: {
     paddingHorizontal: 10,

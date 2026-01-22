@@ -1,11 +1,13 @@
-// components/shared/requests/JobDetails/BidDetailScreen.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert, StyleSheet, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, Alert, ScrollView } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supabase } from "../../../../supabase";
 import { rejectBid } from "../../../../services/requestsService";
+
+import s from "../../../../styles/shared/requests/bidDetailStyles";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -18,10 +20,13 @@ const DKK = (n) =>
     : "—";
 
 function initialsFromName(name) {
-  const s = String(name || "").trim();
-  if (!s) return "M";
-  const parts = s.split(" ").filter(Boolean);
-  const chars = parts.slice(0, 2).map((x) => x[0]?.toUpperCase()).filter(Boolean);
+  const str = String(name || "").trim();
+  if (!str) return "M";
+  const parts = str.split(" ").filter(Boolean);
+  const chars = parts
+    .slice(0, 2)
+    .map((x) => x?.[0]?.toUpperCase())
+    .filter(Boolean);
   return chars.join("") || "M";
 }
 
@@ -39,7 +44,7 @@ const fmtDate = (iso) => {
 };
 
 async function acceptBidSafe(jobId, bidId) {
-  // 1) Prøv RPC først
+  // 1) RPC først
   const { data, error } = await supabase.rpc("accept_bid", { p_bid_id: bidId });
   if (!error) return data;
 
@@ -93,6 +98,7 @@ async function acceptBidSafe(jobId, bidId) {
 export default function BidDetailScreen() {
   const navigation = useNavigation();
   const route = useRoute();
+  const insets = useSafeAreaInsets();
 
   const jobId = route?.params?.jobId;
   const bidId = route?.params?.bidId;
@@ -102,12 +108,12 @@ export default function BidDetailScreen() {
 
   const [job, setJob] = useState(null);
   const [bid, setBid] = useState(null);
-
   const [provider, setProvider] = useState(null);
 
   const canChoose = useMemo(() => String(job?.status || "open") === "open", [job]);
 
   useEffect(() => {
+    // vi bruger vores egen topbar
     navigation?.setOptions?.({ headerShown: false });
   }, [navigation]);
 
@@ -138,17 +144,18 @@ export default function BidDetailScreen() {
       setBid(bidRow || null);
 
       const pid = bidRow?.provider_id ? String(bidRow.provider_id) : null;
+
       if (pid) {
         const { data: summary } = await supabase.rpc("get_provider_public_summaries", {
           p_profile_ids: [pid],
         });
 
-        const s = Array.isArray(summary) ? summary[0] : null;
+        const s0 = Array.isArray(summary) ? summary[0] : null;
 
         setProvider({
-          name: s?.company_name || s?.full_name || "Mekaniker",
-          avgRating: Number(s?.avg_rating || 0),
-          reviewCount: Number(s?.rating_count || 0),
+          name: s0?.company_name || s0?.full_name || "Mekaniker",
+          avgRating: Number(s0?.avg_rating || 0),
+          reviewCount: Number(s0?.rating_count || 0),
         });
       } else {
         setProvider(null);
@@ -165,7 +172,7 @@ export default function BidDetailScreen() {
     load();
   }, [load]);
 
-  const onAccept = useCallback(async () => {
+  const onAccept = useCallback(() => {
     if (!jobId || !bidId || busy) return;
     if (!canChoose) return Alert.alert("Låst", "Opgaven er ikke længere åben.");
 
@@ -173,13 +180,11 @@ export default function BidDetailScreen() {
       { text: "Fortryd", style: "cancel" },
       {
         text: "Accepter",
-        style: "default",
         onPress: async () => {
           try {
             setBusy(true);
             await acceptBidSafe(jobId, bidId);
 
-            // ✅ send flash besked tilbage til JobDetail (samme screen)
             navigation.navigate("JobDetail", {
               jobId,
               viewAs: "owner",
@@ -196,7 +201,7 @@ export default function BidDetailScreen() {
     ]);
   }, [jobId, bidId, busy, canChoose, bid?.price, navigation]);
 
-  const onReject = useCallback(async () => {
+  const onReject = useCallback(() => {
     if (!bidId || busy) return;
     if (!canChoose) return Alert.alert("Låst", "Opgaven er ikke længere åben.");
 
@@ -228,37 +233,54 @@ export default function BidDetailScreen() {
 
   if (loading) {
     return (
-      <View style={s.loader}>
+      <View style={s.center}>
         <ActivityIndicator />
-        <Text style={s.loaderText}>Henter bud…</Text>
+        <Text style={s.centerText}>Henter bud…</Text>
       </View>
     );
   }
 
   if (!bid) {
     return (
-      <View style={s.loader}>
-        <Text style={s.loaderText}>Bud findes ikke.</Text>
+      <View style={s.center}>
+        <Text style={s.centerText}>Bud findes ikke.</Text>
       </View>
     );
   }
 
   const name = provider?.name || "Ukendt mekaniker";
+  const ratingTxt =
+    provider?.avgRating && provider?.avgRating > 0
+      ? `★ ${provider.avgRating.toFixed(1)}`
+      : "—";
+
+  const reviewsTxt =
+    provider?.reviewCount && provider.reviewCount > 0
+      ? `(${provider.reviewCount} anmeldelser)`
+      : "";
 
   return (
-    <View style={s.root}>
-      {/* Topbar */}
-      <View style={s.topBar}>
-        <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.85}>
-          <Ionicons name="chevron-back" size={18} color={s._iconDark.color} />
+    <View style={s.screen}>
+      {/* ✅ SAFE TOPBAR (så back kan trykkes) */}
+      <View style={[s.topBar, { paddingTop: insets.top + 10 }]}>
+        <TouchableOpacity
+          style={s.backBtn}
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.88}
+          hitSlop={{ top: 12, left: 12, right: 12, bottom: 12 }}
+        >
+          <Ionicons name="chevron-back" size={20} color={s._iconText.color} />
         </TouchableOpacity>
 
         <Text style={s.topTitle}>Bud detaljer</Text>
 
-        <View style={{ width: 40 }} />
+        <View style={{ width: 42 }} />
       </View>
 
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={s.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Provider card */}
         <View style={s.card}>
           <View style={s.row}>
@@ -271,10 +293,10 @@ export default function BidDetailScreen() {
                 {name}
               </Text>
 
-              <Text style={s.sub}>
-                {provider?.avgRating ? `★ ${provider.avgRating.toFixed(1)}  ` : "—  "}
-                {!!provider?.reviewCount ? `(${provider.reviewCount} anmeldelser)` : ""}
-              </Text>
+              <View style={s.ratingRow}>
+                <Text style={s.ratingText}>{ratingTxt}</Text>
+                {!!reviewsTxt && <Text style={s.ratingSub}>{reviewsTxt}</Text>}
+              </View>
             </View>
           </View>
 
@@ -289,134 +311,42 @@ export default function BidDetailScreen() {
           </View>
         </View>
 
-        {/* Actions */}
-        {canChoose ? (
-          <View style={{ marginTop: 14, gap: 10 }}>
-            <TouchableOpacity
-              style={[s.primaryBtn, busy && s.disabled]}
-              onPress={onAccept}
-              disabled={busy}
-              activeOpacity={0.9}
-            >
-              <View style={s.btnRow}>
-                <Ionicons name="checkmark-circle-outline" size={18} color={s._iconOnPrimary.color} />
-                <Text style={s.primaryText}>{busy ? "Arbejder…" : "Accepter bud"}</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[s.dangerBtn, busy && s.disabled]}
-              onPress={onReject}
-              disabled={busy}
-              activeOpacity={0.9}
-            >
-              <View style={s.btnRow}>
-                <Ionicons name="close-circle-outline" size={18} color={s._iconDanger.color} />
-                <Text style={s.dangerText}>Afvis bud</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-        ) : (
+        {!canChoose ? (
           <View style={s.locked}>
             <Ionicons name="lock-closed-outline" size={18} color={s._iconMuted.color} />
             <Text style={s.lockedText}>Opgaven er låst – bud kan ikke ændres.</Text>
           </View>
-        )}
+        ) : null}
       </ScrollView>
+
+      {/* ✅ Sticky actions bottom (pænt + ikke oveni content) */}
+      {canChoose ? (
+        <View style={[s.bottomBar, { paddingBottom: Math.max(14, insets.bottom + 10) }]}>
+          <TouchableOpacity
+            style={[s.primaryBtn, busy && s.disabled]}
+            onPress={onAccept}
+            disabled={busy}
+            activeOpacity={0.9}
+          >
+            <View style={s.btnRow}>
+              <Ionicons name="checkmark-circle-outline" size={18} color={s._iconOnPrimary.color} />
+              <Text style={s.primaryText}>{busy ? "Arbejder…" : "Accepter bud"}</Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[s.dangerBtn, busy && s.disabled]}
+            onPress={onReject}
+            disabled={busy}
+            activeOpacity={0.9}
+          >
+            <View style={s.btnRow}>
+              <Ionicons name="close-circle-outline" size={18} color={s._iconDanger.color} />
+              <Text style={s.dangerText}>Afvis bud</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+      ) : null}
     </View>
-
-
   );
 }
-
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F3F6FB" },
-
-  loader: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
-  loaderText: { fontWeight: "800", color: "#64748b" },
-
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-  },
-
-  backBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 999,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#E6EAF2",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  topTitle: { fontWeight: "950", color: "#0B1220" },
-
-  content: { padding: 16, paddingBottom: 24 },
-
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#E6EAF2",
-    padding: 14,
-  },
-
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
-
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 18,
-    backgroundColor: "#EFF6FF",
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: { fontWeight: "950", color: "#0B5FA5", fontSize: 16 },
-
-  name: { fontWeight: "950", color: "#0B1220", fontSize: 16 },
-  sub: { marginTop: 4, fontWeight: "800", color: "#64748b" },
-
-  priceBox: { marginTop: 14, padding: 12, borderRadius: 16, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#E6EAF2" },
-  price: { fontSize: 24, fontWeight: "950", color: "#0B5FA5" },
-  priceSub: { marginTop: 6, fontWeight: "800", color: "#64748b" },
-
-  messageBox: { marginTop: 12, padding: 12, borderRadius: 16, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#E6EAF2" },
-  messageTitle: { fontWeight: "950", color: "#0B1220", marginBottom: 6 },
-  messageText: { fontWeight: "800", color: "#334155", lineHeight: 18 },
-
-  btnRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-
-  primaryBtn: { backgroundColor: "#0B5FA5", paddingVertical: 14, borderRadius: 16, alignItems: "center" },
-  primaryText: { color: "#fff", fontWeight: "950", fontSize: 15 },
-
-  dangerBtn: { backgroundColor: "#FFF1F2", borderWidth: 1, borderColor: "#FECACA", paddingVertical: 13, borderRadius: 16, alignItems: "center" },
-  dangerText: { color: "#EF4444", fontWeight: "950", fontSize: 15 },
-
-  locked: {
-    marginTop: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#E6EAF2",
-    padding: 12,
-    borderRadius: 16,
-  },
-  lockedText: { color: "#64748b", fontWeight: "900", flex: 1 },
-
-  disabled: { opacity: 0.6 },
-
-  _iconDark: { color: "#0B1220" },
-  _iconMuted: { color: "#64748b" },
-  _iconOnPrimary: { color: "#FFFFFF" },
-  _iconDanger: { color: "#EF4444" },
-});
