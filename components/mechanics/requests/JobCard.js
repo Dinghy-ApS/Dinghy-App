@@ -1,7 +1,7 @@
 // components/mechanics/requests/JobCard.js
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import RequestImage from "./RequestImage"; // ✅ tilpas sti hvis din fil ligger et andet sted
+import RequestImage from "../../shared/requests/RequestImage";
 
 export default function JobCard({ job, onPress, styles, variant = "tile" }) {
   if (!job) return null;

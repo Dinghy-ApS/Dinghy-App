@@ -1,5 +1,5 @@
 // components/shared/requests/JobDetails/JobDetailView.js
-import React from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -16,8 +16,52 @@ import { Ionicons } from "@expo/vector-icons";
 import RequestMediaCarousel from "../RequestMediaCarousel";
 import styles from "../../../../styles/shared/requests/jobDetailStyles";
 
+/* ---------- helpers ---------- */
+const DKK = (n) =>
+  Number.isFinite(Number(n))
+    ? new Intl.NumberFormat("da-DK", {
+        style: "currency",
+        currency: "DKK",
+        maximumFractionDigits: 0,
+      }).format(Number(n))
+    : "—";
+
+function bidStatusLabel(s) {
+  const st = String(s || "active").toLowerCase();
+  if (st === "accepted") return "Accepteret";
+  if (st === "rejected") return "Afvist";
+  return "Aktiv";
+}
+
+function initialsFromName(name) {
+  const s = String(name || "").trim();
+  if (!s) return "M";
+  const parts = s.split(" ").filter(Boolean);
+  const chars = parts
+    .slice(0, 2)
+    .map((x) => x?.[0]?.toUpperCase())
+    .filter(Boolean);
+  return chars.join("") || "M";
+}
+
+function StarsInline({ rating }) {
+  const r = Number(rating || 0);
+  if (!r) return <Text style={styles.bidMuted}>—</Text>;
+
+  const full = Math.floor(r);
+  const half = r - full >= 0.5;
+
+  return (
+    <Text style={styles.bidStars}>
+      {`${"★".repeat(full)}${half ? "½" : ""}`}{" "}
+      <Text style={styles.bidStarsSub}>{`(${r.toFixed(1)})`}</Text>
+    </Text>
+  );
+}
+
 function StatusPill({ status }) {
   const s = String(status || "").toLowerCase();
+
   let label = s.replaceAll("_", " ");
   let pillStyle = styles.pillDefault;
   let textStyle = styles.pillDefaultText;
@@ -83,14 +127,91 @@ export default function JobDetailView({
   openChat,
   onCancelProvider,
 
-  onOpenBids,
   onDeleteRequest,
 
   onPrimaryPress,
   primaryCta,
   myBid,
   deadlineLabel,
+
+  // ✅ NEW (bud + AI)
+  bids,
+  ai,
+  recommendedId,
+  onPressBid,
+  registerScrollToBids,
+  autoFocusSection,
+  flash,
+  canDeleteIcon,
 }) {
+  const bidsYRef = useRef(0);
+
+  const bidList = useMemo(() => (Array.isArray(bids) ? bids : []), [bids]);
+  const hasBids = bidList.length > 0;
+
+  // hvem "må se" buds (typisk owner-open)
+  const canSeeBids = useMemo(() => {
+    return Boolean(P?.canChooseBid || P?.canViewBids || (hasBids && !P?.canBid));
+  }, [P, hasBids]);
+
+  const showAi = useMemo(() => {
+    const canChoose = Boolean(P?.canChooseBid || P?.canViewBids);
+    const hasActive = bidList.some(
+      (b) => String(b?.status || "active").toLowerCase() === "active"
+    );
+    return Boolean(canChoose && hasActive && (ai?.bestId || recommendedId));
+  }, [P, bidList, ai, recommendedId]);
+
+  const sortedBids = useMemo(() => {
+    const arr = [...bidList];
+
+    const rankStatus = (s) => {
+      const st = String(s || "active").toLowerCase();
+      if (st === "accepted") return 0;
+      if (st === "active") return 1;
+      if (st === "rejected") return 2;
+      return 3;
+    };
+
+    arr.sort((a, b) => {
+      const sa = rankStatus(a?.status);
+      const sb = rankStatus(b?.status);
+      if (sa !== sb) return sa - sb;
+
+      // Recommended øverst (kun blandt aktive)
+      const aIsRec = String(a?.id) === String(recommendedId) && sa === 1;
+      const bIsRec = String(b?.id) === String(recommendedId) && sb === 1;
+      if (aIsRec && !bIsRec) return -1;
+      if (!aIsRec && bIsRec) return 1;
+
+      // billigst først blandt aktive
+      const ap = Number.isFinite(Number(a?.price)) ? Number(a.price) : Number.POSITIVE_INFINITY;
+      const bp = Number.isFinite(Number(b?.price)) ? Number(b.price) : Number.POSITIVE_INFINITY;
+      if (ap !== bp) return ap - bp;
+
+      return 0;
+    });
+
+    return arr;
+  }, [bidList, recommendedId]);
+
+  // register scroll helper (bruges af JobDetailScreen til at scrolle ned til bud-sektion)
+  useEffect(() => {
+    registerScrollToBids?.(() => {
+      const y = Math.max(0, bidsYRef.current - 14);
+      scrollRef?.current?.scrollTo({ y, animated: true });
+    });
+  }, [registerScrollToBids, scrollRef]);
+
+  // auto focus bids (typisk når man klikker "Se bud" fra Mine opgaver tile)
+  useEffect(() => {
+    if (autoFocusSection !== "bids") return;
+    requestAnimationFrame(() => {
+      const y = Math.max(0, bidsYRef.current - 14);
+      scrollRef?.current?.scrollTo({ y, animated: true });
+    });
+  }, [autoFocusSection, scrollRef]);
+
   if (loading) {
     return (
       <View style={styles.loader}>
@@ -111,6 +232,112 @@ export default function JobDetailView({
       </View>
     );
   }
+
+  const renderBidCard = (b) => {
+    const id = String(b?.id || "");
+    const status = String(b?.status || "active").toLowerCase();
+
+    const isAccepted = status === "accepted";
+    const isRejected = status === "rejected";
+    const isActive = status === "active";
+
+    const isRecommended = String(recommendedId || "") === id && isActive;
+
+    const providerName =
+      b?.provider?.name ||
+      b?.provider_name ||
+      b?.company_name ||
+      b?.full_name ||
+      "Mekaniker";
+
+    const rating = b?.provider?.avgRating ?? b?.avg_rating ?? 0;
+    const reviewCount = b?.provider?.reviewCount ?? b?.rating_count ?? 0;
+
+    const bidPrice = DKK(b?.price);
+
+    return (
+      <TouchableOpacity
+        key={id}
+        activeOpacity={0.92}
+        onPress={() => onPressBid?.(b)}
+        disabled={!onPressBid || saving}
+        style={[
+          styles.bidCard,
+          isAccepted && styles.bidCardAccepted,
+          isRejected && styles.bidCardRejected,
+          isRecommended && styles.bidCardRecommended,
+        ]}
+      >
+        <View style={styles.bidTopRow}>
+          <View style={styles.bidAvatar}>
+            <Text style={styles.bidAvatarText}>{initialsFromName(providerName)}</Text>
+          </View>
+
+          <View style={styles.bidMain}>
+            <Text style={styles.bidName} numberOfLines={1}>
+              {providerName}
+            </Text>
+
+            <View style={styles.bidRatingRow}>
+              <StarsInline rating={rating} />
+              {!!reviewCount ? (
+                <Text style={styles.bidReviews} numberOfLines={1}>
+                  {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+
+          <View style={styles.bidRight}>
+            <Text style={styles.bidPrice}>{bidPrice}</Text>
+
+            <View style={styles.bidBadgesRow}>
+              {isRecommended ? (
+                <View style={[styles.bidBadge, styles.bidBadgeRecommended]}>
+                  <Ionicons
+                    name="sparkles"
+                    size={12}
+                    color={styles._badgeOnGreen?.color ?? "#FFFFFF"}
+                  />
+                  <Text style={styles.bidBadgeTextOnGreen}>Anbefalet</Text>
+                </View>
+              ) : null}
+
+              <View
+                style={[
+                  styles.bidBadge,
+                  isAccepted
+                    ? styles.bidBadgeAccepted
+                    : isRejected
+                    ? styles.bidBadgeRejected
+                    : styles.bidBadgeActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.bidBadgeText,
+                    isAccepted
+                      ? styles.bidBadgeTextAccepted
+                      : isRejected
+                      ? styles.bidBadgeTextRejected
+                      : styles.bidBadgeTextActive,
+                  ]}
+                >
+                  {bidStatusLabel(status)}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {!!b?.message ? (
+          <Text style={styles.bidMessage} numberOfLines={2}>
+            {b.message}
+          </Text>
+        ) : null}
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <View style={styles.root}>
@@ -140,6 +367,16 @@ export default function JobDetailView({
             </TouchableOpacity>
 
             <View style={styles.topRightActions}>
+              {canDeleteIcon ? (
+                <TouchableOpacity
+                  onPress={onDeleteRequest}
+                  style={styles.circleBtn}
+                  activeOpacity={0.9}
+                >
+                  <Ionicons name="trash-outline" size={18} color={styles._iconDanger.color} />
+                </TouchableOpacity>
+              ) : null}
+
               <TouchableOpacity
                 onPress={() => Alert.alert("Del", "Del-knap kan kobles på senere.")}
                 style={styles.circleBtn}
@@ -161,6 +398,17 @@ export default function JobDetailView({
 
         {/* SHEET */}
         <View style={styles.sheet}>
+          {!!flash && (
+            <View style={styles.flash}>
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={18}
+                color={styles._iconSuccess?.color ?? "#16A34A"}
+              />
+              <Text style={styles.flashText}>{flash}</Text>
+            </View>
+          )}
+
           <View style={styles.sheetHeader}>
             <View style={styles.sheetHeaderLeft}>
               <Text style={styles.title} numberOfLines={2}>
@@ -212,23 +460,24 @@ export default function JobDetailView({
             </View>
           </View>
 
-          <View style={styles.divider} />
-
           {!!job.description && (
-            <View style={styles.section}>
-              <View style={styles.sectionTitleRow}>
-                <Ionicons name="document-text-outline" size={18} color={styles._iconMuted.color} />
-                <Text style={styles.sectionTitle}>Beskrivelse</Text>
+            <>
+              <View style={styles.divider} />
+              <View style={styles.section}>
+                <View style={styles.sectionTitleRow}>
+                  <Ionicons name="document-text-outline" size={18} color={styles._iconMuted.color} />
+                  <Text style={styles.sectionTitle}>Beskrivelse</Text>
+                </View>
+
+                <Text style={styles.sectionText} numberOfLines={descExpanded ? 0 : 4}>
+                  {job.description}
+                </Text>
+
+                <TouchableOpacity onPress={toggleDesc} activeOpacity={0.85} style={styles.linkBtn}>
+                  <Text style={styles.linkBtnText}>{descExpanded ? "Vis mindre" : "Vis mere"}</Text>
+                </TouchableOpacity>
               </View>
-
-              <Text style={styles.sectionText} numberOfLines={descExpanded ? 0 : 4}>
-                {job.description}
-              </Text>
-
-              <TouchableOpacity onPress={toggleDesc} activeOpacity={0.85} style={styles.linkBtn}>
-                <Text style={styles.linkBtnText}>{descExpanded ? "Vis mindre" : "Vis mere"}</Text>
-              </TouchableOpacity>
-            </View>
+            </>
           )}
 
           {!!boat && (
@@ -244,12 +493,6 @@ export default function JobDetailView({
                   {boat.name || "Båd"}
                   {!!boat.model ? ` • ${boat.model}` : ""}
                   {!!boat.year ? ` • ${boat.year}` : ""}
-                </Text>
-
-                <Text style={styles.sectionText}>
-                  {!!boat.length ? `Længde: ${boat.length}m  ` : ""}
-                  {!!boat.width ? `Bredde: ${boat.width}m  ` : ""}
-                  {!!boat.draft ? `Dybgang: ${boat.draft}m` : ""}
                 </Text>
               </View>
             </>
@@ -293,13 +536,15 @@ export default function JobDetailView({
                   </TouchableOpacity>
                 </View>
 
-                <Text style={styles.tinyNote}>Lokation vises som preview. Åbn rute for navigation.</Text>
+                <Text style={styles.tinyNote}>
+                  Lokation vises som preview. Åbn rute for navigation.
+                </Text>
               </View>
             </>
           )}
 
-          {/* Bid inputs (provider) */}
-          {P.canBid && (
+          {/* Provider: afgiv bud */}
+          {P?.canBid && (
             <>
               <View style={styles.divider} />
               <View style={styles.section}>
@@ -337,26 +582,66 @@ export default function JobDetailView({
             </>
           )}
 
+          {/* ✅ AI anbefaler */}
+          {showAi ? (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.aiBox}>
+                <View style={styles.aiHeader}>
+                  <Ionicons
+                    name="sparkles-outline"
+                    size={16}
+                    color={styles._aiIcon?.color ?? styles._iconPrimary.color}
+                  />
+                  <Text style={styles.aiTitle}>AI anbefaler</Text>
+                </View>
+                <Text style={styles.aiText}>
+                  {ai?.explanation || "AI har fundet det bedste match."}
+                </Text>
+              </View>
+            </>
+          ) : null}
+
+          {/* ✅ Bud sektion */}
+          {canSeeBids ? (
+            <>
+              <View style={styles.divider} />
+
+              <View
+                onLayout={(e) => {
+                  const y = e?.nativeEvent?.layout?.y ?? 0;
+                  bidsYRef.current = y;
+                }}
+                style={styles.bidsSection}
+              >
+                <View style={styles.bidsHeaderRow}>
+                  <Text style={styles.bidsTitle}>Bud ({sortedBids.length})</Text>
+                  {!!sortedBids.length ? (
+                    <Text style={styles.bidsHint}>Tryk på et bud for detaljer</Text>
+                  ) : null}
+                </View>
+
+                {!hasBids ? (
+                  <View style={styles.bidsEmpty}>
+                    <Ionicons name="pricetag-outline" size={22} color={styles._iconMuted.color} />
+                    <Text style={styles.bidsEmptyTitle}>Ingen bud endnu</Text>
+                    <Text style={styles.bidsEmptySub}>
+                      Når en mekaniker byder, dukker det op her.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.bidsList}>{sortedBids.map((b) => renderBidCard(b))}</View>
+                )}
+              </View>
+            </>
+          ) : null}
+
           {/* Secondary actions */}
-          {(P.canOpenChat || P.canCancelAsProvider || P.canViewBids || P.canDeleteRequest) && (
+          {(P?.canOpenChat || P?.canCancelAsProvider || (!canDeleteIcon && P?.canDeleteRequest)) && (
             <>
               <View style={styles.divider} />
               <View style={styles.sectionActions}>
-                {P.canViewBids && (
-                  <TouchableOpacity
-                    style={styles.secondaryBtn}
-                    onPress={onOpenBids}
-                    disabled={saving}
-                    activeOpacity={0.9}
-                  >
-                    <View style={styles.btnRow}>
-                      <Ionicons name="pricetags-outline" size={18} color={styles._iconText.color} />
-                      <Text style={styles.secondaryBtnText}>Se bud</Text>
-                    </View>
-                  </TouchableOpacity>
-                )}
-
-                {P.canOpenChat && (
+                {P?.canOpenChat && (
                   <TouchableOpacity
                     style={styles.secondaryBtn}
                     onPress={openChat}
@@ -374,7 +659,7 @@ export default function JobDetailView({
                   </TouchableOpacity>
                 )}
 
-                {P.canCancelAsProvider && (
+                {P?.canCancelAsProvider && (
                   <TouchableOpacity
                     style={styles.dangerBtn}
                     onPress={onCancelProvider}
@@ -392,7 +677,7 @@ export default function JobDetailView({
                   </TouchableOpacity>
                 )}
 
-                {P.canDeleteRequest && (
+                {!canDeleteIcon && P?.canDeleteRequest && (
                   <TouchableOpacity
                     style={styles.dangerBtn}
                     onPress={onDeleteRequest}
@@ -429,24 +714,24 @@ export default function JobDetailView({
           <View style={styles.btnRow}>
             <Ionicons
               name={
-                primaryCta.action === "bid"
+                primaryCta?.action === "bid"
                   ? "paper-plane-outline"
-                  : primaryCta.action === "bids"
+                  : primaryCta?.action === "bids"
                   ? "pricetags-outline"
-                  : primaryCta.action === "start"
+                  : primaryCta?.action === "start"
                   ? "play-outline"
-                  : primaryCta.action === "complete"
+                  : primaryCta?.action === "complete"
                   ? "checkmark-done-outline"
-                  : primaryCta.action === "chat"
+                  : primaryCta?.action === "chat"
                   ? "chatbubble-ellipses-outline"
-                  : primaryCta.action === "route"
+                  : primaryCta?.action === "route"
                   ? "navigate-outline"
                   : "checkmark-outline"
               }
               size={18}
               color={styles._iconOnPrimary.color}
             />
-            <Text style={styles.ctaBtnText}>{primaryCta.label}</Text>
+            <Text style={styles.ctaBtnText}>{primaryCta?.label || "OK"}</Text>
           </View>
         </TouchableOpacity>
       </View>

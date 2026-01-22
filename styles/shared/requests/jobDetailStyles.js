@@ -1,3 +1,4 @@
+// styles/shared/requests/jobDetailStyles.js
 import { StyleSheet, Platform } from "react-native";
 
 const PRIMARY = "#0a84ff";
@@ -6,6 +7,14 @@ const TEXT = "#0f1f2a";
 const MUTED = "#6B7280";
 const BORDER = "#e6eef4";
 const DANGER = "#9F1239";
+
+const GREEN = "#16A34A";
+const GREEN_BG = "#ECFDF5";
+const GREEN_BORDER = "#BBF7D0";
+
+const RED = "#EF4444";
+const RED_BG = "#FFF1F2";
+const RED_BORDER = "#FECACA";
 
 export default StyleSheet.create({
   root: { flex: 1, backgroundColor: BG },
@@ -83,6 +92,21 @@ export default StyleSheet.create({
   title: { fontSize: 24, lineHeight: 28, fontWeight: "900", color: TEXT },
   created: { marginTop: 6, color: MUTED },
   subtle: { marginTop: 6, color: MUTED },
+
+  /** Flash */
+  flash: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: GREEN_BORDER,
+    backgroundColor: GREEN_BG,
+    marginBottom: 12,
+  },
+  flashText: { flex: 1, color: "#065F46", fontWeight: "900" },
 
   /** Pill */
   pill: {
@@ -200,6 +224,131 @@ export default StyleSheet.create({
   myBidText: { marginTop: 10, color: "#374151", fontWeight: "700" },
   myBidStrong: { fontWeight: "900" },
 
+  /** ✅ AI box */
+  aiBox: {
+    marginTop: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#DBEAFE",
+    backgroundColor: "#EFF6FF",
+    padding: 12,
+  },
+  aiHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  aiTitle: { fontWeight: "950", color: "#0B5FA5" },
+  aiText: { marginTop: 8, color: "#1F2937", fontWeight: "700", lineHeight: 18 },
+
+  /** ✅ Bids section */
+  bidsSection: { marginTop: 16 },
+  bidsHeaderRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  bidsTitle: { fontSize: 18, fontWeight: "950", color: TEXT },
+  bidsHint: { color: MUTED, fontWeight: "800", fontSize: 12 },
+
+  bidsEmpty: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: "#FBFDFF",
+    borderRadius: 18,
+    padding: 14,
+    alignItems: "center",
+    gap: 6,
+  },
+  bidsEmptyTitle: { marginTop: 4, fontWeight: "950", color: TEXT },
+  bidsEmptySub: { textAlign: "center", color: MUTED, fontWeight: "800" },
+
+  bidsList: { marginTop: 12, gap: 10 },
+
+  /** ✅ Bid cards */
+  bidCard: {
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    padding: 12,
+  },
+  bidCardAccepted: {
+    borderColor: GREEN_BORDER,
+    backgroundColor: GREEN_BG,
+  },
+  bidCardRejected: {
+    borderColor: RED_BORDER,
+    backgroundColor: RED_BG,
+    opacity: 0.85,
+  },
+  bidCardRecommended: {
+    borderColor: "#A7F3D0",
+    backgroundColor: "#ECFDF5",
+  },
+
+  bidTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+
+  bidAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bidAvatarText: { fontWeight: "950", color: "#0B5FA5" },
+
+  bidMain: { flex: 1, minWidth: 0 },
+  bidName: { fontWeight: "950", color: TEXT, fontSize: 15 },
+
+  bidRatingRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
+  bidStars: { fontWeight: "900", color: "#F59E0B" },
+  bidStarsSub: { fontWeight: "900", color: MUTED },
+  bidMuted: { color: MUTED, fontWeight: "900" },
+  bidReviews: { color: MUTED, fontWeight: "800" },
+
+  bidRight: { alignItems: "flex-end" },
+  bidPrice: { fontWeight: "950", color: TEXT },
+
+  bidBadgesRow: { flexDirection: "row", gap: 6, marginTop: 6, alignItems: "center" },
+
+  bidBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+
+  bidBadgeRecommended: {
+    backgroundColor: GREEN,
+    borderColor: GREEN,
+  },
+  bidBadgeActive: {
+    backgroundColor: "#EEF2FF",
+    borderColor: "#C7D2FE",
+  },
+  bidBadgeAccepted: {
+    backgroundColor: GREEN_BG,
+    borderColor: GREEN_BORDER,
+  },
+  bidBadgeRejected: {
+    backgroundColor: RED_BG,
+    borderColor: RED_BORDER,
+  },
+
+  bidBadgeText: { fontWeight: "950" },
+  bidBadgeTextOnGreen: { fontWeight: "950", color: "#FFFFFF" },
+
+  bidBadgeTextActive: { color: "#3730A3" },
+  bidBadgeTextAccepted: { color: "#065F46" },
+  bidBadgeTextRejected: { color: RED },
+
+  bidMessage: {
+    marginTop: 10,
+    color: "#374151",
+    fontWeight: "700",
+    lineHeight: 18,
+  },
+
   /** Secondary actions */
   sectionActions: { marginTop: 16, gap: 10 },
 
@@ -262,10 +411,14 @@ export default StyleSheet.create({
   ctaBtnDisabled: { opacity: 0.7 },
   ctaBtnText: { color: "#fff", fontWeight: "900", fontSize: 16 },
 
-  /** “tokens” */
+  /** “tokens” (så .color aldrig crasher) */
   _iconText: { color: TEXT },
   _iconMuted: { color: MUTED },
   _iconPrimary: { color: PRIMARY },
   _iconOnPrimary: { color: "#FFFFFF" },
   _iconDanger: { color: DANGER },
+  _iconSuccess: { color: GREEN },
+
+  _aiIcon: { color: PRIMARY },
+  _badgeOnGreen: { color: "#FFFFFF" },
 });

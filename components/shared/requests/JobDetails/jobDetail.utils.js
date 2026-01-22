@@ -34,6 +34,7 @@ export function derivePermissions(job, role, uid) {
 
   return {
     status,
+    isOpen,
 
     // Provider actions
     canBid: role === "provider" && isOpen && !providerId,
@@ -42,7 +43,8 @@ export function derivePermissions(job, role, uid) {
     canCancelAsProvider: isAssignedProvider && (isAssigned || isInProgress),
 
     // Owner actions
-    canViewBids: isOwner && isOpen,
+    canViewBids: isOwner,          // ✅ altid synligt for owner
+    canChooseBid: isOwner && isOpen, // ✅ accept/afvis kun når open
     canDeleteRequest: isOwner && isOpen,
 
     // Shared
@@ -52,17 +54,17 @@ export function derivePermissions(job, role, uid) {
 
 /**
  * CTA regler:
- * - Owner på åbent job -> "Se bud" (før rute)
- * - Provider på åbent job -> "Byd"
+ * - Owner åbent job -> "Bud (x)" (scroll til bud)
+ * - Provider åbent job -> "Byd"
  * - Assigned provider -> start/complete/chat
  * - ellers fallback: rute/back
  */
 export function getPrimaryCta({ P, saving, hasLocation, role, bidsCount = 0 }) {
   if (P.canBid) return { label: saving ? "Sender…" : "Byd", action: "bid" };
 
-  if (P.canViewBids && role === "owner") {
-    const label = bidsCount > 0 ? `Se bud (${bidsCount})` : "Se bud";
-    return { label, action: "bids" };
+  if (role === "owner" && P.canChooseBid) {
+    const label = bidsCount > 0 ? `Bud (${bidsCount})` : "Bud";
+    return { label, action: "scroll_bids" }; // ✅ IKKE ny side
   }
 
   if (P.canComplete) return { label: saving ? "Åbner…" : "Dokumentér & afslut", action: "complete" };

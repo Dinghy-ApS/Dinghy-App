@@ -163,21 +163,21 @@ export default function App() {
                     }
                   />
 
-                  {/* ===== Owner: requests (stack push) ===== */}
+                  {/* ✅ Reuse samme JobDetail for owner viewAs */}
                   <Stack.Screen
-                    name="RequestBids"
-                    options={{ title: "Bud på opgaven" }}
+                    name="JobDetail"
+                    options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/shared/requests/JobDetails/RequestBidsScreen").default
+                      require("./components/shared/requests/JobDetails/JobDetailScreen").default
                     }
                   />
 
-                  {/* Reuse samme JobDetail for owner viewAs */}
+                  {/* ✅ NEW: BidDetail (owner klikker på bud) */}
                   <Stack.Screen
-                    name="JobDetail"
-                    options={{ title: "Jobdetaljer" }}
+                    name="BidDetail"
+                    options={{ headerShown: false }}
                     getComponent={() =>
-                      require("./components/shared/requests/JobDetails/JobDetailScreen").default
+                      require("./components/shared/requests/JobDetails/BidDetailScreen").default
                     }
                   />
 
@@ -300,9 +300,18 @@ export default function App() {
                   {/* ===== Provider: requests/profile (stack push) ===== */}
                   <Stack.Screen
                     name="JobDetail"
-                    options={{ title: "Jobdetaljer" }}
+                    options={{ headerShown: false }}
                     getComponent={() =>
                       require("./components/shared/requests/JobDetails/JobDetailScreen").default
+                    }
+                  />
+
+                  {/* (Provider bruger typisk ikke BidDetail, men det gør intet at have den) */}
+                  <Stack.Screen
+                    name="BidDetail"
+                    options={{ headerShown: false }}
+                    getComponent={() =>
+                      require("./components/shared/requests/JobDetails/BidDetailScreen").default
                     }
                   />
 

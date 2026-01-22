@@ -27,7 +27,7 @@ export default StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 0,
     paddingBottom: 10,
-    marginTop: Platform.OS === "ios" ? -35 : -30, // 👈 løfter det hele op
+    marginTop: Platform.OS === "ios" ? -1 : -1, // 👈 løfter det hele op
 
   },
 

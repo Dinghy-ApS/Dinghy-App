@@ -2,6 +2,7 @@
 import { Linking, Platform } from "react-native";
 import { supabase } from "../../supabase";
 import { toFiniteOrNull, moneyOrNull } from "./helpers";
+export { resolveRequestImageUri } from "./resolveRequestImageUri";
 
 /** ---------- format helpers ---------- */
 export function DKK(value, { fallback = "—", allowZero = true } = {}) {
@@ -471,39 +472,4 @@ export async function cancelAssignedJob({ jobId, uid }) {
 
   if (error) throw error;
   return true;
-}
-
-const REQUESTS_BUCKET = "requests";
-const _signedCache = new Map(); // path -> { url, exp }
-
-export async function resolveRequestImageUri(value, { expiresIn = 60 * 60 } = {}) {
-  const s = String(value || "").trim();
-  if (!s) return null;
-
-  if (
-    s.startsWith("http://") ||
-    s.startsWith("https://") ||
-    s.startsWith("file://") ||
-    s.startsWith("content://")
-  ) {
-    return s;
-  }
-
-  if (s.includes("/Bundle/Application/") && s.includes(".app/")) return null;
-
-  const cached = _signedCache.get(s);
-  if (cached && cached.exp > Date.now() + 60_000) return cached.url;
-
-  const { data, error } = await supabase.storage
-    .from(REQUESTS_BUCKET)
-    .createSignedUrl(s, expiresIn);
-
-  if (error) {
-    console.warn("resolveRequestImageUri failed:", error.message);
-    return null;
-  }
-
-  const url = data?.signedUrl || null;
-  if (url) _signedCache.set(s, { url, exp: Date.now() + expiresIn * 1000 });
-  return url;
 }

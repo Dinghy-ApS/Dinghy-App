@@ -5,12 +5,9 @@ import { useRoute, useNavigation } from "@react-navigation/native";
 
 import JobDetailView from "./JobDetailView";
 import useJobDetailData from "./useJobDetailData";
-import {
-  computeViewerRole,
-  derivePermissions,
-  getPrimaryCta,
-  getProviderId,
-} from "./jobDetail.utils";
+import { computeViewerRole, derivePermissions, getPrimaryCta, getProviderId } from "./jobDetail.utils";
+
+import { recommendBid } from "../../../../utils/recommendation/recommendation";
 
 import {
   DKK,
@@ -30,6 +27,8 @@ export default function JobDetailScreen() {
 
   const jobId = route?.params?.jobId;
   const navViewAs = route?.params?.viewAs;
+  const focus = route?.params?.focus; // "bids"
+  const flashParam = route?.params?.flash;
 
   const scrollRef = useRef(null);
   const priceRef = useRef(null);
@@ -38,9 +37,23 @@ export default function JobDetailScreen() {
   const [message, setMessage] = useState("");
   const [descExpanded, setDescExpanded] = useState(false);
 
+  const [flash, setFlash] = useState("");
+
   useEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
+
+  // flash banner (from BidDetail)
+  useEffect(() => {
+    if (!flashParam) return;
+    setFlash(String(flashParam));
+    const t = setTimeout(() => setFlash(""), 6000);
+
+    // clear param
+    navigation.setParams({ flash: undefined });
+
+    return () => clearTimeout(t);
+  }, [flashParam, navigation]);
 
   const { uid, catalogMap, jobRaw, boat, bids, loading, saving, setSaving, reload } =
     useJobDetailData(jobId);
@@ -73,6 +86,11 @@ export default function JobDetailScreen() {
     if (budget !== null) return DKK(budget);
     return "—";
   }, [job]);
+
+  const activeBids = useMemo(() => (bids || []).filter((b) => String(b.status || "active") === "active"), [bids]);
+
+  const ai = useMemo(() => recommendBid(activeBids || []), [activeBids]);
+  const recommendedId = ai?.bestId || null;
 
   const primaryCta = useMemo(
     () =>
@@ -121,7 +139,6 @@ export default function JobDetailScreen() {
       await placeBid({ jobId: job.id, uid, price, message });
       setPrice("");
       setMessage("");
-      Alert.alert("Bud sendt", "Dit bud er blevet sendt.");
       await reload();
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke afgive bud.");
@@ -184,7 +201,6 @@ export default function JobDetailScreen() {
           setSaving(true);
           try {
             await softDeleteServiceRequest(jobId);
-            Alert.alert("Slettet", "Opgaven er fjernet.");
             navigation.goBack();
           } catch (e) {
             Alert.alert("Fejl", e?.message || "Kunne ikke slette opgaven.");
@@ -195,11 +211,6 @@ export default function JobDetailScreen() {
       },
     ]);
   }, [jobId, role, navigation, setSaving]);
-
-  const onOpenBids = useCallback(() => {
-    if (!jobId) return;
-    navigation.navigate("RequestBids", { jobId });
-  }, [navigation, jobId]);
 
   const openRoute = useCallback(async () => {
     const loc = job?.locationParsed;
@@ -214,10 +225,7 @@ export default function JobDetailScreen() {
     const providerId = getProviderId(job);
 
     if (!ownerId || !providerId) {
-      return Alert.alert(
-        "Chat ikke tilgængelig",
-        "Chatten bliver tilgængelig når opgaven er tildelt."
-      );
+      return Alert.alert("Chat ikke tilgængelig", "Chatten bliver tilgængelig når opgaven er tildelt.");
     }
 
     const otherName = role === "owner" ? "Mekaniker" : "Bådejer";
@@ -230,6 +238,9 @@ export default function JobDetailScreen() {
     });
   }, [navigation, job, role]);
 
+  // ✅ scroll-to-bids bridge (fra view)
+  const scrollToBidsRef = useRef(null);
+
   const onPrimaryPress = useCallback(() => {
     if (primaryCta.action === "bid") {
       if (!String(price || "").trim()) {
@@ -241,15 +252,28 @@ export default function JobDetailScreen() {
       return;
     }
 
-    if (primaryCta.action === "bids") return onOpenBids();
+    if (primaryCta.action === "scroll_bids") {
+      scrollToBidsRef.current?.();
+      return;
+    }
+
     if (primaryCta.action === "start") return onStart();
     if (primaryCta.action === "complete") return onComplete();
     if (primaryCta.action === "chat") return openChat();
     if (primaryCta.action === "route") return openRoute();
+
     return onBack();
-  }, [primaryCta, price, onBid, onOpenBids, onStart, onComplete, openChat, openRoute, onBack]);
+  }, [primaryCta, price, onBid, onStart, onComplete, openChat, openRoute, onBack]);
 
   const toggleDesc = useCallback(() => setDescExpanded((v) => !v), []);
+
+  const onPressBid = useCallback(
+    (bid) => {
+      if (!bid?.id) return;
+      navigation.navigate("BidDetail", { jobId, bidId: bid.id });
+    },
+    [navigation, jobId]
+  );
 
   return (
     <JobDetailView
@@ -276,11 +300,19 @@ export default function JobDetailScreen() {
       openRoute={openRoute}
       openChat={openChat}
       onCancelProvider={onCancelProvider}
-      onOpenBids={onOpenBids}
       onDeleteRequest={onDeleteRequest}
       onPrimaryPress={onPrimaryPress}
       primaryCta={primaryCta}
       myBid={myBidRow ? DKK(myBidRow.price) : null}
+      // ✅ bids inline
+      bids={bids}
+      ai={ai}
+      recommendedId={recommendedId}
+      onPressBid={onPressBid}
+      registerScrollToBids={(fn) => (scrollToBidsRef.current = fn)}
+      autoFocusSection={focus}
+      flash={flash}
+      canDeleteIcon={P.canDeleteRequest}
     />
   );
 }

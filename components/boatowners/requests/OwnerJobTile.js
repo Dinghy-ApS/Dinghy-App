@@ -3,9 +3,8 @@ import React, { useMemo } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-// ✅ Genbrug RequestImage (samme som mekaniker bruger)
-// Hvis din sti er anderledes, så ret den her:
-import RequestImage from "../../mechanics/requests/RequestImage";
+// ✅ KORREKT sti (RequestImage ligger her)
+import RequestImage from "../../shared/requests/RequestImage";
 
 const DKK = (n) =>
   Number.isFinite(Number(n))
@@ -21,7 +20,6 @@ export default function OwnerJobTile({
   job,
   tab,
   onPress,
-  onSeeBids,
   onChat,
   onPay,
   onReview,
@@ -62,7 +60,7 @@ export default function OwnerJobTile({
       {/* Image */}
       <View style={styles.tileImageWrap}>
         <RequestImage
-          value={job.__imageUrl}
+          value={job.__imageUrl || null} // ✅ lille guard
           imageStyle={styles.tileImage}
           placeholderStyle={styles.tileImagePlaceholder}
           placeholderText="HarborHub"
@@ -109,12 +107,12 @@ export default function OwnerJobTile({
       {tab === "open" ? (
         <TouchableOpacity
           style={styles.tilePrimaryCta}
-          onPress={onSeeBids}
+          onPress={onPress}
           activeOpacity={0.9}
         >
           <View style={styles.btnContent}>
-            <Ionicons name="pricetags-outline" size={18} color={styles._iconOnPrimary.color} />
-            <Text style={styles.tilePrimaryCtaText}>Se bud</Text>
+            <Ionicons name="document-text-outline" size={18} color={styles._iconOnPrimary.color} />
+            <Text style={styles.tilePrimaryCtaText}>Detaljer</Text>
             <Ionicons name="chevron-forward" size={18} color={styles._iconOnPrimary.color} />
           </View>
         </TouchableOpacity>
@@ -123,22 +121,14 @@ export default function OwnerJobTile({
           <View style={styles.tileActionsRow}>
             <TouchableOpacity style={styles.tileGhostBtn} onPress={onPress} activeOpacity={0.9}>
               <View style={styles.btnContent}>
-                <Ionicons
-                  name="document-text-outline"
-                  size={18}
-                  color={styles._iconOnDark.color}
-                />
+                <Ionicons name="document-text-outline" size={18} color={styles._iconOnDark.color} />
                 <Text style={styles.tileGhostText}>Detaljer</Text>
               </View>
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.tilePrimaryBtn} onPress={onChat} activeOpacity={0.9}>
               <View style={styles.btnContent}>
-                <Ionicons
-                  name="chatbubble-ellipses-outline"
-                  size={18}
-                  color={styles._iconOnPrimary.color}
-                />
+                <Ionicons name="chatbubble-ellipses-outline" size={18} color={styles._iconOnPrimary.color} />
                 <Text style={styles.tilePrimaryBtnText}>Chat</Text>
               </View>
             </TouchableOpacity>
