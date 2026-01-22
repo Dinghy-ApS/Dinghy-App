@@ -5,7 +5,7 @@ module.exports = {
   name: "HarborHub",
   slug: "harborhub",
   scheme: "harborhub",
-  owner: "gustavdegn",
+  owner: "harborhub",
   version: "1.0.0",
   orientation: "portrait",
   userInterfaceStyle: "light",
@@ -83,7 +83,7 @@ module.exports = {
   EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
 
     eas: {
-      projectId: "02ce5b94-a91d-415e-9f67-20d7006f114c",
+      projectId: "79b76a7f-7967-4be5-9620-25cdbca013c4",
     },
   },
 };
