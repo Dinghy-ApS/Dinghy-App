@@ -12,6 +12,9 @@ const colors = {
   bubbleTheirs: "#E5E7EB",
   bubbleMine: "#0A84FF",
   bubbleMineText: "#FFFFFF",
+
+  blueSoft: "#EEF6FF",
+  blueSoftBorder: "#D7E9FF",
 };
 
 export default StyleSheet.create({
@@ -19,28 +22,32 @@ export default StyleSheet.create({
   flex1: { flex: 1 },
 
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  centerText: { marginTop: 8, color: colors.muted },
+  centerText: { marginTop: 8, color: colors.muted, fontWeight: "700" },
 
-  listContent: { paddingVertical: 10 },
+  listContent: {
+    paddingTop: 10,
+    paddingHorizontal: 8,
+  },
 
   /* Message rows */
-  msgRow: { paddingVertical: 4, paddingHorizontal: 10 },
+  msgRow: { paddingVertical: 4, paddingHorizontal: 6 },
   msgRowMine: { alignItems: "flex-end" },
   msgRowTheirs: { alignItems: "flex-start" },
 
   /* Bubbles */
   bubble: {
-    maxWidth: "80%",
+    maxWidth: "82%",
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 14,
+    borderRadius: 16,
   },
-  bubbleCornerMine: { borderBottomRightRadius: 2, borderBottomLeftRadius: 14 },
-  bubbleCornerTheirs: { borderBottomRightRadius: 14, borderBottomLeftRadius: 2 },
+  bubbleCornerMine: { borderBottomRightRadius: 6, borderBottomLeftRadius: 16 },
+  bubbleCornerTheirs: { borderBottomRightRadius: 16, borderBottomLeftRadius: 6 },
+
   bubbleMine: { backgroundColor: colors.bubbleMine },
   bubbleTheirs: { backgroundColor: colors.bubbleTheirs },
 
-  bubbleText: { fontSize: 16, color: colors.text },
+  bubbleText: { fontSize: 16, color: colors.text, fontWeight: "600", lineHeight: 21 },
   bubbleTextMine: { color: colors.bubbleMineText },
 
   time: {
@@ -48,40 +55,128 @@ export default StyleSheet.create({
     marginTop: 4,
     alignSelf: "flex-end",
     color: colors.muted,
+    fontWeight: "800",
   },
   timeMine: { color: "rgba(255,255,255,0.8)" },
 
   /* Composer */
   composer: {
     flexDirection: "row",
-    alignItems: "center",
-    padding: 10,
+    alignItems: "flex-end",
+    paddingHorizontal: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     gap: 8,
     backgroundColor: colors.bg,
   },
+
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.blueSoft,
+    borderWidth: 1,
+    borderColor: colors.blueSoftBorder,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconBtnDisabled: { opacity: 0.45 },
+  iconBtnIcon: { color: colors.primary },
+
   input: {
     flex: 1,
+    minHeight: 40,
+    maxHeight: 120,
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 16,
     color: colors.text,
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.06)",
   },
+
   sendBtn: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.primary,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+  },
+  sendBtnDisabled: { backgroundColor: colors.primaryDisabled },
+  sendIcon: { color: "#FFFFFF" },
+
+  /* Attachment preview row */
+  attachWrap: {
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.bg,
+  },
+  attachRow: { gap: 10, paddingRight: 10 },
+
+  attachCard: {
+    width: 260,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: 18,
+    padding: 10,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 },
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+
+  attachThumb: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: "#EEF2F7",
+  },
+
+  attachThumbVideo: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: "#F6F7FB",
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.10)",
     alignItems: "center",
     justifyContent: "center",
   },
-  sendBtnDisabled: { backgroundColor: colors.primaryDisabled },
-  sendBtnText: { color: "#FFFFFF", fontWeight: "600" },
+  attachVideoLabel: { marginTop: 2, fontWeight: "900", fontSize: 10, opacity: 0.75 },
 
-    /* -------- Message media (carousel inside bubble) -------- */
+  attachMeta: { flex: 1 },
+  attachTitle: { fontWeight: "900", color: colors.text },
+  attachSub: { marginTop: 2, color: colors.muted, fontWeight: "700" },
+
+  attachRemove: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  /* -------- Message media (carousel inside bubble) -------- */
   msgMediaWrap: {
     width: 230,
     height: 230,
@@ -92,7 +187,6 @@ export default StyleSheet.create({
   },
   msgMediaScroll: { height: "100%" },
   msgMediaSlide: { height: "100%" },
-
   msgMediaImage: { width: "100%", height: "100%" },
 
   msgVideoPreview: {
@@ -175,16 +269,6 @@ export default StyleSheet.create({
   },
   msgMediaLoadingText: { marginTop: 8, fontWeight: "800", opacity: 0.65 },
 
-  /* -------- Attachment preview: video thumb -------- */
-  attachThumbVideo: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
-    backgroundColor: "#F6F7FB",
-    borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.10)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  attachVideoLabel: { marginTop: 2, fontWeight: "900", fontSize: 10, opacity: 0.75 },
+  // tokens
+  _text: { color: colors.text },
 });

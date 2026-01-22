@@ -1,3 +1,4 @@
+// components/shared/chat/ChatScreen.js
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
   View,
@@ -13,8 +14,9 @@ import {
   ScrollView,
   Pressable,
   ActionSheetIOS,
+  Keyboard,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRoute, useNavigation } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
@@ -60,7 +62,6 @@ function extractMessagePayload(item) {
   const normalizeMedia = (val) => {
     const out = [];
 
-    // new: media: [{ path, type }]
     if (Array.isArray(val?.media)) {
       for (const m of val.media) {
         const path = m?.path || m?.uri || m?.url || null;
@@ -75,7 +76,6 @@ function extractMessagePayload(item) {
       }
     }
 
-    // alt: media_path + media_type
     if (!out.length && typeof val?.media_path === "string") {
       const path = val.media_path;
       const type =
@@ -87,17 +87,14 @@ function extractMessagePayload(item) {
       out.push({ path, type });
     }
 
-    // legacy: image_path
     if (!out.length && typeof val?.image_path === "string" && val.image_path) {
       out.push({ path: val.image_path, type: "image" });
     }
 
-    // legacy: video_path
     if (!out.length && typeof val?.video_path === "string" && val.video_path) {
       out.push({ path: val.video_path, type: "video" });
     }
 
-    // dedupe
     const seen = new Set();
     return out.filter((x) => {
       const k = String(x.path);
@@ -107,7 +104,6 @@ function extractMessagePayload(item) {
     });
   };
 
-  // Case: object
   if (raw && typeof raw === "object") {
     return {
       text: typeof raw.text === "string" ? raw.text : "",
@@ -115,7 +111,6 @@ function extractMessagePayload(item) {
     };
   }
 
-  // Case: string
   if (typeof raw === "string") {
     const s = raw.trim();
     if (s.startsWith("{") && s.endsWith("}")) {
@@ -152,13 +147,11 @@ function guessExtFromUri(uri, fallback = "jpg") {
 function contentTypeFromExt(ext) {
   const e = (ext || "").toLowerCase();
 
-  // images
   if (e === "jpg" || e === "jpeg") return "image/jpeg";
   if (e === "png") return "image/png";
   if (e === "webp") return "image/webp";
   if (e === "heic") return "image/heic";
 
-  // video
   if (e === "mp4" || e === "m4v") return "video/mp4";
   if (e === "mov") return "video/quicktime";
   if (e === "webm") return "video/webm";
@@ -301,11 +294,11 @@ function ChatMessageMediaCarousel({ mediaResolved = [], onPressMedia }) {
 export default function ChatScreen() {
   const route = useRoute();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
   const { chatId: chatIdFromRoute, jobId, ownerId, providerId, otherName } = route.params || {};
 
   const [myId, setMyId] = useState(null);
-
   const [chatId, setChatId] = useState(chatIdFromRoute || null);
   const [messages, setMessages] = useState([]);
   const [pending, setPending] = useState(true);
@@ -313,11 +306,9 @@ export default function ChatScreen() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
 
-  // ✅ attachments: flere medier (image+video)
   const [mediaAssets, setMediaAssets] = useState([]); // [{ uri, type }]
   const [uploading, setUploading] = useState(false);
 
-  // signed-url cache: path -> url (både billeder og video)
   const [urlByPath, setUrlByPath] = useState({});
 
   const flatRef = useRef(null);
@@ -408,7 +399,7 @@ export default function ChatScreen() {
     };
   }, [myId, chatIdFromRoute, jobId, ownerId, providerId]);
 
-  // Markér chat-notifikationer som læst når chat åbnes / chatId er klar
+  // mark notifications read
   useEffect(() => {
     if (!myId || !chatId) return;
 
@@ -460,14 +451,13 @@ export default function ChatScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.All,
         allowsMultipleSelection: true,
         selectionLimit: MAX_CHAT_MEDIA,
-        quality: 0.75, // kun billeder
+        quality: 0.75,
         base64: false,
         allowsEditing: false,
       });
 
       if (!result.canceled) addAssets(result.assets || []);
     } catch {
-      // fallback (devices uden multi)
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.All,
         quality: 0.75,
@@ -538,7 +528,7 @@ export default function ChatScreen() {
   }, [myId, chatId, uploading, sending, pickMediaFromLibrary, takePhoto, takeVideo]);
 
   /* -----------------------------
-     Signed URL prefetch for messages
+     Signed URL prefetch
   ------------------------------ */
   const pathsInMessages = useMemo(() => {
     const paths = [];
@@ -578,7 +568,7 @@ export default function ChatScreen() {
   }, [pathsInMessages.join("|")]);
 
   /* -----------------------------
-     Open fullscreen viewers (samme logik som JobDetail)
+     Open fullscreen viewers
   ------------------------------ */
   const onOpenMedia = useCallback(
     ({ index, item, resolved }) => {
@@ -611,9 +601,11 @@ export default function ChatScreen() {
   );
 
   /* -----------------------------
-     Send message (text + media[])
+     Send message
   ------------------------------ */
   const onSend = useCallback(async () => {
+    Keyboard.dismiss();
+
     if (!myId) {
       Alert.alert("Ikke logget ind", "Log ind for at sende beskeder.");
       return;
@@ -636,24 +628,17 @@ export default function ChatScreen() {
 
       if (hasMedia) {
         setUploading(true);
-
         for (const a of mediaAssets.slice(0, MAX_CHAT_MEDIA)) {
           const up = await uploadChatMediaToSupabase(a, myId, chatId);
           if (up?.path) uploaded.push(up);
         }
-
         clearAllAttachments();
       }
 
-      const payload = {
-        text: trimmed || "",
-        media: uploaded,
-      };
-
+      const payload = { text: trimmed || "", media: uploaded };
       const firstImagePath = uploaded.find((x) => x.type === "image")?.path ?? null;
       if (firstImagePath) payload.image_path = firstImagePath;
 
-      // senderId bruges ikke længere i services/chat/messages.js (edge function validerer selv)
       await sendMessage(chatId, myId, JSON.stringify(payload));
     } catch (e) {
       console.warn("[ChatScreen] send error:", e?.message || e);
@@ -716,7 +701,7 @@ export default function ChatScreen() {
     (!text.trim() && mediaAssets.length === 0) || !myId || sending || uploading || !chatId;
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={["bottom"]}>
       <KeyboardAvoidingView
         style={styles.flex1}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -734,8 +719,12 @@ export default function ChatScreen() {
               data={messages}
               keyExtractor={(it) => String(it.id)}
               renderItem={renderItem}
-              contentContainerStyle={styles.listContent}
+              contentContainerStyle={[
+                styles.listContent,
+                { paddingBottom: (insets.bottom || 0) + 140 },
+              ]}
               keyboardShouldPersistTaps="handled"
+              onScrollBeginDrag={Keyboard.dismiss}
               onContentSizeChange={() => {
                 try {
                   flatRef.current?.scrollToEnd?.({ animated: true });
@@ -745,42 +734,45 @@ export default function ChatScreen() {
           )}
         </View>
 
-        {/* Attachment preview (flere medier) */}
+        {/* Attachments preview */}
         {mediaAssets.length > 0 ? (
           <View style={styles.attachWrap}>
-            {mediaAssets.map((m, idx) => (
-              <View key={m.uri} style={styles.attachCard}>
-                {m.type === "image" ? (
-                  <Image source={{ uri: m.uri }} style={styles.attachThumb} />
-                ) : (
-                  <View style={styles.attachThumbVideo}>
-                    {/* vigtigt: styles._iconText findes ikke i jeres stylesheet */}
-                    <Ionicons name="videocam" size={20} color="#0F172A" />
-                    <Text style={styles.attachVideoLabel}>VIDEO</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.attachRow}>
+              {mediaAssets.map((m, idx) => (
+                <View key={m.uri} style={styles.attachCard}>
+                  {m.type === "image" ? (
+                    <Image source={{ uri: m.uri }} style={styles.attachThumb} />
+                  ) : (
+                    <View style={styles.attachThumbVideo}>
+                      <Ionicons name="videocam" size={18} color={styles._text.color} />
+                      <Text style={styles.attachVideoLabel}>VIDEO</Text>
+                    </View>
+                  )}
+
+                  <View style={styles.attachMeta}>
+                    <Text style={styles.attachTitle} numberOfLines={1}>
+                      {m.type === "video" ? "Video" : "Billede"} {idx + 1}
+                    </Text>
+                    <Text style={styles.attachSub} numberOfLines={1}>
+                      {uploading ? "Uploader…" : "Klar til at sende"}
+                    </Text>
                   </View>
-                )}
 
-                <View style={styles.attachMeta}>
-                  <Text style={styles.attachTitle}>
-                    {m.type === "video" ? "Video" : "Billede"} {idx + 1}
-                  </Text>
-                  <Text style={styles.attachSub}>{uploading ? "Uploader…" : "Klar til at sende"}</Text>
+                  <TouchableOpacity
+                    onPress={() => removeAsset(m.uri)}
+                    style={styles.attachRemove}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="close" size={16} color={styles._text.color} />
+                  </TouchableOpacity>
                 </View>
-
-                <TouchableOpacity
-                  onPress={() => removeAsset(m.uri)}
-                  style={styles.attachRemove}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="close" size={18} color="#111827" />
-                </TouchableOpacity>
-              </View>
-            ))}
+              ))}
+            </ScrollView>
           </View>
         ) : null}
 
         {/* Composer */}
-        <View style={styles.composer}>
+        <View style={[styles.composer, { paddingBottom: (insets.bottom || 0) + 10 }]}>
           <TouchableOpacity
             onPress={openAttachMenu}
             disabled={!myId || !chatId || uploading || sending}

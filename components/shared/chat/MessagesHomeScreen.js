@@ -20,6 +20,8 @@ import { supabase } from "../../../supabase";
 import { fetchConversationsForUser } from "../../../services/chatService";
 import { registerAndUpsertPushToken } from "../../../services/notifications/push"; // ret sti hvis nødvendig
 
+import defaultStyles from "../../../styles/shared/chat/messagesHomeStyles"; // ✅ default css
+
 function shortTime(ts) {
   if (!ts) return "";
   const d = new Date(ts);
@@ -61,7 +63,8 @@ function extractPreview(raw) {
 
   if (typeof raw === "object") {
     const text = String(raw?.text ?? raw?.message ?? raw?.body ?? "").trim();
-    const image = raw?.image_path ?? raw?.imagePath ?? raw?.image_url ?? raw?.imageUrl ?? null;
+    const image =
+      raw?.image_path ?? raw?.imagePath ?? raw?.image_url ?? raw?.imageUrl ?? null;
     const file = raw?.file_path ?? raw?.filePath ?? raw?.attachment ?? raw?.file ?? null;
 
     if (image) return text ? `📷 ${text}` : "📷 Billede";
@@ -141,7 +144,7 @@ function parseJsonMaybe(v) {
 }
 
 export default function MessagesHomeScreen({
-  styles,
+  styles: stylesOverride, // ✅ kan override udefra, men virker uden
   headerTitle = "Beskeder",
   emptyTitle = "Ingen samtaler endnu",
   emptySubtitle = "Åbn en chat fra en opgave for at starte en samtale.",
@@ -150,6 +153,7 @@ export default function MessagesHomeScreen({
   wrapInSafeArea = true,
   safeAreaEdges = ["top"],
 }) {
+  const styles = stylesOverride || defaultStyles; // ✅ fallback
   const navigation = useNavigation();
 
   const [sessionReady, setSessionReady] = useState(false);
@@ -167,13 +171,13 @@ export default function MessagesHomeScreen({
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifs, setNotifs] = useState([]);
 
-  // Derivér unread count direkte fra notifs (så den aldrig “hænger”)
+  // unread badge fra notifs (så den ikke hænger)
   const unreadNotifCount = useMemo(
     () => (notifs || []).filter((n) => !n?.read_at).length,
     [notifs]
   );
 
-  // --- Debounce / throttle for conversation refresh (så realtime ikke spammer RPC) ---
+  // throttle for conversation refresh
   const convRefreshTimer = useRef(null);
   const convRefreshInFlight = useRef(false);
 
@@ -325,8 +329,7 @@ export default function MessagesHomeScreen({
 
       if (error) throw error;
 
-      const arr = Array.isArray(data) ? data : [];
-      setNotifs(arr);
+      setNotifs(Array.isArray(data) ? data : []);
     } catch (e) {
       console.warn("[MessagesHome] fetchNotifications error:", e?.message || e);
     } finally {
@@ -334,13 +337,11 @@ export default function MessagesHomeScreen({
     }
   }, [myId]);
 
-  // Hent notifikationer automatisk (så badge opdaterer uden at åbne modal)
   useEffect(() => {
     if (!myId) return;
     fetchNotifications();
   }, [myId, fetchNotifications]);
 
-  // Og også ved fokus (så det altid er friskt)
   useFocusEffect(
     useCallback(() => {
       if (!myId) return;
@@ -353,7 +354,6 @@ export default function MessagesHomeScreen({
       if (!myId || !id) return;
       const now = new Date().toISOString();
 
-      // optimistic
       setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read_at: now } : n)));
 
       const { error } = await supabase
@@ -371,7 +371,6 @@ export default function MessagesHomeScreen({
     if (!myId) return;
     const now = new Date().toISOString();
 
-    // optimistic
     setNotifs((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: now })));
 
     const { error } = await supabase
@@ -383,7 +382,7 @@ export default function MessagesHomeScreen({
     if (error) console.warn("[MessagesHome] mark all read error:", error.message);
   }, [myId]);
 
-  // Realtime: notifications INSERT + UPDATE
+  // Realtime notifications
   useEffect(() => {
     if (!myId) return;
 
@@ -402,15 +401,11 @@ export default function MessagesHomeScreen({
           if (!row?.id) return;
 
           setNotifs((prev) => {
-            // dedupe
             if (prev.some((n) => n.id === row.id)) return prev;
             return [row, ...prev].slice(0, 50);
           });
 
-          // Hvis der kommer chat_message -> opdatér samtalelisten live
-          if (row?.type === "chat_message") {
-            scheduleConversationsRefresh();
-          }
+          if (row?.type === "chat_message") scheduleConversationsRefresh();
         }
       )
       .on(
@@ -427,10 +422,7 @@ export default function MessagesHomeScreen({
 
           setNotifs((prev) => {
             const idx = prev.findIndex((n) => n.id === row.id);
-            if (idx === -1) {
-              // hvis vi ikke havde den (fx app startede senere), så tilføj den
-              return [row, ...prev].slice(0, 50);
-            }
+            if (idx === -1) return [row, ...prev].slice(0, 50);
             const copy = [...prev];
             copy[idx] = { ...copy[idx], ...row };
             return copy;
@@ -446,7 +438,7 @@ export default function MessagesHomeScreen({
     };
   }, [myId, scheduleConversationsRefresh]);
 
-  const renderItem = ({ item }) => {
+  const renderRow = ({ item }) => {
     const title = item?.serviceName || "Samtale";
     const time = item?.lastMessageAt ? shortDate(item.lastMessageAt) : "";
 
@@ -478,8 +470,9 @@ export default function MessagesHomeScreen({
 
             <View style={styles.rowRight}>
               <Text style={[styles.time, isUnread && styles.timeUnread]}>{time}</Text>
+
               {isUnread ? (
-                unreadCount > 0 ? (
+                unreadCount > 1 ? (
                   <View style={styles.unreadBadge}>
                     <Text style={styles.unreadBadgeText}>
                       {unreadCount > 99 ? "99+" : String(unreadCount)}
@@ -502,6 +495,7 @@ export default function MessagesHomeScreen({
 
   const Body = (
     <View style={styles.screen}>
+      {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Text style={styles.headerTitle}>{headerTitle}</Text>
@@ -525,6 +519,7 @@ export default function MessagesHomeScreen({
           </TouchableOpacity>
         </View>
 
+        {/* Search */}
         <View style={styles.searchWrap}>
           <Ionicons name="search" size={18} color="#64748B" />
           <TextInput
@@ -538,6 +533,7 @@ export default function MessagesHomeScreen({
             autoCorrect={false}
             clearButtonMode="while-editing"
           />
+
           {!!query && Platform.OS !== "ios" ? (
             <TouchableOpacity onPress={() => setQuery("")} style={styles.clearBtn}>
               <Ionicons name="close" size={18} color="#64748B" />
@@ -545,6 +541,7 @@ export default function MessagesHomeScreen({
           ) : null}
         </View>
 
+        {/* Chips */}
         <View style={styles.chipsRow}>
           <TouchableOpacity
             onPress={() => setFilter("all")}
@@ -568,6 +565,7 @@ export default function MessagesHomeScreen({
         </View>
       </View>
 
+      {/* List */}
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator />
@@ -582,9 +580,10 @@ export default function MessagesHomeScreen({
         <FlatList
           data={filtered}
           keyExtractor={(it) => String(it.id)}
-          renderItem={renderItem}
+          renderItem={renderRow}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
         />
       )}
 
@@ -636,7 +635,6 @@ export default function MessagesHomeScreen({
                 contentContainerStyle={styles.notifList}
                 renderItem={({ item }) => {
                   const unread = !item.read_at;
-
                   const dataObj = parseJsonMaybe(item?.data) || {};
                   const convId = dataObj?.conversation_id ?? dataObj?.conversationId ?? null;
 
@@ -653,9 +651,7 @@ export default function MessagesHomeScreen({
                         }
                       }}
                     >
-                      <View
-                        style={[styles.notifDot, unread ? styles.notifDotOn : styles.notifDotOff]}
-                      />
+                      <View style={[styles.notifDot, unread ? styles.notifDotOn : styles.notifDotOff]} />
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.notifRowTitle} numberOfLines={1}>
                           {item.title}

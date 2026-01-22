@@ -1,4 +1,4 @@
-// /components/mechanics/ProviderJobTypesScreen.js
+// components/mechanics/requests/requestsfeed/ProviderJobTypesScreen.js
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   View,
@@ -11,7 +11,11 @@ import {
   LayoutAnimation,
   Platform,
   UIManager,
+  KeyboardAvoidingView,
+  Keyboard,
 } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supabase } from "../../../../supabase";
 import styles from "../../../../styles/mechanics/requests/chooseWorkStyles";
@@ -25,7 +29,7 @@ if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-/* ---- helpers (samme som ChooseWork) ---- */
+/* ---- helpers ---- */
 function isLeaf(node) {
   return !!node && !!node.id && !!node.name && !Array.isArray(node.children);
 }
@@ -98,9 +102,11 @@ function normalizeCatalogShape(data) {
 }
 
 export default function ProviderJobTypesScreen({ navigation }) {
-  const [uid, setUid] = useState(null);
+  const insets = useSafeAreaInsets();
 
+  const [uid, setUid] = useState(null);
   const [loading, setLoading] = useState(true);
+
   const [catalog, setCatalog] = useState([]);
   const [expanded, setExpanded] = useState({});
   const [selected, setSelected] = useState({});
@@ -117,13 +123,11 @@ export default function ProviderJobTypesScreen({ navigation }) {
         if (sErr) throw sErr;
 
         const sessionUserId = sData?.session?.user?.id ?? null;
-
         if (sessionUserId) {
           if (alive) setUid(sessionUserId);
           return;
         }
 
-        // fallback
         const { data: uData, error: uErr } = await supabase.auth.getUser();
         if (uErr) throw uErr;
         if (alive) setUid(uData?.user?.id ?? null);
@@ -193,6 +197,8 @@ export default function ProviderJobTypesScreen({ navigation }) {
   }, []);
 
   const onSave = useCallback(async () => {
+    Keyboard.dismiss();
+
     if (!uid) {
       Alert.alert("Ikke logget ind", "Log ind først.");
       return;
@@ -215,19 +221,7 @@ export default function ProviderJobTypesScreen({ navigation }) {
     }
   }, [navigation, selected, uid]);
 
-  const filteredCatalog = useMemo(
-    () => filterCatalog(catalog, query),
-    [catalog, query]
-  );
-
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator />
-        <Text style={styles.loadingText}>Henter ydelser…</Text>
-      </View>
-    );
-  }
+  const filteredCatalog = useMemo(() => filterCatalog(catalog, query), [catalog, query]);
 
   const renderLeaf = (leaf) => {
     const on = !!selected[leaf.id];
@@ -240,9 +234,15 @@ export default function ProviderJobTypesScreen({ navigation }) {
         disabled={saving}
       >
         <Text style={styles.leafText}>{leaf.name}</Text>
-        <Text style={[styles.tick, on ? styles.tickOn : styles.tickOff]}>
-          {on ? "✓" : "＋"}
-        </Text>
+
+        {/* ✅ Ionicon i stedet for ✓/＋ */}
+        <View style={[styles.checkPill, on ? styles.checkPillOn : styles.checkPillOff]}>
+          <Ionicons
+            name={on ? "checkmark" : "add"}
+            size={16}
+            color={on ? "#FFFFFF" : styles._muted.color}
+          />
+        </View>
       </TouchableOpacity>
     );
   };
@@ -258,25 +258,45 @@ export default function ProviderJobTypesScreen({ navigation }) {
         <TouchableOpacity
           onPress={() => onToggleCategory(cat)}
           style={styles.categoryHeader}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
         >
-          <Text style={styles.categoryTitle}>{cat.name}</Text>
+          <View style={styles.categoryLeft}>
+            <View style={styles.iconBox}>
+              <Ionicons name="construct-outline" size={18} color={styles._primary.color} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.categoryTitle}>{cat.name}</Text>
+              <Text style={styles.categorySub} numberOfLines={1}>
+                {chosenInCat === 0 ? "Ingen valgt" : `${chosenInCat} valgt`}
+              </Text>
+            </View>
+          </View>
+
           <View style={styles.categoryRight}>
             <Text style={styles.categoryCount}>
               {chosenInCat}/{leafIds.length}
             </Text>
-            <Text style={styles.chevron}>{expanded[cat.id] ? "▾" : "▸"}</Text>
+            <Ionicons
+              name={expanded[cat.id] ? "chevron-down" : "chevron-forward"}
+              size={18}
+              color={styles._muted.color}
+            />
           </View>
         </TouchableOpacity>
 
         <View style={styles.categoryActions}>
           <TouchableOpacity
             onPress={() => onSelectCategoryAll(cat)}
-            style={styles.smallBtn}
+            style={[styles.smallBtn, (allOn || someOn) && styles.smallBtnOn]}
             activeOpacity={0.85}
             disabled={saving}
           >
-            <Text style={styles.smallBtnText}>
+            <Ionicons
+              name={allOn ? "close-circle-outline" : "checkmark-done-outline"}
+              size={16}
+              color={(allOn || someOn) ? styles._primary.color : styles._muted.color}
+            />
+            <Text style={[styles.smallBtnText, (allOn || someOn) && styles.smallBtnTextOn]}>
               {allOn ? "Fravælg alle" : someOn ? "Fuldfør alle" : "Vælg alle"}
             </Text>
           </TouchableOpacity>
@@ -294,6 +314,7 @@ export default function ProviderJobTypesScreen({ navigation }) {
                     activeOpacity={0.85}
                     disabled={saving}
                   >
+                    <Ionicons name="checkmark-done-outline" size={16} color={styles._primary.color} />
                     <Text style={styles.subSmallBtnText}>Vælg alle</Text>
                   </TouchableOpacity>
                 </View>
@@ -307,60 +328,91 @@ export default function ProviderJobTypesScreen({ navigation }) {
     );
   };
 
-  return (
-    <View style={styles.container}>
-      <Text style={styles.subtitle}>Arbejde</Text>
-      <Text style={styles.title}>Typer af opgaver</Text>
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator />
+        <Text style={styles.loadingText}>Henter ydelser…</Text>
+      </View>
+    );
+  }
 
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Søg fx 'motor', 'polering'…"
-        style={styles.search}
-        returnKeyType="search"
-        editable={!saving}
-      />
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.subtitle}>Arbejde</Text>
+        <Text style={styles.title}>Typer af opgaver</Text>
+
+        <View style={styles.searchRow}>
+          <Ionicons name="search-outline" size={18} color={styles._muted.color} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Søg fx 'motor', 'polering'…"
+            placeholderTextColor="#9CA3AF"
+            style={styles.searchInput}
+            returnKeyType="search"
+            editable={!saving}
+          />
+          {!!query?.trim() && (
+            <TouchableOpacity
+              onPress={() => setQuery("")}
+              style={styles.clearBtn}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="close" size={16} color={styles._muted.color} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
 
       <FlatList
         data={filteredCatalog}
         keyExtractor={(item) => String(item.id)}
         renderItem={renderCategory}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: (insets.bottom || 0) + 120 }, // ✅ plads til sticky bottom bar
+        ]}
         keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={Keyboard.dismiss}
       />
 
-      <Text style={styles.selectedInfo}>
-        {selectedCount === 0 ? "Ingen valgt" : `${selectedCount} valgt`}
-      </Text>
+      {/* Sticky bottom actions */}
+      <View style={[styles.bottomBar, { paddingBottom: (insets.bottom || 0) + 12 }]}>
+        <Text style={styles.selectedInfo}>
+          {selectedCount === 0 ? "Ingen valgt" : `${selectedCount} valgt`}
+        </Text>
 
-      <View style={styles.spacer} />
+        <TouchableOpacity
+          onPress={onSave}
+          disabled={selectedCount === 0 || saving}
+          style={[
+            styles.doneButton,
+            selectedCount === 0 || saving ? styles.doneButtonDisabled : styles.doneButtonEnabled,
+          ]}
+          activeOpacity={0.85}
+        >
+          {saving ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.doneButtonText}>Gem</Text>
+          )}
+        </TouchableOpacity>
 
-      <TouchableOpacity
-        onPress={onSave}
-        disabled={selectedCount === 0 || saving}
-        style={[
-          styles.doneButton,
-          selectedCount === 0 || saving
-            ? styles.doneButtonDisabled
-            : styles.doneButtonEnabled,
-        ]}
-        activeOpacity={0.85}
-      >
-        {saving ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.doneButtonText}>Gem</Text>
-        )}
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        onPress={() => navigation.goBack()}
-        style={styles.cancelButton}
-        disabled={saving}
-        activeOpacity={0.85}
-      >
-        <Text style={styles.cancelButtonText}>Annuller</Text>
-      </TouchableOpacity>
-    </View>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.cancelButton}
+          disabled={saving}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.cancelButtonText}>Annuller</Text>
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
