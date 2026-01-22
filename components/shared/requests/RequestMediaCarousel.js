@@ -1,9 +1,10 @@
+// components/shared/requests/RequestMediaCarousel.js
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { View, Text, Image, ScrollView, ActivityIndicator, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { resolveRequestImageUri } from "../../../services/requestsService";
 
-import carouselStyles from "../../../styles/mechanics/requests/requestMediaCarouselStyles";
+import carouselStyles from "../../../styles/shared/requests/requestMediaCarouselStyles";
 
 function inferTypeFromPath(p) {
   const clean = String(p || "").split("?")[0];
@@ -49,7 +50,7 @@ function normalizeMediaInput(media) {
   });
 }
 
-// Stable sort: billeder først, videoer sidst (men bevar intern rækkefølge indenfor hver type)
+// Stable sort: billeder først, videoer sidst
 function sortImagesFirst(list) {
   const images = [];
   const videos = [];
@@ -66,7 +67,7 @@ export default function RequestMediaCarousel({
   placeholderStyle,
   placeholderText = "HarborHub",
   hideWhenEmpty = false,
-  onPressMedia, // ({ index, item, resolved }) => void
+  onPressMedia,
 }) {
   const scrollRef = useRef(null);
 
@@ -74,18 +75,14 @@ export default function RequestMediaCarousel({
   const [active, setActive] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  // resolved items: [{ id, uri, type }]
   const [resolved, setResolved] = useState([]);
 
-  // Hold styr på hvilket media-sæt vi sidst har vist, så vi ikke nulstiller unødigt
   const items = useMemo(() => normalizeMediaInput(media), [media]);
 
-  // Signature der kun ændrer sig hvis paths/type ændrer sig (ikke hvis parent re-render/reload laver nye objekter)
   const signature = useMemo(() => {
     return items.map((m) => `${m.type}:${m.path}`).join("|");
   }, [items]);
 
-  // Hjælp til at scroll’e når width først er kendt
   const pendingIndexRef = useRef(null);
   const scrollToIndex = useCallback(
     (idx, animated = false) => {
@@ -107,7 +104,6 @@ export default function RequestMediaCarousel({
       if (w && w !== width) {
         setWidth(w);
 
-        // Hvis vi havde en pending scroll (fx sat før width var kendt)
         if (pendingIndexRef.current !== null) {
           const idx = pendingIndexRef.current;
           pendingIndexRef.current = null;
@@ -140,7 +136,6 @@ export default function RequestMediaCarousel({
 
       setLoading(true);
       try {
-        // Resolve signed urls (stabile id'er = path)
         const next = await Promise.all(
           items.map(async (m) => {
             const uri = await resolveRequestImageUri(m.path);
@@ -150,33 +145,20 @@ export default function RequestMediaCarousel({
 
         if (!alive) return;
 
-        // drop nulls
         const clean = next.filter((x) => !!x.uri);
-
-        // ✅ billeder først
         const sorted = sortImagesFirst(clean);
 
         setResolved(sorted);
 
-        // ✅ IMPORTANT:
-        // Bevar nuværende active index hvis muligt (så den ikke hopper tilbage til video)
-        // Hvis det er første gang, eller active er udenfor bounds, så start ved første billede.
         const maxIdx = Math.max(0, sorted.length - 1);
-
         let nextActive = Math.min(active, maxIdx);
 
-        // Hvis vi står på en video (fx index 0 før sort), så start ved første billede (index 0 efter sort)
-        // eller find første billede hvis der mod forventning ligger video først
         const firstImageIdx = sorted.findIndex((x) => x.type === "image");
         const fallbackStart = firstImageIdx >= 0 ? firstImageIdx : 0;
 
-        // Hvis vi reloader samme job og active var 0 før, så vil den ellers lande på 0.
-        // Det er ok (nu er 0 et billede pga. sort). Men hvis active er out of bounds, brug fallbackStart.
         if (active > maxIdx) nextActive = fallbackStart;
 
         setActive(nextActive);
-
-        // Scroll til samme index (eller startindex)
         requestAnimationFrame(() => scrollToIndex(nextActive, false));
       } finally {
         if (alive) setLoading(false);
@@ -186,8 +168,6 @@ export default function RequestMediaCarousel({
     return () => {
       alive = false;
     };
-
-    // ✅ KUN hvis signature ændrer sig (ikke bare fordi parent har reloadet samme data)
   }, [signature, scrollToIndex, items, active]);
 
   if (loading) {
@@ -223,7 +203,7 @@ export default function RequestMediaCarousel({
 
           return (
             <Pressable
-              key={m.id} // ✅ stabil key (path), ikke signed uri
+              key={m.id}
               style={[carouselStyles.slide, { width: w }]}
               onPress={() => onPressMedia?.({ index: idx, item: m, resolved })}
             >

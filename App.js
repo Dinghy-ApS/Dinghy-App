@@ -168,7 +168,7 @@ export default function App() {
                     name="RequestBids"
                     options={{ title: "Bud på opgaven" }}
                     getComponent={() =>
-                      require("./components/boatowners/requests/RequestBidsScreen").default
+                      require("./components/shared/requests/JobDetails/RequestBidsScreen").default
                     }
                   />
 
@@ -177,7 +177,7 @@ export default function App() {
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/JobDetailScreen").default
+                      require("./components/shared/requests/JobDetails/JobDetailScreen").default
                     }
                   />
 
@@ -302,7 +302,7 @@ export default function App() {
                     name="JobDetail"
                     options={{ title: "Jobdetaljer" }}
                     getComponent={() =>
-                      require("./components/mechanics/requests/JobDetailScreen").default
+                      require("./components/shared/requests/JobDetails/JobDetailScreen").default
                     }
                   />
 

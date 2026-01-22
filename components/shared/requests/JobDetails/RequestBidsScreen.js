@@ -1,4 +1,4 @@
-// components/boatowners/requests/RequestBidsScreen.js
+// components/shared/requests/JobDetails/RequestBidsScreen.js
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   View,
@@ -16,15 +16,13 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { supabase } from "../../../../supabase";
+import { getAvailableServices } from "../../../../services/providersService";
+import { softDeleteServiceRequest, rejectBid } from "../../../../services/requestsService";
+import { recommendBid } from "../../../../utils/recommendation/recommendation";
 
-import { supabase } from "../../../supabase";
-import { getAvailableServices } from "../../../services/providersService";
-import { softDeleteServiceRequest, rejectBid } from "../../../services/requestsService";
-import { recommendBid } from "../../../utils/recommendation/recommendation";
-import styles, { sx } from "../../../styles/boatowners/requests/requestBidsStyles";
-
-// ✅ Genbrug RequestImage (samme som mekaniker bruger)
-import RequestImage from "../../mechanics/requests/RequestImage";
+import styles, { sx } from "../../../../styles/shared/requests/requestBidsStyles";
+import RequestImage from "../RequestImage";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -59,73 +57,17 @@ const fmtDate = (iso) => {
   }
 };
 
-function emailToPrettyName(email) {
-  if (!email || typeof email !== "string") return "";
-  const local = email.split("@")[0] || "";
-  if (!local) return "";
-  const cleaned = local
-    .replaceAll(".", " ")
-    .replaceAll("_", " ")
-    .replaceAll("-", " ")
-    .trim();
-  if (!cleaned) return "";
-  return cleaned
-    .split(" ")
-    .filter(Boolean)
-    .map((w) => w.slice(0, 1).toUpperCase() + w.slice(1))
-    .join(" ");
-}
-
 function initialsFromName(name) {
   const s = String(name || "").trim();
   if (!s) return "M";
   const parts = s.split(" ").filter(Boolean);
-  const chars = parts.slice(0, 2).map((x) => x[0]?.toUpperCase()).filter(Boolean);
+  const chars = parts
+    .slice(0, 2)
+    .map((x) => x?.[0]?.toUpperCase())
+    .filter(Boolean);
   return chars.join("") || "M";
 }
 
-const deadlineLabel = (req) => {
-  const t = req?.deadline_type ?? req?.deadlineType;
-  if (!t || String(t).toLowerCase().includes("fleks")) return "Fleksibel";
-
-  try {
-    const raw = req?.deadline_at ?? req?.deadline;
-    const d =
-      raw instanceof Date
-        ? raw
-        : typeof raw === "string"
-        ? new Date(raw)
-        : raw?.toDate
-        ? raw.toDate()
-        : new Date(raw);
-
-    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return String(t);
-    const dateStr = d.toLocaleDateString("da-DK");
-    const lower = String(t).toLowerCase();
-    if (lower.includes("før") || lower.includes("senest")) return `Senest ${dateStr}`;
-    return dateStr;
-  } catch {
-    return String(t);
-  }
-};
-
-/* ---------- Stars ---------- */
-function Stars({ rating }) {
-  const r = Number(rating || 0);
-  if (!r) return <Text style={sx.ratingMuted}>—</Text>;
-
-  const full = Math.floor(r);
-  const half = r - full >= 0.5;
-
-  return (
-    <Text style={sx.ratingText}>
-      {`${"★".repeat(full)}${half ? "½" : ""}`}{" "}
-      <Text style={sx.ratingSub}>{`(${r.toFixed(1)})`}</Text>
-    </Text>
-  );
-}
-
-/* ---------- status helpers ---------- */
 function normalizeStatus(raw) {
   const s = String(raw || "").trim().toLowerCase();
   if (["open"].includes(s)) return "open";
@@ -167,7 +109,6 @@ function statusDisplay(raw) {
   }
 }
 
-/* ---------- service catalog helpers ---------- */
 function flattenLeaves(nodes, acc = []) {
   if (!Array.isArray(nodes)) return acc;
   for (const n of nodes) {
@@ -180,14 +121,62 @@ function flattenLeaves(nodes, acc = []) {
   return acc;
 }
 
-/* ---------- Supabase hydration (MINIMAL SELECT-friendly) ---------- */
+function parseLocation(raw) {
+  if (!raw) return null;
+  if (typeof raw === "object") return raw;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+const deadlineLabel = (req) => {
+  const t = req?.deadline_type ?? req?.deadlineType;
+  if (!t || String(t).toLowerCase().includes("fleks")) return "Fleksibel";
+
+  try {
+    const raw = req?.deadline_at ?? req?.deadline;
+    const d = raw instanceof Date ? raw : new Date(raw);
+
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return String(t);
+
+    const dateStr = d.toLocaleDateString("da-DK");
+    const lower = String(t).toLowerCase();
+    if (lower.includes("før") || lower.includes("senest")) return `Senest ${dateStr}`;
+    return dateStr;
+  } catch {
+    return String(t);
+  }
+};
+
+/* ---------- Stars ---------- */
+function Stars({ rating }) {
+  const r = Number(rating || 0);
+  if (!r) return <Text style={sx.ratingMuted}>—</Text>;
+
+  const full = Math.floor(r);
+  const half = r - full >= 0.5;
+
+  return (
+    <Text style={sx.ratingText}>
+      {`${"★".repeat(full)}${half ? "½" : ""}`}{" "}
+      <Text style={sx.ratingSub}>{`(${r.toFixed(1)})`}</Text>
+    </Text>
+  );
+}
+
+/* ---------- Supabase hydration ---------- */
 function hydrateRequest(row) {
   if (!row) return null;
-
   return {
     ...row,
-    // kompat-lag:
     imageUrl: row.image_url ?? null,
+    location: parseLocation(row.location),
   };
 }
 
@@ -230,8 +219,7 @@ async function getServiceRequest(jobId) {
 }
 
 /**
- * Live listener på bids – vi henter KUN active + accepted
- * (rejected/withdrawn vises aldrig)
+ * Live listener på bids – KUN active + accepted
  */
 function listenBids(jobId, callback) {
   let alive = true;
@@ -296,7 +284,7 @@ async function acceptBidSafe(jobId, bidId) {
 
   const acceptedAtIso = new Date().toISOString();
 
-  // opdater service_requests
+  // update request
   const { error: rErr } = await supabase
     .from("service_requests")
     .update({
@@ -312,10 +300,11 @@ async function acceptBidSafe(jobId, bidId) {
 
   if (rErr) throw rErr;
 
-  // opdater bids
+  // accept bid
   const { error: accErr } = await supabase.from("bids").update({ status: "accepted" }).eq("id", bidId);
   if (accErr) throw accErr;
 
+  // reject others
   await supabase
     .from("bids")
     .update({ status: "rejected" })
@@ -326,16 +315,12 @@ async function acceptBidSafe(jobId, bidId) {
   return true;
 }
 
-/* ---------------------------------------------------------
-   ✅ Provider fetch (KORREKT ift. din SQL)
-   bids.provider_id → profiles.id
-   providers.profile_id → profiles.id
---------------------------------------------------------- */
+/* ---------- Provider fetch ---------- */
 async function fetchProvidersMap(profileIds) {
   const ids = Array.from(new Set((profileIds || []).filter(Boolean).map(String)));
   if (!ids.length) return new Map();
 
-  // ✅ 1) Prøv RPC (bypasser profiles-RLS korrekt)
+  // 1) RPC (best)
   const { data, error } = await supabase.rpc("get_provider_public_summaries", {
     p_profile_ids: ids,
   });
@@ -358,7 +343,7 @@ async function fetchProvidersMap(profileIds) {
     return map;
   }
 
-  // ✅ 2) Fallback: providers (hvis RPC ikke findes endnu)
+  // 2) fallback: providers table
   const { data: provs } = await supabase
     .from("providers")
     .select("profile_id,company_name,rating,rating_sum,rating_count")
@@ -402,11 +387,10 @@ export default function RequestBidsScreen() {
   const [serviceNameById, setServiceNameById] = useState({});
   const providerCache = useRef(new Map()); // provider_id -> summary
 
-  // ✅ Bottom sheet
+  // Bottom sheet
   const [sheetOpen, setSheetOpen] = useState(false);
   const [selectedBid, setSelectedBid] = useState(null);
 
-  // ✅ Custom header
   useEffect(() => {
     navigation?.setOptions?.({ headerShown: false });
   }, [navigation]);
@@ -414,6 +398,7 @@ export default function RequestBidsScreen() {
   /* --- service catalog map --- */
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
         const catalog = await getAvailableServices().catch(() => []);
@@ -425,6 +410,7 @@ export default function RequestBidsScreen() {
         if (alive) setServiceNameById({});
       }
     })();
+
     return () => {
       alive = false;
     };
@@ -443,7 +429,7 @@ export default function RequestBidsScreen() {
 
   const acceptedBidId = useMemo(() => {
     const fromJob = job?.accepted_bid_id ?? null;
-    const fromBids = bids.find((b) => b.accepted)?.id ?? null;
+    const fromBids = (bids || []).find((b) => b.accepted)?.id ?? null;
     return fromJob || fromBids;
   }, [job, bids]);
 
@@ -452,11 +438,11 @@ export default function RequestBidsScreen() {
     return st !== "open" || !!acceptedBidId;
   }, [job, acceptedBidId]);
 
-  // ✅ AI recommendation (kræver provider.name)
+  // AI recommendation
   const ai = useMemo(() => recommendBid(bids || []), [bids]);
   const recommendedId = ai?.bestId;
 
-  // ✅ Sort: “Billigst først” (kan udvides senere)
+  // Sort
   const sortedBids = useMemo(() => {
     const arr = [...(bids || [])];
 
@@ -464,7 +450,7 @@ export default function RequestBidsScreen() {
       if (a.accepted && !b.accepted) return -1;
       if (!a.accepted && b.accepted) return 1;
 
-      // anbefalet først (kun hvis ikke assigned endnu)
+      // recommended first (only while open)
       if (!isNowAssigned) {
         if (a.id === recommendedId && b.id !== recommendedId) return -1;
         if (b.id === recommendedId && a.id !== recommendedId) return 1;
@@ -636,6 +622,7 @@ export default function RequestBidsScreen() {
       Alert.alert("Allerede tildelt", "Opgaven har allerede et accepteret bud.");
       return;
     }
+
     if (normalizeStatus(job?.status || "open") !== "open") {
       Alert.alert("Lukket opgave", "Denne opgave kan ikke længere tildeles.");
       return;
@@ -653,7 +640,6 @@ export default function RequestBidsScreen() {
       setSheetOpen(false);
       setSelectedBid(null);
 
-      // refresh job
       await reloadJob();
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke acceptere bud.");
@@ -696,11 +682,7 @@ export default function RequestBidsScreen() {
     <View>
       {/* Topbar */}
       <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => navigation.goBack()}
-          activeOpacity={0.85}
-        >
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.85}>
           <Ionicons name="chevron-back" size={18} color={styles._iconDark.color} />
         </TouchableOpacity>
 
@@ -854,7 +836,7 @@ export default function RequestBidsScreen() {
             <Text style={styles.avatarText}>{initials}</Text>
           </View>
 
-            <View style={styles.providerCol}>
+          <View style={styles.providerCol}>
             <Text style={styles.providerName} numberOfLines={1}>
               {name}
             </Text>
@@ -862,7 +844,7 @@ export default function RequestBidsScreen() {
             <View style={styles.ratingRow}>
               <Stars rating={rating} />
               {!!reviewCount && (
-                <Text style={styles.reviewCountText}>
+                <Text style={styles.reviewCountText} numberOfLines={1}>
                   {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
                 </Text>
               )}
@@ -907,11 +889,7 @@ export default function RequestBidsScreen() {
               activeOpacity={0.9}
             >
               <View style={styles.btnContent}>
-                <Ionicons
-                  name="checkmark-circle-outline"
-                  size={18}
-                  color={styles._iconOnPrimary.color}
-                />
+                <Ionicons name="checkmark-circle-outline" size={18} color={styles._iconOnPrimary.color} />
                 <Text style={styles.btnPrimaryText}>
                   {busyBidId === b.id ? "Arbejder…" : "Accepter bud"}
                 </Text>
@@ -968,7 +946,7 @@ export default function RequestBidsScreen() {
                 <Text style={styles.sheetAvatarText}>{initialsFromName(name)}</Text>
               </View>
 
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.sheetTitle} numberOfLines={1}>
                   {name}
                 </Text>
@@ -976,11 +954,10 @@ export default function RequestBidsScreen() {
                 <View style={styles.sheetSubRow}>
                   <Stars rating={rating} />
                   {!!reviewCount && (
-  <Text style={styles.reviewCountText} numberOfLines={1}>
-    {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
-  </Text>
-)}
-
+                    <Text style={styles.reviewCountText} numberOfLines={1}>
+                      {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+                    </Text>
+                  )}
                 </View>
               </View>
 
@@ -1023,17 +1000,14 @@ export default function RequestBidsScreen() {
               </View>
             </View>
 
-            {!!b.message ? (
-              <View style={styles.sheetMessageBox}>
-                <Text style={styles.sheetMessageTitle}>Besked</Text>
+            <View style={styles.sheetMessageBox}>
+              <Text style={styles.sheetMessageTitle}>Besked</Text>
+              {!!b.message ? (
                 <Text style={styles.sheetMessageText}>{b.message}</Text>
-              </View>
-            ) : (
-              <View style={styles.sheetMessageBox}>
-                <Text style={styles.sheetMessageTitle}>Besked</Text>
+              ) : (
                 <Text style={styles.sheetMessageEmpty}>Ingen besked</Text>
-              </View>
-            )}
+              )}
+            </View>
 
             {!isNowAssigned ? (
               <View style={{ marginTop: 12 }}>
@@ -1044,11 +1018,7 @@ export default function RequestBidsScreen() {
                   activeOpacity={0.9}
                 >
                   <View style={styles.btnContent}>
-                    <Ionicons
-                      name="checkmark-circle-outline"
-                      size={18}
-                      color={styles._iconOnPrimary.color}
-                    />
+                    <Ionicons name="checkmark-circle-outline" size={18} color={styles._iconOnPrimary.color} />
                     <Text style={styles.btnPrimaryText}>
                       {busyBidId === b.id ? "Arbejder…" : "Accepter bud"}
                     </Text>
@@ -1084,6 +1054,7 @@ export default function RequestBidsScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
+
       <FlatList
         data={visibleBids}
         keyExtractor={(it) => String(it.id)}
