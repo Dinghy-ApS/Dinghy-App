@@ -4,10 +4,10 @@ import { ActivityIndicator, View, Text } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
 
-import { supabase } from "../../../supabase"; // <- roden: supabase.js
+import { supabase } from "../../../supabase";
 import { getProviderProfile } from "../../../services/providersService";
 
 // Requests
@@ -31,12 +31,9 @@ const JobsStack = createNativeStackNavigator();
 const MsgStack = createNativeStackNavigator();
 
 const COLORS = {
-  bg: "#FFFFFF",
-  border: "#E5E7EB",
-  shadow: "rgba(0,0,0,0.12)",
   icon: "#111827",
   labelActive: "#0A84FF",
-  labelInactive: "#9CA3AF",
+  labelInactive: "#6c6666ff",
 };
 
 function isProfileReady(p) {
@@ -44,6 +41,15 @@ function isProfileReady(p) {
   const hasServices = Array.isArray(p?.services) && p.services.length > 0;
   return hasGeo && hasServices;
 }
+
+const withSafeArea =
+  (Comp) =>
+  (props) =>
+    (
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#fff" }}>
+        <Comp {...props} />
+      </SafeAreaView>
+    );
 
 function JobsFeedStack({ initialRouteName }) {
   return (
@@ -53,11 +59,7 @@ function JobsFeedStack({ initialRouteName }) {
         component={StartTakingJobs}
         options={{ headerShown: false }}
       />
-      <JobsStack.Screen
-        name="JobsFeed"
-        component={JobsFeedScreen}
-        options={{ headerShown: false }}
-      />
+      <JobsStack.Screen name="JobsFeed" component={JobsFeedScreen} options={{ headerShown: false }} />
       <JobsStack.Screen
         name="ProviderFilters"
         component={ProviderFiltersHomeScreen}
@@ -90,14 +92,7 @@ function ProviderMessagesStack() {
   );
 }
 
-/**
- * ProviderTabs:
- * - tager gerne `user` prop fra App.js (Supabase user)
- * - fallback: henter selv current user via supabase.auth.getUser()
- */
 export default function ProviderTabs({ user }) {
-  const insets = useSafeAreaInsets();
-
   const [uid, setUid] = useState(user?.id ?? null);
   const [booting, setBooting] = useState(true);
   const [profile, setProfile] = useState(null);
@@ -193,13 +188,39 @@ export default function ProviderTabs({ user }) {
     );
   }
 
+  // --- MATCH OwnerTabs LOOK ---
+  const baseTabBarStyle = {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+
+    height: 74,
+    paddingTop: 8,
+    paddingBottom: 12,
+
+    borderRadius: 0,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+
+    borderTopWidth: 1,
+    borderTopColor: "#E7EDF3",
+
+    backgroundColor: "#FFFFFF",
+
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 0,
+  };
+
   const makeLabel = (text) => ({ focused }) => (
     <Text
       style={{
-        fontSize: 12,
-        fontWeight: focused ? "700" : "600",
-        color: focused ? COLORS.labelActive : COLORS.labelInactive,
+        fontSize: 11,
         marginTop: 2,
+        fontWeight: "600",
+        color: focused ? COLORS.labelActive : COLORS.labelInactive,
       }}
       numberOfLines={1}
     >
@@ -211,36 +232,20 @@ export default function ProviderTabs({ user }) {
     <Ionicons name={name} size={size} color={focused ? COLORS.labelActive : COLORS.icon} />
   );
 
-  const baseTabBarStyle = {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    bottom: Math.max((insets.bottom || 0) - 12, 6),
-    height: 70,
-    paddingTop: 8,
-    paddingBottom: 10,
-    borderRadius: 20,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.shadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 8,
-  };
-
   return (
     <Tab.Navigator
       initialRouteName="JobsFeedTab"
-      sceneContainerStyle={{ paddingBottom: (insets.bottom || 0) + 65 }}
       screenOptions={{
-        headerTitleAlign: "center",
+        headerShown: false,
         tabBarHideOnKeyboard: true,
+
+        tabBarActiveTintColor: "#0a84ff",
+        tabBarInactiveTintColor: "#6c6666ff",
+
+        tabBarLabelStyle: { fontSize: 11, marginTop: 2, fontWeight: "600" },
+        tabBarItemStyle: { paddingVertical: 6 },
+
         tabBarStyle: baseTabBarStyle,
-        tabBarItemStyle: { paddingVertical: 4 },
-        tabBarIconStyle: { marginTop: 2 },
-        tabBarAllowFontScaling: false,
       }}
     >
       <Tab.Screen
@@ -250,7 +255,6 @@ export default function ProviderTabs({ user }) {
           const hideTab = focusedRoute === "StartTakingJobs";
 
           return {
-            headerShown: false,
             title: "Find opgave",
             tabBarLabel: makeLabel("Find opgave"),
             tabBarIcon: renderIcon("search-outline"),
@@ -263,7 +267,7 @@ export default function ProviderTabs({ user }) {
 
       <Tab.Screen
         name="AssignedJobs"
-        component={AssignedJobsScreen}
+        component={withSafeArea(AssignedJobsScreen)}
         options={{
           title: "Mine opgaver",
           tabBarLabel: makeLabel("Mine opgaver"),
@@ -284,7 +288,7 @@ export default function ProviderTabs({ user }) {
 
       <Tab.Screen
         name="ProviderProfile"
-        component={ProviderProfileScreen}
+        component={withSafeArea(ProviderProfileScreen)}
         options={{
           title: "Profil",
           tabBarLabel: makeLabel("Profil"),
