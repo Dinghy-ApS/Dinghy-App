@@ -53,7 +53,7 @@ export default function DeleteAccountSection({ onDeleted, style }) {
   }, [loading, onDeletePressed]);
 
   return (
-    <View style={[styles.container, style]} accessibilityLabel="Faresone – slet konto">
+    <View style={[styles.container, style]} accessibilityLabel="Farezone – slet konto">
       <Text style={styles.title}>Faresone</Text>
       <Text style={styles.desc}>
         Sletning er permanent og kan ikke fortrydes. Alle dine data fjernes.

@@ -1,4 +1,3 @@
-// components/boatowners/requests/OwnerJobsScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SafeAreaView,
@@ -8,17 +7,20 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  TouchableOpacity,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
-import styles from "../../../styles/boatowners/requests/ownerJobsStyles";
-import {
-  listenOwnerRequestsSafe,
-  getRequestsByOwner,
-} from "../../../services/requestsService";
 
+import styles, { COLORS } from "../../../styles/boatowners/requests/ownerJobsStyles";
+
+import { listenOwnerRequestsSafe, getRequestsByOwner } from "../../../services/requestsService";
 import OwnerJobTile from "./OwnerJobTile";
+
+const ACCENT = COLORS.primary;
+const MUTED = COLORS.sub;
 
 /* ---------- Labels (kategorier) ---------- */
 const ROOT_LABELS = {
@@ -428,32 +430,49 @@ export default function OwnerJobsScreen() {
             <View style={styles.topRowSpacer} />
           </View>
 
-          {/* Segment */}
-          <View style={styles.segment}>
-            <Text
-              onPress={() => setTab("open")}
-              style={[
-                styles.segmentBtn,
-                tab === "open" && styles.segmentBtnActive,
-                styles.segmentText,
-                tab === "open" && styles.segmentTextActive,
-              ]}
-            >
-              Åbne ({openJobs.length})
-            </Text>
 
-            <Text
-              onPress={() => setTab("active")}
-              style={[
-                styles.segmentBtn,
-                tab === "active" && styles.segmentBtnActive,
-                styles.segmentText,
-                tab === "active" && styles.segmentTextActive,
-              ]}
-            >
-              I gang ({activeJobs.length})
-            </Text>
-          </View>
+{/* Segment */}
+<View style={styles.segmentWrap}>
+  <View style={styles.segment}>
+<TouchableOpacity
+  activeOpacity={0.85}
+  onPress={() => setTab("open")}
+  style={[styles.segmentBtn, tab === "open" && styles.segmentBtnActive]}
+>
+  <Ionicons
+    name="radio-button-on"
+    size={16}
+    color={tab === "open" ? ACCENT : MUTED}
+    style={styles.segmentIcon}
+  />
+  <Text style={[styles.segmentLabel, tab === "open" && styles.segmentLabelActive]}>
+    Åben
+  </Text>
+  <Text style={[styles.segmentCount, tab === "open" && styles.segmentCountActive]}>
+    {openJobs.length}
+  </Text>
+</TouchableOpacity>
+
+<TouchableOpacity
+  activeOpacity={0.85}
+  onPress={() => setTab("active")}
+  style={[styles.segmentBtn, tab === "active" && styles.segmentBtnActive]}
+>
+  <Ionicons
+    name="time-outline"
+    size={16}
+    color={tab === "active" ? ACCENT : MUTED}
+    style={styles.segmentIcon}
+  />
+  <Text style={[styles.segmentLabel, tab === "active" && styles.segmentLabelActive]}>
+    I gang
+  </Text>
+  <Text style={[styles.segmentCount, tab === "active" && styles.segmentCountActive]}>
+    {activeJobs.length}
+  </Text>
+</TouchableOpacity>
+  </View>
+</View>
         </View>
 
         {isEmptyOpen ? (

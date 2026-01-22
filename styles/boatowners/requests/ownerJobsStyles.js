@@ -1,17 +1,17 @@
 // styles/boatowners/requests/ownerJobsStyles.js
 import { StyleSheet, Platform, Dimensions } from "react-native";
 
-const C = {
+export const COLORS = {
   bg: "#F3F4F6",
   card: "#FFFFFF",
   text: "#111827",
   sub: "#6B7280",
   border: "#E5E7EB",
-
-  primary: "#0a84ff",
+  primary: "#0A84FF",
   success: "#10B981",
-  darkText: "#111827",
 };
+
+const C = COLORS;
 
 const W = Dimensions.get("window").width;
 const TILE_W = Math.min(260, Math.round(W * 0.68));
@@ -44,30 +44,81 @@ export default StyleSheet.create({
     color: C.text,
   },
 
-  /* ---------- Segment (Åbne / I gang) ---------- */
-  segment: {
-    flexDirection: "row",
-    alignSelf: "flex-start",
-    backgroundColor: "#E5E7EB",
-    borderRadius: 14,
-    padding: 4,
-  },
+/* ---------- Segment (Åbne / I gang) ---------- */
+segmentWrap: {
+  width: "100%",
+  alignItems: "center",
+  marginTop: 2,
+},
 
-  segmentBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    overflow: "hidden",
-  },
-  segmentBtnActive: { backgroundColor: "#FFFFFF" },
+segment: {
+  flexDirection: "row",
+  alignSelf: "center",
+  backgroundColor: "#EEF2F7",
+  borderRadius: 999,
+  padding: 4,
+  borderWidth: 1,
+  borderColor: "#DCE3EF",
+  ...Platform.select({
+    ios: {
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 6 },
+    },
+    android: { elevation: 2 },
+    default: { elevation: 2 },
+  }),
+},
 
-  segmentText: {
-    color: "#374151",
-    fontWeight: "900",
-  },
-  segmentTextActive: {
-    color: C.text,
-  },
+segmentBtn: {
+  flexDirection: "row",
+  alignItems: "center",
+  paddingVertical: 9,
+  paddingHorizontal: 14,
+  borderRadius: 999,
+  minWidth: 140,
+  justifyContent: "center",
+},
+
+segmentBtnActive: {
+  backgroundColor: "#FFFFFF",
+  borderWidth: 1,
+  borderColor: "#E5EAF5",
+  ...Platform.select({
+    ios: {
+      shadowColor: "#000",
+      shadowOpacity: 0.08,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 6 },
+    },
+    android: { elevation: 3 },
+    default: { elevation: 3 },
+  }),
+},
+
+segmentIcon: { marginRight: 8 },
+
+segmentLabel: {
+  color: "#4B5563",
+  fontWeight: "900",
+  fontSize: 13,
+},
+
+segmentLabelActive: {
+  color: C.primary, // blå når aktiv
+},
+
+segmentCount: {
+  marginLeft: 6,
+  fontWeight: "900",
+  fontSize: 16,
+  color: C.text,
+},
+
+segmentCountActive: {
+  color: C.primary, // blå når aktiv
+},
 
   /* ---------- Groups list ---------- */
   groupListContent: {
@@ -152,7 +203,7 @@ export default StyleSheet.create({
     fontSize: 11,
     fontWeight: "900",
     textTransform: "uppercase",
-    color: "#111827",
+    color: C.text,
   },
 
   /* ---------- Flex badge overlay ---------- */
@@ -214,7 +265,7 @@ export default StyleSheet.create({
     borderColor: "#D1D5DB",
     borderWidth: 1,
   },
-  tileGhostText: { color: C.darkText, fontWeight: "900" },
+  tileGhostText: { color: C.text, fontWeight: "900" },
 
   tilePrimaryBtn: {
     flex: 1,
@@ -260,7 +311,7 @@ export default StyleSheet.create({
   },
   emptySubtitle: { color: C.sub, textAlign: "center", lineHeight: 18 },
 
-  /* ---------- Status chip colors (genbrugt fra din gamle) ---------- */
+  /* ---------- Status chip colors ---------- */
   chip_open: { borderColor: "#BFDBFE", backgroundColor: "#EFF6FF" },
   chip_assigned: { borderColor: "#FDE68A", backgroundColor: "#FEF3C7" },
   chip_in_progress: { borderColor: "#FCD34D", backgroundColor: "#FEF3C7" },
@@ -277,7 +328,6 @@ export default StyleSheet.create({
   chipDot_reviewed: { backgroundColor: "#8B5CF6" },
   chipDot_unknown: { backgroundColor: "#9CA3AF" },
 
-  /* ---------- Shared btn content row ---------- */
   btnContent: {
     flexDirection: "row",
     alignItems: "center",
@@ -285,9 +335,8 @@ export default StyleSheet.create({
     gap: 8,
   },
 
-  /* ---------- “pseudo tokens” (som du bruger i JS) ---------- */
   _iconMuted: { color: C.sub },
   _iconPrimary: { color: C.primary },
   _iconOnPrimary: { color: "#FFFFFF" },
-  _iconOnDark: { color: C.darkText },
+  _iconOnDark: { color: C.text },
 });
