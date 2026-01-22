@@ -20,6 +20,7 @@ import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../../../supabase";
 import { getBoats } from "../../../services/boatsService";
 import { listenOwnerRequestsSafe } from "../../../services/requestsService";
+import { uploadAvatar, saveAvatarToUserMetadata } from "../../../services/profile/avatarService";
 import styles, { COLORS } from "../../../styles/boatowners/profile/ownerProfileHomeStyles";
 
 const DKK = (n) =>
@@ -228,25 +229,22 @@ export default function OwnerProfileHomeScreen({ navigation }) {
         setUploading(true);
 
         try {
-          const avatarUrl = await uploadAvatarToSupabase(uri);
+  const avatarUrl = await uploadAvatar({ uid, localUri: uri });
 
-          const { error: metaErr } = await supabase.auth.updateUser({
-            data: { ...(user?.user_metadata || {}), avatar_url: avatarUrl },
-          });
-          if (metaErr) throw metaErr;
+  await saveAvatarToUserMetadata(avatarUrl);
 
-          setPhotoURL(avatarUrl);
+  setPhotoURL(avatarUrl);
 
-          const { data: fresh } = await supabase.auth.getUser();
-          setUser(fresh?.user || user);
+  const { data: fresh } = await supabase.auth.getUser();
+  setUser(fresh?.user || user);
 
-          Alert.alert("Profilbillede opdateret", "Dit profilbillede er gemt.");
-        } catch (e) {
-          setPhotoURL(previous || null);
-          throw e;
-        } finally {
-          setUploading(false);
-        }
+  Alert.alert("Profilbillede opdateret", "Dit profilbillede er gemt.");
+} catch (e) {
+  setPhotoURL(previous || null);
+  throw e;
+} finally {
+  setUploading(false);
+}
       };
 
       if (Platform.OS === "ios") {
