@@ -12,19 +12,25 @@ import {
   Pressable,
   Keyboard,
 } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import styles from "../../../../styles/mechanics/requests/requestsfeed/jobsFeedStyles";
 
+const ACCENT = "#0A84FF";
+const MUTED = "#9CA3AF";
+const INK = "#111827";
+
+// Root -> Ionicons
 const ROOT_ICON = {
-  engine: "🛠️",
-  electrical: "⚡️",
-  hull: "🧽",
-  rigging: "⛵️",
-  winter: "❄️",
-  plumbing: "🚰",
-  nav: "📟",
-  cleaning: "🧼",
-  misc: "🧰",
+  engine: "build-outline",
+  electrical: "flash-outline",
+  hull: "boat-outline",
+  rigging: "swap-horizontal-outline",
+  winter: "snow-outline",
+  plumbing: "water-outline",
+  nav: "navigate-outline",
+  cleaning: "sparkles-outline",
+  misc: "briefcase-outline",
 };
 
 const DEFAULTS = {
@@ -67,7 +73,7 @@ export default function JobsSearchModal({
     return unique.map((id) => ({
       id,
       label: rootLabels[id] || id,
-      icon: ROOT_ICON[id] || "🧰",
+      icon: ROOT_ICON[id] || "briefcase-outline",
     }));
   }, [rootLabels]);
 
@@ -85,12 +91,7 @@ export default function JobsSearchModal({
   const resetDraft = () => setDraft(DEFAULTS);
 
   return (
-    <Modal
-      visible={!!visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
+    <Modal visible={!!visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.modalOverlay} onPress={onClose} />
 
       <KeyboardAvoidingView
@@ -101,16 +102,12 @@ export default function JobsSearchModal({
           {/* Top bar */}
           <View style={styles.modalTopBar}>
             <View style={{ flex: 1 }} />
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.modalCloseBtn}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.modalCloseText}>✕</Text>
+            <TouchableOpacity onPress={onClose} style={styles.modalCloseBtn} activeOpacity={0.85}>
+              <Ionicons name="close" size={18} color={INK} />
             </TouchableOpacity>
           </View>
 
-          {/* Summary header (Airbnb-ish) */}
+          {/* Summary header */}
           <View style={styles.modalSummary}>
             <Text style={styles.modalSummaryTitle}>Søg</Text>
             <Text style={styles.modalSummarySub} numberOfLines={1}>
@@ -128,23 +125,24 @@ export default function JobsSearchModal({
               <Text style={styles.modalCardTitle}>Hvor?</Text>
 
               <View style={styles.modalInputRow}>
-                <Text style={styles.modalInputIcon}>🔎</Text>
+                <Ionicons name="search-outline" size={16} color={MUTED} />
                 <TextInput
                   value={draft.where}
                   onChangeText={(t) => setDraft((p) => ({ ...p, where: t }))}
                   placeholder="Søg destinationer / områder"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={MUTED}
                   style={styles.modalInput}
                   returnKeyType="search"
                   onSubmitEditing={Keyboard.dismiss}
                 />
+
                 {!!draft.where?.trim() && (
                   <TouchableOpacity
                     onPress={() => setDraft((p) => ({ ...p, where: "" }))}
                     style={styles.modalMiniClear}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.modalMiniClearText}>✕</Text>
+                    <Ionicons name="close" size={14} color={INK} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -153,14 +151,14 @@ export default function JobsSearchModal({
                 <View style={styles.modalSuggestBlock}>
                   <Text style={styles.modalSuggestTitle}>Foreslåede destinationer</Text>
 
-                  {/* “I nærheden” */}
+                  {/* Nearby */}
                   <TouchableOpacity
                     style={styles.modalSuggestRow}
                     activeOpacity={0.85}
                     onPress={() => setDraft((p) => ({ ...p, where: "" }))}
                   >
                     <View style={styles.modalSuggestIconBox}>
-                      <Text style={styles.modalSuggestIcon}>📍</Text>
+                      <Ionicons name="locate-outline" size={18} color={ACCENT} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.modalSuggestMain}>I nærheden</Text>
@@ -176,7 +174,7 @@ export default function JobsSearchModal({
                       onPress={() => setDraft((p) => ({ ...p, where: label }))}
                     >
                       <View style={styles.modalSuggestIconBox}>
-                        <Text style={styles.modalSuggestIcon}>🏙️</Text>
+                        <Ionicons name="business-outline" size={18} color={ACCENT} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.modalSuggestMain}>{label}</Text>
@@ -192,14 +190,13 @@ export default function JobsSearchModal({
             <View style={styles.modalCard}>
               <View style={styles.modalCardHeaderRow}>
                 <Text style={styles.modalCardTitle}>Hvornår?</Text>
+
                 <TouchableOpacity
                   onPress={() => setDateOpen((v) => !v)}
                   activeOpacity={0.85}
                   style={styles.modalLinkBtn}
                 >
-                  <Text style={styles.modalLinkBtnText}>
-                    {dateOpen ? "Skjul" : "Tilføj dato"}
-                  </Text>
+                  <Text style={styles.modalLinkBtnText}>{dateOpen ? "Skjul" : "Tilføj dato"}</Text>
                 </TouchableOpacity>
               </View>
 
@@ -209,6 +206,12 @@ export default function JobsSearchModal({
                   style={[styles.modalChip, draft.flexOnly && styles.modalChipOn]}
                   activeOpacity={0.85}
                 >
+                  <Ionicons
+                    name="time-outline"
+                    size={16}
+                    color={draft.flexOnly ? ACCENT : "#374151"}
+                    style={{ marginRight: 6 }}
+                  />
                   <Text style={[styles.modalChipText, draft.flexOnly && styles.modalChipTextOn]}>
                     Fleksibel
                   </Text>
@@ -217,12 +220,14 @@ export default function JobsSearchModal({
 
               {dateOpen && (
                 <View style={styles.modalInputRow}>
-                  <Text style={styles.modalInputIcon}>📅</Text>
+                  <Ionicons name="calendar-outline" size={16} color={MUTED} />
                   <TextInput
                     value={draft.deadlineYmd}
-                    onChangeText={(t) => setDraft((p) => ({ ...p, deadlineYmd: t, flexOnly: false }))}
+                    onChangeText={(t) =>
+                      setDraft((p) => ({ ...p, deadlineYmd: t, flexOnly: false }))
+                    }
                     placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={MUTED}
                     style={styles.modalInput}
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -235,7 +240,7 @@ export default function JobsSearchModal({
                       style={styles.modalMiniClear}
                       activeOpacity={0.85}
                     >
-                      <Text style={styles.modalMiniClearText}>✕</Text>
+                      <Ionicons name="close" size={14} color={INK} />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -253,14 +258,22 @@ export default function JobsSearchModal({
               <View style={styles.modalTypesGrid}>
                 {rootOptions.map((r) => {
                   const on = (draft.rootIds || []).includes(r.id);
+
                   return (
                     <TouchableOpacity
                       key={r.id}
-                      onPress={() => setDraft((p) => ({ ...p, rootIds: toggleInArray(p.rootIds, r.id) }))}
+                      onPress={() =>
+                        setDraft((p) => ({ ...p, rootIds: toggleInArray(p.rootIds, r.id) }))
+                      }
                       style={[styles.modalTypePill, on && styles.modalTypePillOn]}
                       activeOpacity={0.85}
                     >
-                      <Text style={styles.modalTypeIcon}>{r.icon}</Text>
+                      <Ionicons
+                        name={r.icon}
+                        size={16}
+                        color={on ? ACCENT : "#374151"}
+                        style={{ marginRight: 6 }}
+                      />
                       <Text style={[styles.modalTypeText, on && styles.modalTypeTextOn]}>
                         {r.label}
                       </Text>
@@ -275,6 +288,7 @@ export default function JobsSearchModal({
                   activeOpacity={0.85}
                   onPress={() => setDraft((p) => ({ ...p, rootIds: [] }))}
                 >
+                  <Ionicons name="trash-outline" size={16} color={INK} style={{ marginRight: 8 }} />
                   <Text style={styles.modalSmallGhostText}>Ryd typer</Text>
                 </TouchableOpacity>
               )}

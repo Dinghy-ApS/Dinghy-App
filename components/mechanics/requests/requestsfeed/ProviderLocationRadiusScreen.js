@@ -1,4 +1,4 @@
-// /components/mechanics/ProviderLocationRadiusScreen.js
+// components/mechanics/requests/requestsfeed/ProviderLocationRadiusScreen.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -9,19 +9,23 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  ScrollView,
+  Keyboard,
 } from "react-native";
 import Slider from "@react-native-community/slider";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supabase } from "../../../../supabase";
 import styles, { sliderColors } from "../../../../styles/mechanics/requests/startTakingJobsStyles";
 import { getProviderProfile, saveProviderProfile } from "../../../../services/providersService";
 
 export default function ProviderLocationRadiusScreen({ navigation, route }) {
-  // Supabase user id
-  const [uid, setUid] = useState(null);
+  const insets = useSafeAreaInsets();
 
+  const [uid, setUid] = useState(null);
   const [km, setKm] = useState(30);
   const [address, setAddress] = useState("");
   const [saving, setSaving] = useState(false);
@@ -70,13 +74,12 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
         const p = await getProviderProfile(uid);
         if (!alive || !p) return;
 
-        // understøt både snake_case og camelCase (i tilfælde af blanding under migration)
         const kRaw = p?.willing_to_travel_km ?? p?.willingToTravelKm ?? 30;
         const k = Number.isFinite(Number(kRaw)) ? Number(kRaw) : 30;
         if (alive) setKm(k);
 
         const addr = p?.base_address ?? p?.baseAddress ?? "";
-        if (alive && addr) setAddress(String(addr));
+        if (alive) setAddress(String(addr || ""));
 
         const g = p?.geo || null;
         if (alive && g?.lat && g?.lng) {
@@ -127,6 +130,8 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
   }, [navigation, picked]);
 
   const onSave = useCallback(async () => {
+    Keyboard.dismiss();
+
     if (!uid) {
       Alert.alert("Ikke logget ind", "Log ind først.");
       return;
@@ -162,11 +167,10 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
 
       setGeocoding(false);
 
-      // Gem i providers (Supabase). Match jeres nuværende schema (snake_case)
       await saveProviderProfile(uid, {
         willing_to_travel_km: Math.round(km),
         base_address: (picked?.label || address || "").trim(),
-        geo: homeGeo, // jsonb
+        geo: homeGeo,
         active: true,
       });
 
@@ -185,70 +189,100 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
       style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={styles.container}>
-        <Text style={styles.stepLabel}>Sted</Text>
-        <Text style={styles.header}>Hvor kan du udføre opgaver?</Text>
-        <Text style={styles.subheader}>Jeg er villig til at rejse op til {kmLabel}</Text>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: (insets.bottom || 0) + 110 }, // ✅ altid plads til CTA
+        ]}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.stepLabel}>Sted</Text>
+          <Text style={styles.headerTitle}>Hvor kan du udføre opgaver?</Text>
+          <Text style={styles.subheader}>Jeg er villig til at rejse op til {kmLabel}</Text>
+        </View>
 
-        <Slider
-          value={km}
-          onValueChange={setKm}
-          minimumValue={0}
-          maximumValue={200}
-          step={1}
-          minimumTrackTintColor={sliderColors.minimumTrack}
-          maximumTrackTintColor={sliderColors.maximumTrack}
-          thumbTintColor={sliderColors.thumb}
-          disabled={saving}
-          accessibilityLabel="Maksimal afstand i kilometer"
-        />
+        {/* Card */}
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Maks afstand</Text>
+            <View style={styles.kmPill}>
+              <Text style={styles.kmPillText}>{kmLabel}</Text>
+            </View>
+          </View>
 
-        <Text style={styles.label}>Din adresse (eller vælg på kort)</Text>
-        <View style={styles.inputWrapper}>
-          <TextInput
-            placeholder="Fx Howitzvej 60, 2000 Frederiksberg"
-            value={address}
-            onChangeText={setAddress}
-            autoCapitalize="none"
-            style={styles.input}
-            returnKeyType="done"
-            editable={!saving}
+          <Slider
+            value={km}
+            onValueChange={setKm}
+            minimumValue={0}
+            maximumValue={200}
+            step={1}
+            minimumTrackTintColor={sliderColors.minimumTrack}
+            maximumTrackTintColor={sliderColors.maximumTrack}
+            thumbTintColor={sliderColors.thumb}
+            disabled={saving}
+            accessibilityLabel="Maksimal afstand i kilometer"
           />
         </View>
 
-        <TouchableOpacity
-          onPress={openMap}
-          style={styles.mapBtn}
-          activeOpacity={0.85}
-          disabled={saving}
-        >
-          <Text style={styles.mapBtnText}>
-            {picked ? "Redigér placering på kort" : "Vælg på kort"}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.card}>
+          <Text style={styles.label}>Din adresse</Text>
 
-        {picked?.label ? <Text style={styles.pickedLabel}>Valgt: {picked.label}</Text> : null}
-
-        {geocoding && (
-          <View style={styles.geoRow}>
-            <ActivityIndicator />
-            <Text style={styles.geoText}>Finder position for adressen…</Text>
+          <View style={styles.inputRow}>
+            <Ionicons name="location-outline" size={18} color={styles._primary.color} />
+            <TextInput
+              placeholder="Fx Howitzvej 60, 2000 Frederiksberg"
+              value={address}
+              onChangeText={setAddress}
+              autoCapitalize="none"
+              style={styles.input}
+              returnKeyType="done"
+              editable={!saving}
+              placeholderTextColor="#9CA3AF"
+              onSubmitEditing={Keyboard.dismiss}
+            />
           </View>
-        )}
 
-        <View style={{ flex: 1 }} />
+          <TouchableOpacity
+            onPress={openMap}
+            style={styles.mapBtn}
+            activeOpacity={0.85}
+            disabled={saving}
+          >
+            <Ionicons name="map-outline" size={18} color="#fff" />
+            <Text style={styles.mapBtnText}>
+              {picked ? "Redigér placering på kort" : "Vælg på kort"}
+            </Text>
+          </TouchableOpacity>
 
+          {picked?.label ? (
+            <View style={styles.pickedRow}>
+              <Ionicons name="checkmark-circle" size={16} color={styles._primary.color} />
+              <Text style={styles.pickedLabel} numberOfLines={2}>
+                Valgt: {picked.label}
+              </Text>
+            </View>
+          ) : null}
+
+          {geocoding && (
+            <View style={styles.geoRow}>
+              <ActivityIndicator />
+              <Text style={styles.geoText}>Finder position for adressen…</Text>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      {/* Sticky bottom actions */}
+      <View style={[styles.bottomBar, { paddingBottom: (insets.bottom || 0) + 12 }]}>
         <TouchableOpacity
           onPress={onSave}
           disabled={saving}
           style={[styles.nextBtn, saving && { opacity: 0.7 }]}
           activeOpacity={0.85}
         >
-          {saving ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.nextBtnText}>Gem</Text>
-          )}
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.nextBtnText}>Gem</Text>}
         </TouchableOpacity>
 
         <TouchableOpacity

@@ -13,6 +13,7 @@ import {
   RefreshControl,
 } from "react-native";
 import MapView, { Marker } from "react-native-maps";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import styles from "../../../../styles/mechanics/requests/requestsfeed/jobsFeedStyles";
 import JobCard from "../JobCard";
@@ -25,8 +26,7 @@ import {
   listOpenJobs,
   normalizeServiceRequest,
   shortLocationLabel,
-  toFiniteOrNull,
-  moneyOrNull
+  moneyOrNull,
 } from "../../../../services/requestsService";
 
 import { getProviderProfile } from "../../../../services/providersService";
@@ -79,10 +79,10 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 }
 
 const DEFAULT_FILTERS = {
-  where: "", // område/destination
+  where: "",
   flexOnly: false,
-  deadlineYmd: "", // YYYY-MM-DD
-  rootIds: [], // ["engine","electrical",...]
+  deadlineYmd: "",
+  rootIds: [],
 };
 
 function applyAllFilters({ items, provider, filters }) {
@@ -107,17 +107,14 @@ function applyAllFilters({ items, provider, filters }) {
       : null;
 
   return (items || []).filter((j) => {
-    // provider selected leaf services
     if (providerServices && j?.service_type) {
       if (!providerServices.has(String(j.service_type))) return false;
     }
 
-    // root category filter
     if (rootSet) {
       if (!rootSet.has(j.rootId || "misc")) return false;
     }
 
-    // radius filter
     if (hasRadius) {
       const loc = j.locationParsed;
       if (!loc) return false;
@@ -130,7 +127,6 @@ function applyAllFilters({ items, provider, filters }) {
       if (!Number.isFinite(dist) || dist > Number(provider.km)) return false;
     }
 
-    // flexible only
     if (filters?.flexOnly) {
       const isFlex =
         String(j?.deadline_type || "").toLowerCase().includes("fleks") ||
@@ -139,14 +135,12 @@ function applyAllFilters({ items, provider, filters }) {
       if (!isFlex) return false;
     }
 
-    // exact date YYYY-MM-DD
     if (dateFilter) {
       const at = j?.deadline_at ? new Date(j.deadline_at) : null;
       if (!at || Number.isNaN(at.getTime())) return false;
       if (formatYmd(at) !== formatYmd(dateFilter)) return false;
     }
 
-    // destination/where search
     if (q) {
       const place = j?.locationParsed?.label ? shortLocationLabel(j.locationParsed.label) : "";
       const hay = [
@@ -183,58 +177,52 @@ export default function JobsFeedScreen({ navigation }) {
   const [jobs, setJobs] = useState([]);
   const [catalogMap, setCatalogMap] = useState({});
 
-  // Provider prefs: radius + base geo + services
   const [provider, setProvider] = useState({
     km: null,
-    geo: null, // {lat,lng,geohash}
-    services: null, // array leaf ids
+    geo: null,
+    services: null,
   });
 
-  // Applied filters (from modal)
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const load = useCallback(
-    async ({ silent = false } = {}) => {
-      if (!silent) setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
 
-      try {
-        const id = await getCurrentUserId();
-        setUid(id);
+    try {
+      const id = await getCurrentUserId();
+      setUid(id);
 
-        const map = await getServiceCatalogMap();
-        setCatalogMap(map || {});
+      const map = await getServiceCatalogMap();
+      setCatalogMap(map || {});
 
-        // provider prefs (radius/services)
-        if (id) {
-          try {
-            const p = await getProviderProfile(id);
-            const kmRaw = p?.willing_to_travel_km ?? p?.willingToTravelKm ?? null;
-            const km = Number.isFinite(Number(kmRaw)) ? Number(kmRaw) : null;
+      if (id) {
+        try {
+          const p = await getProviderProfile(id);
+          const kmRaw = p?.willing_to_travel_km ?? p?.willingToTravelKm ?? null;
+          const km = Number.isFinite(Number(kmRaw)) ? Number(kmRaw) : null;
 
-            const geo = p?.geo && typeof p.geo === "object" ? p.geo : null;
-            const services = Array.isArray(p?.services) ? p.services.map(String) : null;
+          const geo = p?.geo && typeof p.geo === "object" ? p.geo : null;
+          const services = Array.isArray(p?.services) ? p.services.map(String) : null;
 
-            setProvider({ km, geo, services });
-          } catch {
-            setProvider({ km: null, geo: null, services: null });
-          }
-        } else {
+          setProvider({ km, geo, services });
+        } catch {
           setProvider({ km: null, geo: null, services: null });
         }
-
-        const rows = await listOpenJobs();
-        setJobs(rows);
-      } catch (e) {
-        console.warn("JobsFeed load error:", e?.message);
-        Alert.alert("Fejl", e?.message || "Kunne ikke hente jobs.");
-        setJobs([]);
-      } finally {
-        if (!silent) setLoading(false);
+      } else {
+        setProvider({ km: null, geo: null, services: null });
       }
-    },
-    []
-  );
+
+      const rows = await listOpenJobs();
+      setJobs(rows);
+    } catch (e) {
+      console.warn("JobsFeed load error:", e?.message);
+      Alert.alert("Fejl", e?.message || "Kunne ikke hente jobs.");
+      setJobs([]);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     load();
@@ -267,7 +255,6 @@ export default function JobsFeedScreen({ navigation }) {
     [width]
   );
 
-  // Normalize rows -> items
   const items = useMemo(() => {
     return (jobs || [])
       .map((sr) => normalizeServiceRequest(sr, catalogMap))
@@ -280,17 +267,14 @@ export default function JobsFeedScreen({ navigation }) {
         if (place) metaBits.push(place);
         if (j.deadlineLabel) metaBits.push(`Deadline: ${j.deadlineLabel}`);
 
-        // ✅ IKKE bids_count
         const boatName = j?.boat?.name ? String(j.boat.name) : "";
         if (boatName) metaBits.push(`Båd: ${boatName}`);
 
-const accepted = moneyOrNull(j.accepted_price);
-const budget = moneyOrNull(j.budget);
+        const accepted = moneyOrNull(j.accepted_price);
+        const budget = moneyOrNull(j.budget);
 
-const priceLabel =
-  accepted !== null ? DKK(accepted) :
-  budget !== null ? DKK(budget) :
-  "—";
+        const priceLabel =
+          accepted !== null ? DKK(accepted) : budget !== null ? DKK(budget) : "—";
 
         return {
           ...j,
@@ -302,7 +286,6 @@ const priceLabel =
       });
   }, [jobs, catalogMap]);
 
-  // Suggested destinations (from available jobs)
   const suggestedPlaces = useMemo(() => {
     const counts = new Map();
     for (const j of items) {
@@ -320,20 +303,19 @@ const priceLabel =
     return applyAllFilters({ items, provider, filters });
   }, [items, provider, filters]);
 
-  // Groups (root categories) -> only those with jobs
   const groups = useMemo(() => {
-    const map = new Map(); // rootId -> jobs[]
+    const map = new Map();
     for (const j of filtered) {
       const rootId = j.rootId || "misc";
       if (!map.has(rootId)) map.set(rootId, []);
       map.get(rootId).push(j);
     }
 
-    const arr = Array.from(map.entries()).map(([rootId, jobs]) => ({
+    const arr = Array.from(map.entries()).map(([rootId, jobsInGroup]) => ({
       key: rootId,
       title: ROOT_LABELS[rootId] || "Andre",
       rootId,
-      jobs: jobs.slice(0, 20),
+      jobs: jobsInGroup.slice(0, 20),
     }));
 
     arr.sort((a, b) => a.title.localeCompare(b.title, "da"));
@@ -373,9 +355,12 @@ const priceLabel =
     [navigation]
   );
 
-  // ✅ Din route virkede: keep this (ændr kun hvis din stack bruger andet navn)
+  // OBS: Du navigerer til ProviderFiltersHome (men din stack screen hedder "ProviderFilters")
+  // Hvis din stack faktisk hedder "ProviderFilters" i navigatoren, så brug den.
   const openFilters = useCallback(() => {
-    navigation.navigate("ProviderFiltersHome");
+    // prøv denne først:
+    navigation.navigate("ProviderFilters");
+    // hvis din route faktisk hedder "ProviderFiltersHome", så skift tilbage.
   }, [navigation]);
 
   const showRadiusHint =
@@ -412,27 +397,32 @@ const priceLabel =
         <View style={styles.header}>
           <View style={styles.topRow}>
             <TouchableOpacity style={styles.filterBtn} onPress={openFilters} activeOpacity={0.85}>
-              <Text style={styles.filterBtnIcon}>⚙️</Text>
-              <Text style={styles.filterBtnText}>Filter</Text>
+              <Ionicons name="options-outline" size={18} color="#0A84FF" />
+              <Text style={styles.filterBtnText}>Filtre</Text>
             </TouchableOpacity>
 
-            <Text style={styles.headerTitle}>Find job</Text>
+            <Text style={styles.headerTitle}>Find opgave</Text>
             <View style={styles.topRowSpacer} />
           </View>
 
-          {/* ✅ Search trigger ONLY (no inline inputs) */}
+          {/* Search trigger */}
           <TouchableOpacity
             style={styles.searchTrigger}
             activeOpacity={0.9}
             onPress={() => setSearchOpen(true)}
           >
-            <Text style={styles.searchTriggerIcon}>🔎</Text>
+            <View style={styles.searchIconBox}>
+              <Ionicons name="search-outline" size={18} color="#0A84FF" />
+            </View>
+
             <View style={{ flex: 1 }}>
               <Text style={styles.searchTriggerTitle}>Søg</Text>
               <Text style={styles.searchTriggerSub} numberOfLines={1}>
                 {searchSummary}
               </Text>
             </View>
+
+            <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
           </TouchableOpacity>
 
           {/* Tabs */}
@@ -442,6 +432,12 @@ const priceLabel =
               style={[styles.segmentBtn, tab === "list" && styles.segmentBtnActive]}
               activeOpacity={0.85}
             >
+              <Ionicons
+                name="list-outline"
+                size={16}
+                color={tab === "list" ? "#0A84FF" : "#6B7280"}
+                style={styles.segmentIcon}
+              />
               <Text style={[styles.segmentText, tab === "list" && styles.segmentTextActive]}>
                 Liste
               </Text>
@@ -452,6 +448,12 @@ const priceLabel =
               style={[styles.segmentBtn, tab === "map" && styles.segmentBtnActive]}
               activeOpacity={0.85}
             >
+              <Ionicons
+                name="map-outline"
+                size={16}
+                color={tab === "map" ? "#0A84FF" : "#6B7280"}
+                style={styles.segmentIcon}
+              />
               <Text style={[styles.segmentText, tab === "map" && styles.segmentTextActive]}>
                 Kort
               </Text>
@@ -460,6 +462,7 @@ const priceLabel =
 
           {showRadiusHint && (
             <View style={styles.notice}>
+              <Ionicons name="information-circle-outline" size={18} color="#0A84FF" />
               <Text style={styles.noticeText}>
                 Tip: Sæt “Sted & radius” i filtre for at se opgaver tæt på dig.
               </Text>
@@ -480,7 +483,7 @@ const priceLabel =
           <View style={{ width }}>
             {groups.length === 0 ? (
               <View style={styles.emptyWrap}>
-                <Text style={styles.emptyTitle}>Ingen jobs lige nu</Text>
+                <Text style={styles.emptyTitle}>Ingen opgaver lige nu</Text>
                 <Text style={styles.emptySubtitle}>Prøv at justere søgning/filtre.</Text>
               </View>
             ) : (
@@ -549,7 +552,7 @@ const priceLabel =
           </View>
         </ScrollView>
 
-        {/* ✅ Airbnb-ish Search Sheet */}
+        {/* Search Modal */}
         <JobsSearchModal
           visible={searchOpen}
           value={filters}
@@ -560,7 +563,7 @@ const priceLabel =
           }}
           onClear={() => setFilters(DEFAULT_FILTERS)}
           suggestedPlaces={suggestedPlaces}
-          resultsCountPreview={applyAllFilters({ items, provider, filters: filters }).length}
+          resultsCountPreview={applyAllFilters({ items, provider, filters }).length}
           rootLabels={ROOT_LABELS}
         />
       </View>

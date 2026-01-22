@@ -1,13 +1,13 @@
-// /components/mechanics/ProviderFiltersHomeScreen.js
+// components/mechanics/requests/requestsfeed/ProviderFiltersHomeScreen.js
 import React, { useCallback } from "react";
-import { View, Text, TouchableOpacity, Alert } from "react-native";
-import styles from "../../../../styles/mechanics/requests/requestsfeed/providerFiltersHomeStyles";
+import { View, Text, TouchableOpacity, Alert, ScrollView } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { supabase } from "../../../../supabase";
+import styles, { COLORS } from "../../../../styles/mechanics/requests/requestsfeed/providerFiltersHomeStyles";
 
 export default function ProviderFiltersHomeScreen({ navigation }) {
   const go = useCallback(
     async (screenName) => {
-      // Safety: hvis session er væk (fx efter logout), så send til login
       try {
         const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
@@ -29,25 +29,56 @@ export default function ProviderFiltersHomeScreen({ navigation }) {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.title}>Filtre</Text>
+      <View style={styles.header}>
+        <Text style={styles.title}>Filtre</Text>
+        <Text style={styles.subtitle}>Justér hvad du vil se i feed’et.</Text>
+      </View>
 
-      <TouchableOpacity
-        onPress={() => go("ProviderLocationRadius")}
-        style={styles.card}
-        activeOpacity={0.85}
-      >
-        <Text style={styles.cardTitle}>Sted & radius</Text>
-        <Text style={styles.cardSub}>Vælg baseplacering og hvor langt du vil køre.</Text>
-      </TouchableOpacity>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <TouchableOpacity
+          onPress={() => go("ProviderLocationRadius")}
+          style={styles.card}
+          activeOpacity={0.9}
+        >
+          <View style={styles.cardLeft}>
+            <View style={styles.iconBox}>
+              <Ionicons name="location-outline" size={18} color={COLORS.primary} />
+            </View>
 
-      <TouchableOpacity
-        onPress={() => go("ProviderJobTypes")}
-        style={styles.card}
-        activeOpacity={0.85}
-      >
-        <Text style={styles.cardTitle}>Typer af opgaver</Text>
-        <Text style={styles.cardSub}>Vælg hvilke ydelser du vil se jobs for.</Text>
-      </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>Sted & radius</Text>
+              <Text style={styles.cardSub}>
+                Vælg baseplacering og hvor langt du vil køre.
+              </Text>
+            </View>
+          </View>
+
+          <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => go("ProviderJobTypes")}
+          style={styles.card}
+          activeOpacity={0.9}
+        >
+          <View style={styles.cardLeft}>
+            <View style={styles.iconBox}>
+              <Ionicons name="construct-outline" size={18} color={COLORS.primary} />
+            </View>
+
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>Typer af opgaver</Text>
+              <Text style={styles.cardSub}>
+                Vælg hvilke ydelser du vil se jobs for.
+              </Text>
+            </View>
+          </View>
+
+          <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+        </TouchableOpacity>
+
+        <View style={{ height: 110 }} />
+      </ScrollView>
     </View>
   );
 }

@@ -7,8 +7,9 @@ const COLORS = {
   text: "#111827",
   sub: "#6B7280",
   border: "#E5E7EB",
-  accent: "#184E6E",
-  accent2: "#0B5FA5",
+
+  // ✅ App-blå
+  primary: "#0A84FF",
 };
 
 const W = Dimensions.get("window").width;
@@ -29,7 +30,7 @@ export default StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingTop: Platform.OS === "android" ? 10 : 6, // ✅ lidt længere ned (som du bad om)
+    paddingTop: Platform.OS === "android" ? 10 : 6,
     marginBottom: 10,
   },
 
@@ -52,10 +53,9 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  filterBtnIcon: { fontSize: 14 },
-  filterBtnText: { color: COLORS.accent2, fontWeight: "900" },
+  filterBtnText: { color: COLORS.primary, fontWeight: "900" },
 
-  /* ✅ Search trigger (no inputs on feed) */
+  /* ✅ Search trigger */
   searchTrigger: {
     flexDirection: "row",
     alignItems: "center",
@@ -63,8 +63,8 @@ export default StyleSheet.create({
     backgroundColor: "#fff",
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 999,
-    paddingHorizontal: 14,
+    borderRadius: 18,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     marginBottom: 10,
     ...Platform.select({
@@ -78,10 +78,22 @@ export default StyleSheet.create({
       default: {},
     }),
   },
-  searchTriggerIcon: { fontSize: 16 },
+
+  searchIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: "#EEF6FF",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#D7E9FF",
+  },
+
   searchTriggerTitle: { color: COLORS.text, fontWeight: "900", fontSize: 14 },
   searchTriggerSub: { color: COLORS.sub, fontWeight: "700", marginTop: 1 },
 
+  /* ✅ Segment (Liste/Kort) */
   segment: {
     flexDirection: "row",
     alignSelf: "flex-start",
@@ -90,23 +102,31 @@ export default StyleSheet.create({
     padding: 4,
   },
   segmentBtn: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 12,
   },
   segmentBtnActive: { backgroundColor: "#FFFFFF" },
+
+  segmentIcon: { marginRight: 8 },
+
   segmentText: { color: "#374151", fontWeight: "800" },
-  segmentTextActive: { color: COLORS.text },
+  segmentTextActive: { color: COLORS.primary },
 
   notice: {
     marginTop: 10,
-    backgroundColor: "#E6F2FF",
+    backgroundColor: "#EEF6FF",
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#CFE6FF",
+    borderColor: "#D7E9FF",
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "flex-start",
   },
-  noticeText: { color: "#0B5FA5", fontWeight: "800", lineHeight: 18 },
+  noticeText: { color: "#0B5FA5", fontWeight: "800", lineHeight: 18, flex: 1 },
 
   groupListContent: {
     paddingTop: 8,
@@ -179,7 +199,7 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  tileBadgeText: { fontWeight: "900", color: "#0B5FA5", fontSize: 12 },
+  tileBadgeText: { fontWeight: "900", color: COLORS.primary, fontSize: 12 },
 
   tileTitle: {
     marginTop: 10,
@@ -245,7 +265,7 @@ export default StyleSheet.create({
   emptySubtitle: { color: COLORS.sub, textAlign: "center", lineHeight: 18 },
 
   /* =========================================================
-     ✅ Airbnb-ish Search Modal / Sheet
+     ✅ MODAL STYLES (til JobsSearchModal.js)
      ========================================================= */
   modalOverlay: {
     position: "absolute",
@@ -297,7 +317,6 @@ export default StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  modalCloseText: { fontWeight: "900", color: COLORS.text, fontSize: 16 },
 
   modalSummary: {
     paddingHorizontal: 16,
@@ -347,7 +366,7 @@ export default StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  modalInputIcon: { fontSize: 14 },
+
   modalInput: { flex: 1, color: COLORS.text, fontWeight: "700" },
 
   modalMiniClear: {
@@ -360,7 +379,6 @@ export default StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  modalMiniClearText: { fontWeight: "900", color: COLORS.sub },
 
   modalSuggestBlock: { marginTop: 12 },
   modalSuggestTitle: { color: COLORS.sub, fontWeight: "800", marginBottom: 8 },
@@ -378,18 +396,20 @@ export default StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: "#EEF6FF",
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: "#D7E9FF",
     alignItems: "center",
     justifyContent: "center",
   },
-  modalSuggestIcon: { fontSize: 18 },
+
   modalSuggestMain: { fontWeight: "900", color: COLORS.text, fontSize: 16 },
   modalSuggestSub: { color: COLORS.sub, fontWeight: "700", marginTop: 2 },
 
   modalChipRow: { flexDirection: "row", gap: 10, marginBottom: 6 },
   modalChip: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 999,
@@ -397,9 +417,9 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  modalChipOn: { backgroundColor: "#E6F1F8", borderColor: "#BBD7EA" },
+  modalChipOn: { backgroundColor: "#EEF6FF", borderColor: "#D7E9FF" },
   modalChipText: { color: "#374151", fontWeight: "800" },
-  modalChipTextOn: { color: COLORS.accent2 },
+  modalChipTextOn: { color: COLORS.primary },
 
   modalHint: { marginTop: 8, color: COLORS.sub, fontWeight: "700", lineHeight: 18 },
 
@@ -408,10 +428,10 @@ export default StyleSheet.create({
     flexWrap: "wrap",
     gap: 10,
   },
+
   modalTypePill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 999,
@@ -419,10 +439,10 @@ export default StyleSheet.create({
     borderColor: COLORS.border,
     backgroundColor: "#fff",
   },
-  modalTypePillOn: { backgroundColor: "#E6F1F8", borderColor: "#BBD7EA" },
-  modalTypeIcon: { fontSize: 14 },
+
+  modalTypePillOn: { backgroundColor: "#EEF6FF", borderColor: "#D7E9FF" },
   modalTypeText: { fontWeight: "800", color: "#374151" },
-  modalTypeTextOn: { color: COLORS.accent2 },
+  modalTypeTextOn: { color: COLORS.primary },
 
   modalSmallGhost: {
     marginTop: 10,
@@ -433,6 +453,8 @@ export default StyleSheet.create({
     backgroundColor: "#F3F4F6",
     borderWidth: 1,
     borderColor: COLORS.border,
+    flexDirection: "row",
+    alignItems: "center",
   },
   modalSmallGhostText: { fontWeight: "800", color: "#374151" },
 
@@ -453,19 +475,14 @@ export default StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
   },
-  modalClearText: {
-    color: COLORS.text,
-    fontWeight: "900",
-    textDecorationLine: "underline",
-  },
+  modalClearText: { color: COLORS.text, fontWeight: "900", textDecorationLine: "underline" },
 
   modalApplyBtn: {
-  flex: 1,
-  backgroundColor: COLORS.accent2, 
-  paddingVertical: 14,
-  borderRadius: 16,
-  alignItems: "center",
-},
-
+    flex: 1,
+    backgroundColor: COLORS.primary,
+    paddingVertical: 14,
+    borderRadius: 16,
+    alignItems: "center",
+  },
   modalApplyText: { color: "#fff", fontWeight: "900", fontSize: 16 },
 });
