@@ -160,119 +160,110 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     }
   }
 
-  async function pickFromLibrary() {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.");
-      return null;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
-    });
-    if (res.canceled) return null;
-    return res.assets?.[0]?.uri || null;
+ // --- avatar upload helpers (REPLACEMENT) ---
+async function pickFromLibrary() {
+  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (status !== "granted") {
+    Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.");
+    return null;
   }
 
-  async function takePhoto() {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
-      return null;
-    }
-    const res = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      quality: 0.85,
-      aspect: [1, 1],
-    });
-    if (res.canceled) return null;
-    return res.assets?.[0]?.uri || null;
-  }
+  const res = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 0.9,
+  });
 
-  async function uploadAvatarToSupabase(localUri) {
-    if (!uid) throw new Error("Ikke logget ind.");
-    const ext = guessExtFromUri(localUri);
-    const contentType = `image/${ext === "jpg" ? "jpeg" : ext}`;
-
-    const res = await fetch(localUri);
-    const arrayBuffer = await res.arrayBuffer();
-
-    const filePath = `${uid}/avatar.${ext}`;
-    const { error: upErr } = await supabase.storage.from("avatars").upload(filePath, arrayBuffer, {
-      contentType,
-      upsert: true,
-    });
-    if (upErr) throw upErr;
-
-    const { data: pub } = supabase.storage.from("avatars").getPublicUrl(filePath);
-    const url = pub?.publicUrl || null;
-    if (!url) throw new Error("Kunne ikke hente public URL til avatar.");
-
-    return `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
-  }
-
-  async function handlePickAvatar() {
-    if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
-      return;
-    }
-
-    try {
-      const chooseAndHandle = async (source) => {
-        const uri = source === "camera" ? await takePhoto() : await pickFromLibrary();
-        if (!uri) return;
-
-        const previous = photoURL;
-        setPhotoURL(uri);
-        setUploading(true);
-
-        try {
-  const avatarUrl = await uploadAvatar({ uid, localUri: uri });
-
-  await saveAvatarToUserMetadata(avatarUrl);
-
-  setPhotoURL(avatarUrl);
-
-  const { data: fresh } = await supabase.auth.getUser();
-  setUser(fresh?.user || user);
-
-  Alert.alert("Profilbillede opdateret", "Dit profilbillede er gemt.");
-} catch (e) {
-  setPhotoURL(previous || null);
-  throw e;
-} finally {
-  setUploading(false);
+  if (res.canceled) return null;
+  return res.assets?.[0]?.uri || null;
 }
-      };
 
-      if (Platform.OS === "ios") {
-        ActionSheetIOS.showActionSheetWithOptions(
-          { options: ["Tag billede", "Vælg fra arkiv", "Annullér"], cancelButtonIndex: 2 },
-          (btn) => {
-            if (btn === 0) chooseAndHandle("camera");
-            else if (btn === 1) chooseAndHandle("library");
-          }
-        );
-      } else {
-        Alert.alert(
-          "Vælg kilde",
-          undefined,
-          [
-            { text: "Tag billede", onPress: () => chooseAndHandle("camera") },
-            { text: "Vælg fra arkiv", onPress: () => chooseAndHandle("library") },
-            { text: "Annullér", style: "cancel" },
-          ],
-          { cancelable: true }
-        );
-      }
-    } catch (e) {
-      console.error(e);
-      Alert.alert("Fejl", e?.message || "Kunne ikke opdatere profilbilledet.");
-      setUploading(false);
-    }
+async function takePhoto() {
+  const perm = await ImagePicker.requestCameraPermissionsAsync();
+  if (!perm.granted) {
+    Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
+    return null;
   }
+
+  const res = await ImagePicker.launchCameraAsync({
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 0.9,
+  });
+
+  if (res.canceled) return null;
+  return res.assets?.[0]?.uri || null;
+}
+
+async function startAvatarUpload(uri) {
+  if (!uid) {
+    Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+    return;
+  }
+  if (!uri) return;
+
+  const previous = photoURL;
+
+  // Optimistisk preview
+  setPhotoURL(uri);
+  setUploading(true);
+
+  try {
+    const avatarUrl = await uploadAvatar({ uid, localUri: uri });
+
+    const updatedUser = await saveAvatarToUserMetadata(avatarUrl);
+
+    setPhotoURL(avatarUrl);
+    if (updatedUser) setUser(updatedUser);
+
+    Alert.alert("Profilbillede opdateret", "Dit profilbillede er gemt.");
+  } catch (e) {
+    console.error("Avatar upload failed:", e);
+    setPhotoURL(previous || null);
+    Alert.alert("Fejl", e?.message || "Kunne ikke opdatere profilbilledet.");
+  } finally {
+    setUploading(false);
+  }
+}
+
+async function handlePickAvatar() {
+  if (!uid) {
+    Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+    return;
+  }
+
+  const onCamera = async () => {
+    const uri = await takePhoto();
+    await startAvatarUpload(uri);
+  };
+
+  const onLibrary = async () => {
+    const uri = await pickFromLibrary();
+    await startAvatarUpload(uri);
+  };
+
+  if (Platform.OS === "ios") {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { options: ["Tag billede", "Vælg fra arkiv", "Annullér"], cancelButtonIndex: 2 },
+      (btn) => {
+        if (btn === 0) onCamera();
+        else if (btn === 1) onLibrary();
+      }
+    );
+  } else {
+    Alert.alert(
+      "Vælg kilde",
+      undefined,
+      [
+        { text: "Tag billede", onPress: onCamera },
+        { text: "Vælg fra arkiv", onPress: onLibrary },
+        { text: "Annullér", style: "cancel" },
+      ],
+      { cancelable: true }
+    );
+  }
+}
 
   const bottomPad = tabBarHeight + insets.bottom + 16;
 
