@@ -1,60 +1,120 @@
-// components/shared/requests/JobDetails/useJobDetailData.js
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-
 import { supabase } from "../../../../supabase";
-
 import {
   getCurrentUserId,
   getServiceCatalogMap,
   getJobDetail,
 } from "../../../../services/requestsService";
 
-/* ---------- Provider fetch ---------- */
+/* ---------- Provider helpers ---------- */
+
+function pickAvatar(row) {
+  const r = row && typeof row === "object" ? row : {};
+  return (
+    r.avatar_url ??
+    r.avatarUrl ??
+    r.avatar_path ??
+    r.avatarPath ??
+    r.avatar_key ??
+    r.avatarKey ??
+    r.profile_image ??
+    r.profileImage ??
+    r.profile_image_url ??
+    r.profileImageUrl ??
+    r.image_url ??
+    r.imageUrl ??
+    r.photo_url ??
+    r.photoUrl ??
+    r.picture_url ??
+    r.pictureUrl ??
+    r.picture ??
+    r.photo ??
+    r.image ??
+    null
+  );
+}
+
 async function fetchProvidersMap(profileIds) {
   const ids = Array.from(new Set((profileIds || []).filter(Boolean).map(String)));
   if (!ids.length) return new Map();
 
-  // 1) RPC (best)
-  const { data, error } = await supabase.rpc("get_provider_public_summaries", {
-    p_profile_ids: ids,
-  });
+  // 1) RPC (best), hvis den findes/virker
+  try {
+    const { data, error } = await supabase.rpc("get_provider_public_summaries", {
+      p_profile_ids: ids,
+    });
 
-  if (!error && Array.isArray(data)) {
-    const map = new Map();
-    for (const row of data) {
-      const id = String(row.profile_id);
-      const name = row.company_name || row.full_name || "Mekaniker";
+    if (!error && Array.isArray(data)) {
+      const map = new Map();
+      for (const row of data) {
+        const id = String(row.profile_id);
+        const name = row.company_name || row.full_name || "Mekaniker";
+        map.set(id, {
+          id,
+          name,
+          avgRating: Number(row.avg_rating || 0),
+          reviewCount: Number(row.rating_count || 0),
+          avatar: pickAvatar(row),
+        });
+      }
 
-      map.set(id, {
-        id,
-        name,
-        avgRating: Number(row.avg_rating || 0),
-        reviewCount: Number(row.rating_count || 0),
-      });
+      // RPC'en indeholder ofte ikke avatar -> suppler fra profiles hvis muligt
+      const missingAvatarIds = ids.filter((id) => !map.get(id)?.avatar);
+      if (missingAvatarIds.length) {
+        const { data: profs } = await supabase
+          .from("profiles")
+          .select("*")
+          .in("id", missingAvatarIds);
+
+        for (const id of missingAvatarIds) {
+          const p = (profs || []).find((x) => String(x?.id) === String(id));
+          if (!p) continue;
+          const cur = map.get(String(id));
+          if (!cur) continue;
+          map.set(String(id), {
+            ...cur,
+            name: cur.name || p?.full_name || "Mekaniker",
+            avatar: cur.avatar || pickAvatar(p),
+          });
+        }
+      }
+
+      return map;
     }
-    return map;
+  } catch {
+    // ignore, fortsæt til fallback
   }
 
-  // 2) fallback: providers table
-  const { data: provs } = await supabase
-    .from("providers")
-    .select("profile_id,company_name,rating,rating_sum,rating_count")
-    .in("profile_id", ids);
+  // 2) fallback: providers + profiles
+  const [{ data: provs }, { data: profs }] = await Promise.all([
+    supabase.from("providers").select("*").in("profile_id", ids),
+    supabase.from("profiles").select("*").in("id", ids),
+  ]);
 
   const map = new Map();
+
   for (const id of ids) {
-    const p = (provs || []).find((x) => String(x.profile_id) === String(id));
-    const direct = Number(p?.rating);
-    const sum = Number(p?.rating_sum ?? 0);
-    const cnt = Number(p?.rating_count ?? 0);
+    const prov = (provs || []).find((x) => String(x?.profile_id) === String(id));
+    const prof = (profs || []).find((x) => String(x?.id) === String(id));
+
+    const direct = Number(prov?.rating);
+    const sum = Number(prov?.rating_sum ?? 0);
+    const cnt = Number(prov?.rating_count ?? 0);
+
+    const avgRating = Number.isFinite(direct) ? direct : cnt > 0 ? sum / cnt : 0;
+    const reviewCount = cnt;
+
+    const name = prov?.company_name || prof?.full_name || "Mekaniker";
+    const avatar = pickAvatar(prov) || pickAvatar(prof);
 
     map.set(String(id), {
       id: String(id),
-      name: p?.company_name || "Mekaniker",
-      avgRating: Number.isFinite(direct) ? direct : cnt > 0 ? sum / cnt : 0,
-      reviewCount: cnt,
+      name,
+      avgRating,
+      reviewCount,
+      avatar,
     });
   }
 
@@ -88,7 +148,6 @@ export default function useJobDetailData(jobId) {
 
   const [uid, setUid] = useState(null);
   const [catalogMap, setCatalogMap] = useState({});
-
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -100,7 +159,9 @@ export default function useJobDetailData(jobId) {
 
   const enrichBids = useCallback(async (rows) => {
     const list = Array.isArray(rows) ? rows : [];
-    const ids = Array.from(new Set(list.map((b) => b?.provider_id).filter(Boolean).map(String)));
+    const ids = Array.from(
+      new Set(list.map((b) => b?.provider_id).filter(Boolean).map(String))
+    );
 
     const missing = ids.filter((id) => !providerCacheRef.current.has(id));
     if (missing.length) {
@@ -110,13 +171,16 @@ export default function useJobDetailData(jobId) {
 
     return list.map((b) => {
       const pid = b?.provider_id ? String(b.provider_id) : null;
-      const s = pid ? providerCacheRef.current.get(pid) : null;
+      const p = pid ? providerCacheRef.current.get(pid) : null;
+
       return {
         ...b,
         provider: {
-          name: s?.name || "Ukendt mekaniker",
-          avgRating: s?.avgRating ?? 0,
-          reviewCount: s?.reviewCount ?? 0,
+          id: pid,
+          name: p?.name || "Ukendt mekaniker",
+          avgRating: p?.avgRating ?? 0,
+          reviewCount: p?.reviewCount ?? 0,
+          avatar: p?.avatar || null,
         },
       };
     });
@@ -125,7 +189,6 @@ export default function useJobDetailData(jobId) {
   const reload = useCallback(
     async ({ silent = false } = {}) => {
       if (!jobId) return;
-
       if (!silent) setLoading(true);
 
       try {

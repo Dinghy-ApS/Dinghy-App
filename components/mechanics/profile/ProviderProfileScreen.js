@@ -90,9 +90,7 @@ export default function ProviderProfileScreen({ navigation }) {
   const hideToast = () => setToast((t) => ({ ...t, visible: false }));
 
   /**
-   * 🔒 VIGTIGT:
-   * På iOS kan nested presses nogle gange trigge både avatar + hele kortet.
-   * Det sender dig til ProviderAccountSettings (som viser "Indlæser...").
+   * 🔒 iOS: nested presses kan trigge både avatar + kortet.
    * Vi blokerer derfor "card press" lige efter avatar press.
    */
   const blockCardPressRef = useRef(false);
@@ -118,7 +116,6 @@ export default function ProviderProfileScreen({ navigation }) {
         setUid(u?.id ?? null);
         setUserEmail(u?.email ?? null);
 
-        // samme som bådejer
         setPhotoURL(u?.user_metadata?.avatar_url || null);
       } catch {
         if (!alive) return;
@@ -289,40 +286,48 @@ export default function ProviderProfileScreen({ navigation }) {
     return res.assets?.[0]?.uri || null;
   }
 
-  async function startAvatarUpload(uri) {
-    if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
-      return;
-    }
-    if (!uri) return;
-
-    const previous = photoURL;
-
-    // Optimistisk preview (viser straks lokalt billede)
-    setPhotoURL(uri);
-    setUploading(true);
-
-    try {
-      // Upload til storage -> returnerer public URL med cache-bust
-      const avatarUrl = await uploadAvatar({ uid, localUri: uri });
-
-      // Gem i auth.user_metadata
-      await saveAvatarToUserMetadata(avatarUrl);
-
-      // Hent frisk user og opdater UI med den gemte værdi (robust)
-      const { data } = await supabase.auth.getUser();
-      const freshUrl = data?.user?.user_metadata?.avatar_url || avatarUrl;
-
-      setPhotoURL(freshUrl);
-      showToast("success", "Profilbillede opdateret.");
-    } catch (e) {
-      console.error("Provider avatar upload failed:", e);
-      setPhotoURL(previous || null);
-      showToast("error", e?.message || "Kunne ikke opdatere profilbilledet.");
-    } finally {
-      setUploading(false);
-    }
+async function startAvatarUpload(uri) {
+  if (!uid) {
+    Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+    return;
   }
+  if (!uri) return;
+
+  const previous = photoURL;
+
+  // Optimistisk preview
+  setPhotoURL(uri);
+  setUploading(true);
+
+  try {
+    // Upload -> { path, publicUrl }
+    const { path, publicUrl } = await uploadAvatar({ uid, localUri: uri });
+
+    // Gem i auth metadata (egen profil)
+    await saveAvatarToUserMetadata({ avatar_path: path, avatar_url: publicUrl });
+
+    // ✅ Gem i providers table (så owners kan se den)
+    const now = new Date().toISOString();
+    const { error: pErr } = await supabase
+      .from("providers")
+      .upsert(
+        { profile_id: uid, avatar_path: path, updated_at: now },
+        { onConflict: "profile_id" }
+      );
+
+    if (pErr) throw new Error(pErr.message);
+
+    // Sæt endelig URL i UI
+    setPhotoURL(publicUrl);
+    showToast("success", "Profilbillede opdateret.");
+  } catch (e) {
+    console.error("Provider avatar upload failed:", e);
+    setPhotoURL(previous || null);
+    showToast("error", e?.message || "Kunne ikke opdatere profilbilledet.");
+  } finally {
+    setUploading(false);
+  }
+}
 
   async function handlePickAvatar() {
     if (!uid) {
@@ -400,7 +405,6 @@ export default function ProviderProfileScreen({ navigation }) {
     );
 
   const onOpenAccountSettings = () => {
-    // hvis avatar-tryk lige har været inde over, så skal vi IKKE navigere
     if (blockCardPressRef.current) return;
     if (uploading) return;
     navigation.navigate("ProviderAccountSettings");
@@ -419,7 +423,7 @@ export default function ProviderProfileScreen({ navigation }) {
         ]}
       >
         <View style={styles.profileLeft}>
-          {/* Avatar er klikbar (ændr profilbillede) */}
+          {/* Avatar klikbar */}
           <Pressable
             onPressIn={blockCardPress}
             onPress={() => {
@@ -431,7 +435,7 @@ export default function ProviderProfileScreen({ navigation }) {
           >
             {photoURL ? (
               <Image
-                key={photoURL} // tvinger refresh når URL ændrer sig
+                key={photoURL}
                 source={{ uri: photoURL }}
                 style={[styles.avatar, { overflow: "hidden" }]}
               />

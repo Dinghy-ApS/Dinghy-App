@@ -1,4 +1,3 @@
-// components/shared/requests/JobDetails/JobDetailView.js
 import React, { useEffect, useMemo, useRef } from "react";
 import {
   View,
@@ -12,8 +11,8 @@ import {
 } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
-
 import RequestMediaCarousel from "../RequestMediaCarousel";
+import ProfileAvatar from "../ProfileAvatar";
 import styles from "../../../../styles/shared/requests/jobDetailStyles";
 
 /* ---------- helpers ---------- */
@@ -33,35 +32,23 @@ function bidStatusLabel(s) {
   return "Aktiv";
 }
 
-function initialsFromName(name) {
-  const s = String(name || "").trim();
-  if (!s) return "M";
-  const parts = s.split(" ").filter(Boolean);
-  const chars = parts
-    .slice(0, 2)
-    .map((x) => x?.[0]?.toUpperCase())
-    .filter(Boolean);
-  return chars.join("") || "M";
-}
-
 function StarsInline({ rating }) {
   const r = Number(rating || 0);
   if (!r) return <Text style={styles.bidMuted}>—</Text>;
-
   const full = Math.floor(r);
   const half = r - full >= 0.5;
 
   return (
     <Text style={styles.bidStars}>
-      {`${"★".repeat(full)}${half ? "½" : ""}`}{" "}
-      <Text style={styles.bidStarsSub}>{`(${r.toFixed(1)})`}</Text>
+      {"★".repeat(full)}
+      {half ? "½" : ""}{" "}
+      <Text style={styles.bidStarsSub}>({r.toFixed(1)})</Text>
     </Text>
   );
 }
 
 function StatusPill({ status }) {
   const s = String(status || "").toLowerCase();
-
   let label = s.replaceAll("_", " ");
   let pillStyle = styles.pillDefault;
   let textStyle = styles.pillDefaultText;
@@ -101,40 +88,31 @@ export default function JobDetailView({
   loading,
   job,
   boat,
-
   title,
   createdLabel,
   locationLabel,
   priceLabel,
-
   P,
   saving,
-
   price,
   message,
   descExpanded,
-
   scrollRef,
   priceRef,
-
   setPrice,
   setMessage,
   toggleDesc,
-
   onBack,
   onOpenMedia,
   openRoute,
   openChat,
   onCancelProvider,
-
   onDeleteRequest,
-
   onPrimaryPress,
   primaryCta,
   myBid,
   deadlineLabel,
 
-  // ✅ NEW (bud + AI)
   bids,
   ai,
   recommendedId,
@@ -149,7 +127,6 @@ export default function JobDetailView({
   const bidList = useMemo(() => (Array.isArray(bids) ? bids : []), [bids]);
   const hasBids = bidList.length > 0;
 
-  // hvem "må se" buds (typisk owner-open)
   const canSeeBids = useMemo(() => {
     return Boolean(P?.canChooseBid || P?.canViewBids || (hasBids && !P?.canBid));
   }, [P, hasBids]);
@@ -178,15 +155,17 @@ export default function JobDetailView({
       const sb = rankStatus(b?.status);
       if (sa !== sb) return sa - sb;
 
-      // Recommended øverst (kun blandt aktive)
       const aIsRec = String(a?.id) === String(recommendedId) && sa === 1;
       const bIsRec = String(b?.id) === String(recommendedId) && sb === 1;
       if (aIsRec && !bIsRec) return -1;
       if (!aIsRec && bIsRec) return 1;
 
-      // billigst først blandt aktive
-      const ap = Number.isFinite(Number(a?.price)) ? Number(a.price) : Number.POSITIVE_INFINITY;
-      const bp = Number.isFinite(Number(b?.price)) ? Number(b.price) : Number.POSITIVE_INFINITY;
+      const ap = Number.isFinite(Number(a?.price))
+        ? Number(a.price)
+        : Number.POSITIVE_INFINITY;
+      const bp = Number.isFinite(Number(b?.price))
+        ? Number(b.price)
+        : Number.POSITIVE_INFINITY;
       if (ap !== bp) return ap - bp;
 
       return 0;
@@ -195,7 +174,6 @@ export default function JobDetailView({
     return arr;
   }, [bidList, recommendedId]);
 
-  // register scroll helper (bruges af JobDetailScreen til at scrolle ned til bud-sektion)
   useEffect(() => {
     registerScrollToBids?.(() => {
       const y = Math.max(0, bidsYRef.current - 14);
@@ -203,7 +181,6 @@ export default function JobDetailView({
     });
   }, [registerScrollToBids, scrollRef]);
 
-  // auto focus bids (typisk når man klikker "Se bud" fra Mine opgaver tile)
   useEffect(() => {
     if (autoFocusSection !== "bids") return;
     requestAnimationFrame(() => {
@@ -236,11 +213,9 @@ export default function JobDetailView({
   const renderBidCard = (b) => {
     const id = String(b?.id || "");
     const status = String(b?.status || "active").toLowerCase();
-
     const isAccepted = status === "accepted";
     const isRejected = status === "rejected";
     const isActive = status === "active";
-
     const isRecommended = String(recommendedId || "") === id && isActive;
 
     const providerName =
@@ -250,6 +225,7 @@ export default function JobDetailView({
       b?.full_name ||
       "Mekaniker";
 
+    const avatar = b?.provider?.avatar || null;
     const rating = b?.provider?.avgRating ?? b?.avg_rating ?? 0;
     const reviewCount = b?.provider?.reviewCount ?? b?.rating_count ?? 0;
 
@@ -269,67 +245,70 @@ export default function JobDetailView({
         ]}
       >
         <View style={styles.bidTopRow}>
-          <View style={styles.bidAvatar}>
-            <Text style={styles.bidAvatarText}>{initialsFromName(providerName)}</Text>
-          </View>
+          <ProfileAvatar
+            value={avatar}
+            name={providerName}
+            containerStyle={styles.bidAvatar}
+            imageStyle={styles.bidAvatarImage}
+            textStyle={styles.bidAvatarText}
+          />
 
           <View style={styles.bidMain}>
             <Text style={styles.bidName} numberOfLines={1}>
               {providerName}
             </Text>
-
             <View style={styles.bidRatingRow}>
               <StarsInline rating={rating} />
               {!!reviewCount ? (
                 <Text style={styles.bidReviews} numberOfLines={1}>
-                  {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+                  {reviewCount}{" "}
+                  {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
                 </Text>
               ) : null}
             </View>
           </View>
 
-<View style={styles.bidRight}>
-  <Text style={styles.bidPrice}>{bidPrice}</Text>
-</View>
-</View>
+          <View style={styles.bidRight}>
+            <Text style={styles.bidPrice}>{bidPrice}</Text>
+          </View>
+        </View>
 
-{/* ✅ Badges på ny linje (UNDER top row) */}
-<View style={styles.bidBadgesRow}>
-  {isRecommended ? (
-    <View style={[styles.bidBadge, styles.bidBadgeRecommended]}>
-      <Ionicons
-        name="sparkles"
-        size={12}
-        color={styles._badgeOnGreen?.color ?? "#FFFFFF"}
-      />
-      <Text style={styles.bidBadgeTextOnGreen}>Anbefalet</Text>
-    </View>
-  ) : null}
+        <View style={styles.bidBadgesRow}>
+          {isRecommended ? (
+            <View style={[styles.bidBadge, styles.bidBadgeRecommended]}>
+              <Ionicons
+                name="sparkles"
+                size={12}
+                color={styles._badgeOnGreen?.color ?? "#FFFFFF"}
+              />
+              <Text style={styles.bidBadgeTextOnGreen}>Anbefalet</Text>
+            </View>
+          ) : null}
 
-  <View
-    style={[
-      styles.bidBadge,
-      isAccepted
-        ? styles.bidBadgeAccepted
-        : isRejected
-        ? styles.bidBadgeRejected
-        : styles.bidBadgeActive,
-    ]}
-  >
-    <Text
-      style={[
-        styles.bidBadgeText,
-        isAccepted
-          ? styles.bidBadgeTextAccepted
-          : isRejected
-          ? styles.bidBadgeTextRejected
-          : styles.bidBadgeTextActive,
-      ]}
-    >
-      {bidStatusLabel(status)}
-    </Text>
-  </View>
-</View>
+          <View
+            style={[
+              styles.bidBadge,
+              isAccepted
+                ? styles.bidBadgeAccepted
+                : isRejected
+                ? styles.bidBadgeRejected
+                : styles.bidBadgeActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.bidBadgeText,
+                isAccepted
+                  ? styles.bidBadgeTextAccepted
+                  : isRejected
+                  ? styles.bidBadgeTextRejected
+                  : styles.bidBadgeTextActive,
+              ]}
+            >
+              {bidStatusLabel(status)}
+            </Text>
+          </View>
+        </View>
 
         {!!b?.message ? (
           <Text style={styles.bidMessage} numberOfLines={2}>
@@ -361,7 +340,6 @@ export default function JobDetailView({
             onPressMedia={onOpenMedia}
           />
 
-          {/* Top actions */}
           <View style={styles.topActions}>
             <TouchableOpacity onPress={onBack} style={styles.circleBtn} activeOpacity={0.9}>
               <Ionicons name="arrow-back" size={18} color={styles._iconText.color} />
@@ -369,11 +347,7 @@ export default function JobDetailView({
 
             <View style={styles.topRightActions}>
               {canDeleteIcon ? (
-                <TouchableOpacity
-                  onPress={onDeleteRequest}
-                  style={styles.circleBtn}
-                  activeOpacity={0.9}
-                >
+                <TouchableOpacity onPress={onDeleteRequest} style={styles.circleBtn} activeOpacity={0.9}>
                   <Ionicons name="trash-outline" size={18} color={styles._iconDanger.color} />
                 </TouchableOpacity>
               ) : null}
@@ -415,9 +389,7 @@ export default function JobDetailView({
               <Text style={styles.title} numberOfLines={2}>
                 {title}
               </Text>
-
               {!!createdLabel && <Text style={styles.created}>Oprettet: {createdLabel}</Text>}
-
               {!!locationLabel && (
                 <Text style={styles.subtle} numberOfLines={2}>
                   {locationLabel}
@@ -489,7 +461,6 @@ export default function JobDetailView({
                   <Ionicons name="boat-outline" size={18} color={styles._iconMuted.color} />
                   <Text style={styles.sectionTitle}>Båd</Text>
                 </View>
-
                 <Text style={styles.sectionText}>
                   {boat.name || "Båd"}
                   {!!boat.model ? ` • ${boat.model}` : ""}
@@ -583,7 +554,7 @@ export default function JobDetailView({
             </>
           )}
 
-          {/* ✅ AI anbefaler */}
+          {/* AI anbefaler */}
           {showAi ? (
             <>
               <View style={styles.divider} />
@@ -596,18 +567,15 @@ export default function JobDetailView({
                   />
                   <Text style={styles.aiTitle}>AI anbefaler</Text>
                 </View>
-                <Text style={styles.aiText}>
-                  {ai?.explanation || "AI har fundet det bedste match."}
-                </Text>
+                <Text style={styles.aiText}>{ai?.explanation || "AI har fundet det bedste match."}</Text>
               </View>
             </>
           ) : null}
 
-          {/* ✅ Bud sektion */}
+          {/* Bud sektion */}
           {canSeeBids ? (
             <>
               <View style={styles.divider} />
-
               <View
                 onLayout={(e) => {
                   const y = e?.nativeEvent?.layout?.y ?? 0;
@@ -717,8 +685,6 @@ export default function JobDetailView({
               name={
                 primaryCta?.action === "bid"
                   ? "paper-plane-outline"
-                  : primaryCta?.action === "bids"
-                  ? "pricetags-outline"
                   : primaryCta?.action === "start"
                   ? "play-outline"
                   : primaryCta?.action === "complete"

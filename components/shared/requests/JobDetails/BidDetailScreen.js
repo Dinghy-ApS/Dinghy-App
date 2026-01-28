@@ -1,12 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert, ScrollView } from "react-native";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+} from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { supabase } from "../../../../supabase";
 import { rejectBid } from "../../../../services/requestsService";
-
+import ProfileAvatar from "../ProfileAvatar";
 import s from "../../../../styles/shared/requests/bidDetailStyles";
 
 /* ---------- helpers ---------- */
@@ -19,29 +25,47 @@ const DKK = (n) =>
       }).format(Number(n))
     : "—";
 
-function initialsFromName(name) {
-  const str = String(name || "").trim();
-  if (!str) return "M";
-  const parts = str.split(" ").filter(Boolean);
-  const chars = parts
-    .slice(0, 2)
-    .map((x) => x?.[0]?.toUpperCase())
-    .filter(Boolean);
-  return chars.join("") || "M";
-}
-
 const fmtDate = (iso) => {
   if (!iso) return "—";
   try {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "—";
     const date = d.toLocaleDateString("da-DK");
-    const time = d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
+    const time = d.toLocaleTimeString("da-DK", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
     return `${date} kl. ${time}`;
   } catch {
     return "—";
   }
 };
+
+function pickAvatar(row) {
+  const r = row && typeof row === "object" ? row : {};
+  return (
+    r.avatar_url ??
+    r.avatarUrl ??
+    r.avatar_path ??
+    r.avatarPath ??
+    r.avatar_key ??
+    r.avatarKey ??
+    r.profile_image ??
+    r.profileImage ??
+    r.profile_image_url ??
+    r.profileImageUrl ??
+    r.image_url ??
+    r.imageUrl ??
+    r.photo_url ??
+    r.photoUrl ??
+    r.picture_url ??
+    r.pictureUrl ??
+    r.picture ??
+    r.photo ??
+    r.image ??
+    null
+  );
+}
 
 async function acceptBidSafe(jobId, bidId) {
   // 1) RPC først
@@ -79,10 +103,12 @@ async function acceptBidSafe(jobId, bidId) {
       updated_at: acceptedAtIso,
     })
     .eq("id", jobId);
-
   if (rErr) throw rErr;
 
-  const { error: accErr } = await supabase.from("bids").update({ status: "accepted" }).eq("id", bidId);
+  const { error: accErr } = await supabase
+    .from("bids")
+    .update({ status: "accepted" })
+    .eq("id", bidId);
   if (accErr) throw accErr;
 
   await supabase
@@ -110,10 +136,12 @@ export default function BidDetailScreen() {
   const [bid, setBid] = useState(null);
   const [provider, setProvider] = useState(null);
 
-  const canChoose = useMemo(() => String(job?.status || "open") === "open", [job]);
+  const canChoose = useMemo(
+    () => String(job?.status || "open") === "open",
+    [job]
+  );
 
   useEffect(() => {
-    // vi bruger vores egen topbar
     navigation?.setOptions?.({ headerShown: false });
   }, [navigation]);
 
@@ -121,21 +149,21 @@ export default function BidDetailScreen() {
     if (!jobId || !bidId) return;
 
     setLoading(true);
-
     try {
-      const [{ data: jobRow, error: jErr }, { data: bidRow, error: bErr }] = await Promise.all([
-        supabase
-          .from("service_requests")
-          .select("id,status,accepted_bid_id,accepted_provider_id,accepted_price,accepted_at")
-          .eq("id", jobId)
-          .maybeSingle(),
-        supabase
-          .from("bids")
-          .select("id,service_request_id,provider_id,price,message,status,created_at,updated_at")
-          .eq("id", bidId)
-          .eq("service_request_id", jobId)
-          .maybeSingle(),
-      ]);
+      const [{ data: jobRow, error: jErr }, { data: bidRow, error: bErr }] =
+        await Promise.all([
+          supabase
+            .from("service_requests")
+            .select("id,status,accepted_bid_id,accepted_provider_id,accepted_price,accepted_at")
+            .eq("id", jobId)
+            .maybeSingle(),
+          supabase
+            .from("bids")
+            .select("id,service_request_id,provider_id,price,message,status,created_at,updated_at")
+            .eq("id", bidId)
+            .eq("service_request_id", jobId)
+            .maybeSingle(),
+        ]);
 
       if (jErr) throw jErr;
       if (bErr) throw bErr;
@@ -144,22 +172,57 @@ export default function BidDetailScreen() {
       setBid(bidRow || null);
 
       const pid = bidRow?.provider_id ? String(bidRow.provider_id) : null;
-
-      if (pid) {
-        const { data: summary } = await supabase.rpc("get_provider_public_summaries", {
-          p_profile_ids: [pid],
-        });
-
-        const s0 = Array.isArray(summary) ? summary[0] : null;
-
-        setProvider({
-          name: s0?.company_name || s0?.full_name || "Mekaniker",
-          avgRating: Number(s0?.avg_rating || 0),
-          reviewCount: Number(s0?.rating_count || 0),
-        });
-      } else {
+      if (!pid) {
         setProvider(null);
+        return;
       }
+
+      // 1) prøv RPC summary (rating + navn)
+      let summaryName = "Mekaniker";
+      let avgRating = 0;
+      let reviewCount = 0;
+      let avatar = null;
+
+      try {
+        const { data: summary, error: sErr } = await supabase.rpc(
+          "get_provider_public_summaries",
+          { p_profile_ids: [pid] }
+        );
+
+        if (!sErr && Array.isArray(summary) && summary[0]) {
+          const s0 = summary[0];
+          summaryName = s0.company_name || s0.full_name || summaryName;
+          avgRating = Number(s0.avg_rating || 0);
+          reviewCount = Number(s0.rating_count || 0);
+          avatar = pickAvatar(s0) || avatar;
+        }
+      } catch {
+        // ignore
+      }
+
+      // 2) suppler fra providers + profiles (for avatar + evt navn)
+      const [{ data: provRow }, { data: profRow }] = await Promise.all([
+        supabase.from("providers").select("*").eq("profile_id", pid).maybeSingle(),
+        supabase.from("profiles").select("*").eq("id", pid).maybeSingle(),
+      ]);
+
+      const provName = provRow?.company_name || null;
+      const profName = profRow?.full_name || null;
+
+      const direct = Number(provRow?.rating);
+      const sum = Number(provRow?.rating_sum ?? 0);
+      const cnt = Number(provRow?.rating_count ?? 0);
+
+      const fallbackAvg = Number.isFinite(direct) ? direct : cnt > 0 ? sum / cnt : 0;
+      const fallbackCnt = cnt;
+
+      setProvider({
+        id: pid,
+        name: provName || summaryName || profName || "Mekaniker",
+        avgRating: avgRating || fallbackAvg || 0,
+        reviewCount: reviewCount || fallbackCnt || 0,
+        avatar: avatar || pickAvatar(provRow) || pickAvatar(profRow) || null,
+      });
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke hente buddet.");
       navigation.goBack();
@@ -176,29 +239,32 @@ export default function BidDetailScreen() {
     if (!jobId || !bidId || busy) return;
     if (!canChoose) return Alert.alert("Låst", "Opgaven er ikke længere åben.");
 
-    Alert.alert("Accepter bud?", `Du accepterer buddet på ${DKK(bid?.price)}.`, [
-      { text: "Fortryd", style: "cancel" },
-      {
-        text: "Accepter",
-        onPress: async () => {
-          try {
-            setBusy(true);
-            await acceptBidSafe(jobId, bidId);
-
-            navigation.navigate("JobDetail", {
-              jobId,
-              viewAs: "owner",
-              focus: "bids",
-              flash: "✅ Bud accepteret! Opgaven er rykket til fanen “I gang”.",
-            });
-          } catch (e) {
-            Alert.alert("Fejl", e?.message || "Kunne ikke acceptere buddet.");
-          } finally {
-            setBusy(false);
-          }
+    Alert.alert(
+      "Accepter bud?",
+      `Du accepterer buddet på ${DKK(bid?.price)}.`,
+      [
+        { text: "Fortryd", style: "cancel" },
+        {
+          text: "Accepter",
+          onPress: async () => {
+            try {
+              setBusy(true);
+              await acceptBidSafe(jobId, bidId);
+              navigation.navigate("JobDetail", {
+                jobId,
+                viewAs: "owner",
+                focus: "bids",
+                flash: "✅ Bud accepteret! Opgaven er rykket til fanen “I gang”.",
+              });
+            } catch (e) {
+              Alert.alert("Fejl", e?.message || "Kunne ikke acceptere buddet.");
+            } finally {
+              setBusy(false);
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   }, [jobId, bidId, busy, canChoose, bid?.price, navigation]);
 
   const onReject = useCallback(() => {
@@ -214,7 +280,6 @@ export default function BidDetailScreen() {
           try {
             setBusy(true);
             await rejectBid(bidId);
-
             navigation.navigate("JobDetail", {
               jobId,
               viewAs: "owner",
@@ -250,10 +315,7 @@ export default function BidDetailScreen() {
 
   const name = provider?.name || "Ukendt mekaniker";
   const ratingTxt =
-    provider?.avgRating && provider?.avgRating > 0
-      ? `★ ${provider.avgRating.toFixed(1)}`
-      : "—";
-
+    provider?.avgRating && provider?.avgRating > 0 ? `★ ${provider.avgRating.toFixed(1)}` : "—";
   const reviewsTxt =
     provider?.reviewCount && provider.reviewCount > 0
       ? `(${provider.reviewCount} anmeldelser)`
@@ -261,7 +323,7 @@ export default function BidDetailScreen() {
 
   return (
     <View style={s.screen}>
-      {/* ✅ SAFE TOPBAR (så back kan trykkes) */}
+      {/* SAFE TOPBAR */}
       <View style={[s.topBar, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
           style={s.backBtn}
@@ -273,7 +335,6 @@ export default function BidDetailScreen() {
         </TouchableOpacity>
 
         <Text style={s.topTitle}>Bud detaljer</Text>
-
         <View style={{ width: 42 }} />
       </View>
 
@@ -284,15 +345,18 @@ export default function BidDetailScreen() {
         {/* Provider card */}
         <View style={s.card}>
           <View style={s.row}>
-            <View style={s.avatar}>
-              <Text style={s.avatarText}>{initialsFromName(name)}</Text>
-            </View>
+            <ProfileAvatar
+              value={provider?.avatar}
+              name={name}
+              containerStyle={s.avatar}
+              imageStyle={s.avatarImg}
+              textStyle={s.avatarText}
+            />
 
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.name} numberOfLines={1}>
                 {name}
               </Text>
-
               <View style={s.ratingRow}>
                 <Text style={s.ratingText}>{ratingTxt}</Text>
                 {!!reviewsTxt && <Text style={s.ratingSub}>{reviewsTxt}</Text>}
@@ -319,7 +383,7 @@ export default function BidDetailScreen() {
         ) : null}
       </ScrollView>
 
-      {/* ✅ Sticky actions bottom (pænt + ikke oveni content) */}
+      {/* Sticky actions bottom */}
       {canChoose ? (
         <View style={[s.bottomBar, { paddingBottom: Math.max(14, insets.bottom + 10) }]}>
           <TouchableOpacity

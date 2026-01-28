@@ -302,6 +302,8 @@ bidsHint: {
 
 bidTopRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
 
+// ... behold resten af filen som den er
+
   bidAvatar: {
     width: 48,
     height: 48,
@@ -311,7 +313,9 @@ bidTopRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
     borderColor: "#BFDBFE",
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden", // ✅ vigtigt for billede
   },
+  bidAvatarImage: { width: "100%", height: "100%" }, // ✅ nyt
   bidAvatarText: { fontWeight: "950", color: "#0B5FA5" },
 
   bidMain: { flex: 1, minWidth: 0 },

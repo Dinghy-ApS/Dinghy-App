@@ -1,89 +1,71 @@
 // services/profile/avatarService.js
 import { supabase } from "../../supabase";
-import * as FileSystem from "expo-file-system";
-import * as ImageManipulator from "expo-image-manipulator";
 
-const BUCKET = "avatars";
+function extFromUri(uri = "") {
+  const m = String(uri).toLowerCase().match(/\.([a-z0-9]+)(\?|#|$)/);
+  const ext = m?.[1] || "jpg";
+  if (ext === "jpeg") return "jpg";
+  return ext;
+}
 
-/**
- * Sørger for at vi har en file:// URI (nogle Android devices kan give content://)
- */
-async function ensureFileUri(uri) {
-  if (!uri) return uri;
-  if (uri.startsWith("file://")) return uri;
+function contentTypeFromExt(ext) {
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  if (ext === "heic") return "image/heic";
+  return "image/jpeg";
+}
 
-  // Hvis content://, så kopier til cache og brug file://
-  if (uri.startsWith("content://")) {
-    const dest = FileSystem.cacheDirectory + `avatar-${Date.now()}.jpg`;
-    await FileSystem.copyAsync({ from: uri, to: dest });
-    return dest;
-  }
-
-  return uri;
+async function uriToArrayBuffer(uri) {
+  const res = await fetch(uri);
+  if (!res.ok) throw new Error("Kunne ikke læse billedfilen.");
+  const blob = await res.blob();
+  const ab = await new Response(blob).arrayBuffer();
+  return ab;
 }
 
 /**
- * Normaliser til JPEG og resize (bedre performance + ensartet contentType)
- */
-async function normalizeToJpeg(localUri) {
-  const safeUri = await ensureFileUri(localUri);
-
-  const out = await ImageManipulator.manipulateAsync(
-    safeUri,
-    [{ resize: { width: 720 } }],
-    {
-      compress: 0.85,
-      format: ImageManipulator.SaveFormat.JPEG,
-    }
-  );
-
-  return out?.uri || safeUri;
-}
-
-/**
- * Upload avatar til Supabase Storage og returnér public URL (cache-busted)
+ * Uploader avatar til bucket "avatars" under folder = uid.
+ * Returnerer { path, publicUrl } hvor path er fx "UID/1700000000.jpg"
  */
 export async function uploadAvatar({ uid, localUri }) {
-  if (!uid) throw new Error("Missing uid");
-  if (!localUri) throw new Error("Missing localUri");
+  if (!uid) throw new Error("Mangler uid.");
+  if (!localUri) throw new Error("Mangler billede.");
 
-  const jpegUri = await normalizeToJpeg(localUri);
+  const ext = extFromUri(localUri);
+  const contentType = contentTypeFromExt(ext);
 
-  const resp = await fetch(jpegUri);
-  if (!resp.ok) throw new Error("Could not read image data");
+  const filename = `avatar_${Date.now()}.${ext}`;
+  const path = `${uid}/${filename}`;
 
-  const arrayBuffer = await resp.arrayBuffer();
-  const fileData = new Uint8Array(arrayBuffer);
+  const arrayBuffer = await uriToArrayBuffer(localUri);
 
-  const filePath = `${uid}/avatar.jpg`;
+  const { error: upErr } = await supabase.storage
+    .from("avatars")
+    .upload(path, arrayBuffer, {
+      upsert: true,
+      contentType,
+      cacheControl: "3600",
+    });
 
-  const { error: upErr } = await supabase.storage.from(BUCKET).upload(filePath, fileData, {
-    upsert: true,
-    contentType: "image/jpeg",
-    cacheControl: "3600",
-  });
+  if (upErr) throw new Error(upErr.message);
 
-  if (upErr) {
-    console.log("UPLOAD ERROR:", upErr);
-    throw new Error(upErr.message || "Upload failed");
-  }
+  const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+  const publicUrl = data?.publicUrl || null;
 
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(filePath);
-  const url = data?.publicUrl || null;
-  if (!url) throw new Error("Could not get public URL");
+  if (!publicUrl) throw new Error("Kunne ikke generere public URL.");
 
-  return `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+  return { path, publicUrl };
 }
 
 /**
- * Gem avatar url på auth.user_metadata
- * Returnerer den opdaterede user (praktisk til UI)
+ * Gem i auth.user_metadata (kun til egen profil-visning).
+ * Vi gemmer både path + url for convenience.
  */
-export async function saveAvatarToUserMetadata(avatarUrl) {
-  const { data, error } = await supabase.auth.updateUser({
-    data: { avatar_url: avatarUrl },
-  });
+export async function saveAvatarToUserMetadata({ avatar_path, avatar_url }) {
+  const payload = {};
+  if (avatar_path) payload.avatar_path = avatar_path;
+  if (avatar_url) payload.avatar_url = avatar_url;
 
-  if (error) throw new Error(error.message || "Could not update user metadata");
-  return data?.user || null;
+  const { error } = await supabase.auth.updateUser({ data: payload });
+  if (error) throw new Error(error.message);
 }

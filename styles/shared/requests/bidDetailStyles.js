@@ -93,7 +93,9 @@ export default StyleSheet.create({
     borderColor: colors.chipBorder,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden", // ✅ vigtigt for billede
   },
+  avatarImg: { width: "100%", height: "100%" }, // ✅ billede fylder rammen
   avatarText: { fontWeight: "900", color: colors.primary, fontSize: 16 },
 
   name: { fontWeight: "900", color: colors.text, fontSize: 16 },
