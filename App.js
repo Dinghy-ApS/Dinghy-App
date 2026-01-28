@@ -172,7 +172,7 @@ export default function App() {
                     }
                   />
 
-                  {/* ✅ NEW: BidDetail (owner klikker på bud) */}
+                  {/* ✅ BidDetail (owner klikker på bud) */}
                   <Stack.Screen
                     name="BidDetail"
                     options={{ headerShown: false }}
@@ -422,7 +422,18 @@ export default function App() {
               </>
             )}
 
-            {/* ✅ VIEWERS: Globale screens (virker for owner + provider) */}
+            {/* ✅ GLOBALE SCREENS (virker for owner + provider) */}
+
+            {/* ✅ NEW: BoatDetails */}
+            <Stack.Screen
+              name="BoatDetails"
+              options={{ headerShown: false }}
+              getComponent={() =>
+                require("./components/shared/boats/BoatDetails/BoatDetailsScreen").default
+              }
+            />
+
+            {/* ✅ VIEWERS: Globale screens */}
             <Stack.Screen
               name="RequestMediaViewer"
               options={{ headerShown: false, presentation: "modal" }}

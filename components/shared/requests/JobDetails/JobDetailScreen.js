@@ -87,7 +87,10 @@ export default function JobDetailScreen() {
     return "—";
   }, [job]);
 
-  const activeBids = useMemo(() => (bids || []).filter((b) => String(b.status || "active") === "active"), [bids]);
+  const activeBids = useMemo(
+    () => (bids || []).filter((b) => String(b.status || "active") === "active"),
+    [bids]
+  );
 
   const ai = useMemo(() => recommendBid(activeBids || []), [activeBids]);
   const recommendedId = ai?.bestId || null;
@@ -238,6 +241,23 @@ export default function JobDetailScreen() {
     });
   }, [navigation, job, role]);
 
+  // ✅ NEW: åbner BoatDetails
+  const onOpenBoat = useCallback(() => {
+    const boatId =
+      boat?.id ??
+      jobRaw?.boat_id ??
+      job?.boat_id ??
+      jobRaw?.boat?.id ??
+      null;
+
+    if (!boatId) {
+      Alert.alert("Ingen båd", "Denne opgave er ikke knyttet til en båd.");
+      return;
+    }
+
+    navigation.navigate("BoatDetails", { boatId });
+  }, [navigation, boat?.id, jobRaw?.boat_id, job?.boat_id, jobRaw?.boat?.id]);
+
   // ✅ scroll-to-bids bridge (fra view)
   const scrollToBidsRef = useRef(null);
 
@@ -299,12 +319,12 @@ export default function JobDetailScreen() {
       onOpenMedia={onOpenMedia}
       openRoute={openRoute}
       openChat={openChat}
+      onOpenBoat={onOpenBoat}         // ✅ ny prop
       onCancelProvider={onCancelProvider}
       onDeleteRequest={onDeleteRequest}
       onPrimaryPress={onPrimaryPress}
       primaryCta={primaryCta}
       myBid={myBidRow ? DKK(myBidRow.price) : null}
-      // ✅ bids inline
       bids={bids}
       ai={ai}
       recommendedId={recommendedId}

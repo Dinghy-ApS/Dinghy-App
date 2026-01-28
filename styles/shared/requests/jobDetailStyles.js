@@ -456,4 +456,26 @@ bidBadgesRow: {
 
   _aiIcon: { color: PRIMARY },
   _badgeOnGreen: { color: "#FFFFFF" },
+
+boatPressable: {
+  marginTop: 16,
+},
+
+boatHeaderRow: {
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+},
+
+boatRight: {
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 6,
+},
+
+boatLink: {
+  fontWeight: "900",
+  color: PRIMARY,
+},
+
 });

@@ -47,13 +47,35 @@ export async function getBoat(ownerId, boatId) {
   return data ?? null;
 }
 
+/**
+ * ✅ Hent én båd kun via boatId (RLS håndterer adgang).
+ * Bruges til BoatDetails screen (owner + provider).
+ */
+export async function getBoatById(boatId) {
+  if (!boatId) return null;
+
+  const { data, error } = await supabase
+    .from("boats")
+    .select("*")
+    .eq("id", boatId)
+    .maybeSingle();
+
+  throwIfError(error);
+  return data ?? null;
+}
+
 export async function updateBoat(ownerId, boatId, patch) {
   if (!ownerId) throw new Error("Mangler ownerId.");
   if (!boatId) throw new Error("Mangler boatId.");
 
   const payload = { ...(patch || {}), updated_at: new Date().toISOString() };
 
-  const { error } = await supabase.from("boats").update(payload).eq("id", boatId).eq("owner_id", ownerId);
+  const { error } = await supabase
+    .from("boats")
+    .update(payload)
+    .eq("id", boatId)
+    .eq("owner_id", ownerId);
+
   throwIfError(error);
   return true;
 }
@@ -62,7 +84,12 @@ export async function deleteBoat(ownerId, boatId) {
   if (!ownerId) throw new Error("Mangler ownerId.");
   if (!boatId) throw new Error("Mangler boatId.");
 
-  const { error } = await supabase.from("boats").delete().eq("id", boatId).eq("owner_id", ownerId);
+  const { error } = await supabase
+    .from("boats")
+    .delete()
+    .eq("id", boatId)
+    .eq("owner_id", ownerId);
+
   throwIfError(error);
   return true;
 }

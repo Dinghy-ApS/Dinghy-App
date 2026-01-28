@@ -1,3 +1,4 @@
+// components/shared/requests/JobDetails/JobDetailView.js
 import React, { useEffect, useMemo, useRef } from "react";
 import {
   View,
@@ -106,6 +107,7 @@ export default function JobDetailView({
   onOpenMedia,
   openRoute,
   openChat,
+  onOpenBoat, // ✅ NEW
   onCancelProvider,
   onDeleteRequest,
   onPrimaryPress,
@@ -133,9 +135,7 @@ export default function JobDetailView({
 
   const showAi = useMemo(() => {
     const canChoose = Boolean(P?.canChooseBid || P?.canViewBids);
-    const hasActive = bidList.some(
-      (b) => String(b?.status || "active").toLowerCase() === "active"
-    );
+    const hasActive = bidList.some((b) => String(b?.status || "active").toLowerCase() === "active");
     return Boolean(canChoose && hasActive && (ai?.bestId || recommendedId));
   }, [P, bidList, ai, recommendedId]);
 
@@ -160,12 +160,8 @@ export default function JobDetailView({
       if (aIsRec && !bIsRec) return -1;
       if (!aIsRec && bIsRec) return 1;
 
-      const ap = Number.isFinite(Number(a?.price))
-        ? Number(a.price)
-        : Number.POSITIVE_INFINITY;
-      const bp = Number.isFinite(Number(b?.price))
-        ? Number(b.price)
-        : Number.POSITIVE_INFINITY;
+      const ap = Number.isFinite(Number(a?.price)) ? Number(a.price) : Number.POSITIVE_INFINITY;
+      const bp = Number.isFinite(Number(b?.price)) ? Number(b.price) : Number.POSITIVE_INFINITY;
       if (ap !== bp) return ap - bp;
 
       return 0;
@@ -261,8 +257,7 @@ export default function JobDetailView({
               <StarsInline rating={rating} />
               {!!reviewCount ? (
                 <Text style={styles.bidReviews} numberOfLines={1}>
-                  {reviewCount}{" "}
-                  {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+                  {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
                 </Text>
               ) : null}
             </View>
@@ -276,11 +271,7 @@ export default function JobDetailView({
         <View style={styles.bidBadgesRow}>
           {isRecommended ? (
             <View style={[styles.bidBadge, styles.bidBadgeRecommended]}>
-              <Ionicons
-                name="sparkles"
-                size={12}
-                color={styles._badgeOnGreen?.color ?? "#FFFFFF"}
-              />
+              <Ionicons name="sparkles" size={12} color={styles._badgeOnGreen?.color ?? "#FFFFFF"} />
               <Text style={styles.bidBadgeTextOnGreen}>Anbefalet</Text>
             </View>
           ) : null}
@@ -453,20 +444,34 @@ export default function JobDetailView({
             </>
           )}
 
+          {/* ✅ CLICKABLE BOAT */}
           {!!boat && (
             <>
               <View style={styles.divider} />
-              <View style={styles.section}>
-                <View style={styles.sectionTitleRow}>
-                  <Ionicons name="boat-outline" size={18} color={styles._iconMuted.color} />
-                  <Text style={styles.sectionTitle}>Båd</Text>
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={onOpenBoat}
+                disabled={!onOpenBoat || saving}
+                style={styles.boatPressable}
+              >
+                <View style={styles.boatHeaderRow}>
+                  <View style={styles.sectionTitleRow}>
+                    <Ionicons name="boat-outline" size={18} color={styles._iconMuted.color} />
+                    <Text style={styles.sectionTitle}>Båd</Text>
+                  </View>
+
+                  <View style={styles.boatRight}>
+                    <Text style={styles.boatLink}>Se båd</Text>
+                    <Ionicons name="chevron-forward" size={16} color={styles._iconMuted.color} />
+                  </View>
                 </View>
+
                 <Text style={styles.sectionText}>
                   {boat.name || "Båd"}
                   {!!boat.model ? ` • ${boat.model}` : ""}
                   {!!boat.year ? ` • ${boat.year}` : ""}
                 </Text>
-              </View>
+              </TouchableOpacity>
             </>
           )}
 
@@ -479,9 +484,7 @@ export default function JobDetailView({
                   <Text style={styles.sectionTitle}>Her skal du være</Text>
                 </View>
 
-                {!!job.locationParsed.label && (
-                  <Text style={styles.sectionText}>{job.locationParsed.label}</Text>
-                )}
+                {!!job.locationParsed.label && <Text style={styles.sectionText}>{job.locationParsed.label}</Text>}
 
                 <View style={styles.mapCard}>
                   <MapView
@@ -508,9 +511,7 @@ export default function JobDetailView({
                   </TouchableOpacity>
                 </View>
 
-                <Text style={styles.tinyNote}>
-                  Lokation vises som preview. Åbn rute for navigation.
-                </Text>
+                <Text style={styles.tinyNote}>Lokation vises som preview. Åbn rute for navigation.</Text>
               </View>
             </>
           )}
@@ -585,18 +586,14 @@ export default function JobDetailView({
               >
                 <View style={styles.bidsHeaderRow}>
                   <Text style={styles.bidsTitle}>Bud ({sortedBids.length})</Text>
-                  {!!sortedBids.length ? (
-                    <Text style={styles.bidsHint}>Tryk på et bud for detaljer</Text>
-                  ) : null}
+                  {!!sortedBids.length ? <Text style={styles.bidsHint}>Tryk på et bud for detaljer</Text> : null}
                 </View>
 
                 {!hasBids ? (
                   <View style={styles.bidsEmpty}>
                     <Ionicons name="pricetag-outline" size={22} color={styles._iconMuted.color} />
                     <Text style={styles.bidsEmptyTitle}>Ingen bud endnu</Text>
-                    <Text style={styles.bidsEmptySub}>
-                      Når en mekaniker byder, dukker det op her.
-                    </Text>
+                    <Text style={styles.bidsEmptySub}>Når en mekaniker byder, dukker det op her.</Text>
                   </View>
                 ) : (
                   <View style={styles.bidsList}>{sortedBids.map((b) => renderBidCard(b))}</View>
@@ -618,41 +615,23 @@ export default function JobDetailView({
                     activeOpacity={0.9}
                   >
                     <View style={styles.btnRow}>
-                      <Ionicons
-                        name="chatbubble-ellipses-outline"
-                        size={18}
-                        color={styles._iconText.color}
-                      />
+                      <Ionicons name="chatbubble-ellipses-outline" size={18} color={styles._iconText.color} />
                       <Text style={styles.secondaryBtnText}>Åbn chat</Text>
                     </View>
                   </TouchableOpacity>
                 )}
 
                 {P?.canCancelAsProvider && (
-                  <TouchableOpacity
-                    style={styles.dangerBtn}
-                    onPress={onCancelProvider}
-                    disabled={saving}
-                    activeOpacity={0.9}
-                  >
+                  <TouchableOpacity style={styles.dangerBtn} onPress={onCancelProvider} disabled={saving} activeOpacity={0.9}>
                     <View style={styles.btnRow}>
-                      <Ionicons
-                        name="close-circle-outline"
-                        size={18}
-                        color={styles._iconDanger.color}
-                      />
+                      <Ionicons name="close-circle-outline" size={18} color={styles._iconDanger.color} />
                       <Text style={styles.dangerBtnText}>Annullér job</Text>
                     </View>
                   </TouchableOpacity>
                 )}
 
                 {!canDeleteIcon && P?.canDeleteRequest && (
-                  <TouchableOpacity
-                    style={styles.dangerBtn}
-                    onPress={onDeleteRequest}
-                    disabled={saving}
-                    activeOpacity={0.9}
-                  >
+                  <TouchableOpacity style={styles.dangerBtn} onPress={onDeleteRequest} disabled={saving} activeOpacity={0.9}>
                     <View style={styles.btnRow}>
                       <Ionicons name="trash-outline" size={18} color={styles._iconDanger.color} />
                       <Text style={styles.dangerBtnText}>Slet opgave</Text>
