@@ -1,5 +1,5 @@
 // components/mechanics/navigation/ProviderTabs.js
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { ActivityIndicator, View, Text } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -54,27 +54,15 @@ const withSafeArea =
 function JobsFeedStack({ initialRouteName }) {
   return (
     <JobsStack.Navigator initialRouteName={initialRouteName}>
-      <JobsStack.Screen
-        name="StartTakingJobs"
-        component={StartTakingJobs}
-        options={{ headerShown: false }}
-      />
+      <JobsStack.Screen name="StartTakingJobs" component={StartTakingJobs} options={{ headerShown: false }} />
       <JobsStack.Screen name="JobsFeed" component={JobsFeedScreen} options={{ headerShown: false }} />
-      <JobsStack.Screen
-        name="ProviderFilters"
-        component={ProviderFiltersHomeScreen}
-        options={{ title: "Filtre" }}
-      />
+      <JobsStack.Screen name="ProviderFilters" component={ProviderFiltersHomeScreen} options={{ title: "Filtre" }} />
       <JobsStack.Screen
         name="ProviderLocationRadius"
         component={ProviderLocationRadiusScreen}
         options={{ title: "Sted & radius" }}
       />
-      <JobsStack.Screen
-        name="ProviderJobTypes"
-        component={ProviderJobTypesScreen}
-        options={{ title: "Typer af opgaver" }}
-      />
+      <JobsStack.Screen name="ProviderJobTypes" component={ProviderJobTypesScreen} options={{ title: "Typer af opgaver" }} />
     </JobsStack.Navigator>
   );
 }
@@ -82,11 +70,7 @@ function JobsFeedStack({ initialRouteName }) {
 function ProviderMessagesStack() {
   return (
     <MsgStack.Navigator>
-      <MsgStack.Screen
-        name="MessagesHome"
-        component={ProviderMessagesHomeScreen}
-        options={{ title: "Beskeder" }}
-      />
+      <MsgStack.Screen name="MessagesHome" component={ProviderMessagesHomeScreen} options={{ title: "Beskeder" }} />
       <MsgStack.Screen name="Chat" component={ChatScreen} options={{ title: "Chat" }} />
     </MsgStack.Navigator>
   );
@@ -96,6 +80,17 @@ export default function ProviderTabs({ user }) {
   const [uid, setUid] = useState(user?.id ?? null);
   const [booting, setBooting] = useState(true);
   const [profile, setProfile] = useState(null);
+
+  // hold seneste uid i ref (så onAuthStateChange kan sammenligne korrekt)
+  const uidRef = useRef(uid);
+  useEffect(() => {
+    uidRef.current = uid;
+  }, [uid]);
+
+  const loadProfile = useCallback(async (id) => {
+    const p = await getProviderProfile(id).catch(() => ({}));
+    return p || {};
+  }, []);
 
   // Hent uid hvis den ikke kommer fra props
   useEffect(() => {
@@ -120,17 +115,14 @@ export default function ProviderTabs({ user }) {
     };
   }, [uid]);
 
-  const loadProfile = useCallback(async (id) => {
-    const p = await getProviderProfile(id).catch(() => ({}));
-    return p || {};
-  }, []);
-
-  // Load provider profile + lyt på auth changes
+  // Bootstrap initialt (kun når uid ændrer sig)
   useEffect(() => {
     let alive = true;
 
     const bootstrap = async () => {
       try {
+        setBooting(true);
+
         if (uid) {
           const p = await loadProfile(uid);
           if (alive) setProfile(p);
@@ -147,22 +139,39 @@ export default function ProviderTabs({ user }) {
 
     bootstrap();
 
-    const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    // Lyt på auth changes, men undgå “booting overlay” ved USER_UPDATED (avatar metadata)
+    const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
       const nextId = session?.user?.id ?? null;
+      const prevId = uidRef.current;
+      const idChanged = nextId !== prevId;
 
-      if (alive) {
-        setUid(nextId);
-        setBooting(true);
+      // Opdater uid-state (så resten af appen får korrekt user)
+      if (alive) setUid(nextId);
+
+      // ✅ VIGTIGT: Når du uploader avatar og kalder updateUser, får du USER_UPDATED.
+      // Vi vil IKKE vise global "Indlæser..." her (det er kun metadata).
+      if (!idChanged) {
+        // valgfrit: hvis du vil genindlæse providerprofil "stille", kan du gøre det her,
+        // men uden booting overlay:
+        // if (nextId && event === "USER_UPDATED") {
+        //   const p = await loadProfile(nextId).catch(() => null);
+        //   if (alive && p) setProfile(p);
+        // }
+        return;
       }
 
+      // Hvis brugeren faktisk ændrer sig (sign in/out / skift), så boot igen.
+      if (!alive) return;
+
+      setBooting(true);
       try {
         if (!nextId) {
-          if (alive) setProfile(null);
+          setProfile(null);
           return;
         }
         const p = await loadProfile(nextId);
         if (alive) setProfile(p);
-      } catch {
+      } catch (e) {
         if (alive) setProfile({});
       } finally {
         if (alive) setBooting(false);
@@ -194,20 +203,12 @@ export default function ProviderTabs({ user }) {
     left: 0,
     right: 0,
     bottom: 0,
-
     height: 74,
     paddingTop: 8,
     paddingBottom: 12,
-
-    borderRadius: 0,
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
-
     borderTopWidth: 1,
     borderTopColor: "#E7EDF3",
-
     backgroundColor: "#FFFFFF",
-
     shadowOpacity: 0,
     shadowRadius: 0,
     shadowOffset: { width: 0, height: 0 },
@@ -238,13 +239,10 @@ export default function ProviderTabs({ user }) {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-
         tabBarActiveTintColor: "#0a84ff",
         tabBarInactiveTintColor: "#6c6666ff",
-
         tabBarLabelStyle: { fontSize: 11, marginTop: 2, fontWeight: "600" },
         tabBarItemStyle: { paddingVertical: 6 },
-
         tabBarStyle: baseTabBarStyle,
       }}
     >

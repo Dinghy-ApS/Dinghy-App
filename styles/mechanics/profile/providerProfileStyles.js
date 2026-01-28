@@ -609,5 +609,50 @@ logoutGhostText: { color: COLORS.danger, fontWeight: "800", fontSize: 15, fontFa
     fontSize: 12,
     color: COLORS.sub,
   },
+  avatarWrap: { position: "relative" },
+
+  avatarEditBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    padding: 2,
+  },
+
+  avatarEditCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.10,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+
+  profileSubtitle: {
+    marginTop: 3,
+    fontFamily: FONT_FAMILY,
+    color: COLORS.muted,
+    fontSize: 13,
+  },
+
+  profileHint: {
+    marginTop: 3,
+    fontFamily: FONT_FAMILY,
+    color: "#94A3B8",
+    fontSize: 12,
+  },
+
+  profileRightBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+
 
 });

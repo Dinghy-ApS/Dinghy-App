@@ -1,8 +1,20 @@
 // components/mechanics/profile/ProviderProfileScreen.js
-import React, { useEffect, useMemo, useState, useCallback } from "react";
-import { View, Text, ActivityIndicator, ScrollView, Alert, Image, TouchableOpacity } from "react-native";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import {
+  View,
+  Text,
+  ActivityIndicator,
+  ScrollView,
+  Alert,
+  Image,
+  Pressable,
+  Platform,
+  ActionSheetIOS,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
+import * as ImagePicker from "expo-image-picker";
+
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
 import MenuRow from "../../shared/profile/MenuRow";
@@ -15,6 +27,8 @@ import {
   listenProviderReviews,
   listenProviderJobs,
 } from "../../../services/providersService";
+
+import { uploadAvatar, saveAvatarToUserMetadata } from "../../../services/profile/avatarService";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -67,27 +81,53 @@ export default function ProviderProfileScreen({ navigation }) {
 
   const [error, setError] = useState(null);
 
+  // Avatar state
+  const [photoURL, setPhotoURL] = useState(null);
+  const [uploading, setUploading] = useState(false);
+
   const [toast, setToast] = useState({ visible: false, type: "success", message: "" });
   const showToast = (type, message) => setToast({ visible: true, type, message });
   const hideToast = () => setToast((t) => ({ ...t, visible: false }));
 
-  /* uid */
+  /**
+   * 🔒 VIGTIGT:
+   * På iOS kan nested presses nogle gange trigge både avatar + hele kortet.
+   * Det sender dig til ProviderAccountSettings (som viser "Indlæser...").
+   * Vi blokerer derfor "card press" lige efter avatar press.
+   */
+  const blockCardPressRef = useRef(false);
+  const blockCardPress = useCallback(() => {
+    blockCardPressRef.current = true;
+    setTimeout(() => {
+      blockCardPressRef.current = false;
+    }, 450);
+  }, []);
+
+  /* uid + auth metadata avatar */
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
         const { data, error: uErr } = await supabase.auth.getUser();
         if (uErr) throw uErr;
+
         const u = data?.user || null;
         if (!alive) return;
+
         setUid(u?.id ?? null);
         setUserEmail(u?.email ?? null);
+
+        // samme som bådejer
+        setPhotoURL(u?.user_metadata?.avatar_url || null);
       } catch {
         if (!alive) return;
         setUid(null);
         setUserEmail(null);
+        setPhotoURL(null);
       }
     })();
+
     return () => {
       alive = false;
     };
@@ -96,6 +136,7 @@ export default function ProviderProfileScreen({ navigation }) {
   /* profil + payouts */
   useEffect(() => {
     let cancelled = false;
+
     (async () => {
       if (!uid) {
         setLoading(false);
@@ -103,8 +144,10 @@ export default function ProviderProfileScreen({ navigation }) {
         setPayouts([]);
         return;
       }
+
       setLoading(true);
       setError(null);
+
       try {
         const profile = await getProviderProfile(uid).catch(() => ({}));
         if (cancelled) return;
@@ -127,6 +170,7 @@ export default function ProviderProfileScreen({ navigation }) {
         if (!cancelled) setLoading(false);
       }
     })();
+
     return () => {
       cancelled = true;
     };
@@ -209,6 +253,117 @@ export default function ProviderProfileScreen({ navigation }) {
     ]);
   }, []);
 
+  // -------- Avatar helpers --------
+  async function pickFromLibrary() {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.");
+      return null;
+    }
+
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.9,
+    });
+
+    if (res.canceled) return null;
+    return res.assets?.[0]?.uri || null;
+  }
+
+  async function takePhoto() {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
+      return null;
+    }
+
+    const res = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.9,
+    });
+
+    if (res.canceled) return null;
+    return res.assets?.[0]?.uri || null;
+  }
+
+  async function startAvatarUpload(uri) {
+    if (!uid) {
+      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      return;
+    }
+    if (!uri) return;
+
+    const previous = photoURL;
+
+    // Optimistisk preview (viser straks lokalt billede)
+    setPhotoURL(uri);
+    setUploading(true);
+
+    try {
+      // Upload til storage -> returnerer public URL med cache-bust
+      const avatarUrl = await uploadAvatar({ uid, localUri: uri });
+
+      // Gem i auth.user_metadata
+      await saveAvatarToUserMetadata(avatarUrl);
+
+      // Hent frisk user og opdater UI med den gemte værdi (robust)
+      const { data } = await supabase.auth.getUser();
+      const freshUrl = data?.user?.user_metadata?.avatar_url || avatarUrl;
+
+      setPhotoURL(freshUrl);
+      showToast("success", "Profilbillede opdateret.");
+    } catch (e) {
+      console.error("Provider avatar upload failed:", e);
+      setPhotoURL(previous || null);
+      showToast("error", e?.message || "Kunne ikke opdatere profilbilledet.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handlePickAvatar() {
+    if (!uid) {
+      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      return;
+    }
+    if (uploading) return;
+
+    const onCamera = async () => {
+      const uri = await takePhoto();
+      await startAvatarUpload(uri);
+    };
+
+    const onLibrary = async () => {
+      const uri = await pickFromLibrary();
+      await startAvatarUpload(uri);
+    };
+
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: ["Tag billede", "Vælg fra arkiv", "Annullér"], cancelButtonIndex: 2 },
+        (btn) => {
+          if (btn === 0) onCamera();
+          else if (btn === 1) onLibrary();
+        }
+      );
+    } else {
+      Alert.alert(
+        "Vælg kilde",
+        undefined,
+        [
+          { text: "Tag billede", onPress: onCamera },
+          { text: "Vælg fra arkiv", onPress: onLibrary },
+          { text: "Annullér", style: "cancel" },
+        ],
+        { cancelable: true }
+      );
+    }
+  }
+  // -------------------------------
+
   if (loading) {
     return (
       <View style={styles.loader}>
@@ -227,12 +382,9 @@ export default function ProviderProfileScreen({ navigation }) {
   }
 
   const displayName = prov?.display_name || prov?.company_name || prov?.full_name || userEmail || "Min profil";
-  const avatarUrl = prov?.avatar_url || prov?.avatarUrl || null;
 
   const subtitle =
-  reviewCount > 0
-    ? `★ ${avgRating ? avgRating.toFixed(1) : "—"}`
-    : (userEmail || "—");
+    reviewCount > 0 ? `★ ${avgRating ? avgRating.toFixed(1) : "—"}` : userEmail || "—";
 
   const MitIDBadge = () =>
     mitidVerified ? (
@@ -247,27 +399,58 @@ export default function ProviderProfileScreen({ navigation }) {
       </View>
     );
 
+  const onOpenAccountSettings = () => {
+    // hvis avatar-tryk lige har været inde over, så skal vi IKKE navigere
+    if (blockCardPressRef.current) return;
+    if (uploading) return;
+    navigation.navigate("ProviderAccountSettings");
+  };
+
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingBottom: 28 }]}
-    >
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: 28 }]}>
       <ToastBanner visible={toast.visible} type={toast.type} message={toast.message} onHide={hideToast} />
 
-      {/* Profilkort (ingen dublet KPI) */}
-      <TouchableOpacity
-        activeOpacity={0.85}
-        style={styles.profileCard}
-        onPress={() => navigation.navigate("ProviderAccountSettings")}
+      {/* Profilkort */}
+      <Pressable
+        onPress={onOpenAccountSettings}
+        style={({ pressed }) => [
+          styles.profileCard,
+          pressed && !uploading ? { opacity: 0.96, transform: [{ scale: 0.997 }] } : null,
+        ]}
       >
         <View style={styles.profileLeft}>
-          {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={styles.avatar} />
-          ) : (
-            <View style={styles.avatarFallback}>
-              <Text style={styles.avatarInitials}>{initialsFrom(displayName)}</Text>
+          {/* Avatar er klikbar (ændr profilbillede) */}
+          <Pressable
+            onPressIn={blockCardPress}
+            onPress={() => {
+              blockCardPress();
+              handlePickAvatar();
+            }}
+            disabled={uploading}
+            style={styles.avatarWrap}
+          >
+            {photoURL ? (
+              <Image
+                key={photoURL} // tvinger refresh når URL ændrer sig
+                source={{ uri: photoURL }}
+                style={[styles.avatar, { overflow: "hidden" }]}
+              />
+            ) : (
+              <View style={styles.avatarFallback}>
+                <Text style={styles.avatarInitials}>{initialsFrom(displayName)}</Text>
+              </View>
+            )}
+
+            <View style={styles.avatarEditBadge}>
+              <View style={styles.avatarEditCircle}>
+                {uploading ? (
+                  <ActivityIndicator size="small" />
+                ) : (
+                  <Feather name="camera" size={12} color={COLORS.accent} />
+                )}
+              </View>
             </View>
-          )}
+          </Pressable>
 
           <View style={styles.profileNameWrap}>
             <Text style={styles.profileName} numberOfLines={1}>
@@ -276,6 +459,9 @@ export default function ProviderProfileScreen({ navigation }) {
             <Text style={styles.profileSubtitle} numberOfLines={1}>
               {subtitle}
             </Text>
+            <Text style={styles.profileHint} numberOfLines={1}>
+              Tryk på billedet for at ændre{uploading ? " • uploader…" : ""}
+            </Text>
           </View>
         </View>
 
@@ -283,9 +469,9 @@ export default function ProviderProfileScreen({ navigation }) {
           <MitIDBadge />
           <Feather name="chevron-right" size={18} color={COLORS.muted} />
         </View>
-      </TouchableOpacity>
+      </Pressable>
 
-      {/* KPI’er (som “bedrifter”) */}
+      {/* KPI’er */}
       <View style={styles.kpiGrid}>
         <View style={styles.kpiCard}>
           <Feather name="briefcase" size={18} color={COLORS.accent} />
@@ -366,12 +552,12 @@ export default function ProviderProfileScreen({ navigation }) {
         onPress={() => navigation.navigate("ProviderHelpLegal", { SUPPORT_URL, PRIVACY_URL, TERMS_URL, SUPPORT_EMAIL })}
       />
 
-      {/* Log ud nederst (ingen support-mail alene her) */}
+      {/* Log ud */}
       <View style={styles.logoutCard}>
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutGhost}>
+        <Pressable onPress={handleLogout} style={styles.logoutGhost}>
           <Feather name="log-out" size={18} color={COLORS.danger} />
           <Text style={styles.logoutGhostText}>Log ud</Text>
-        </TouchableOpacity>
+        </Pressable>
       </View>
     </ScrollView>
   );
