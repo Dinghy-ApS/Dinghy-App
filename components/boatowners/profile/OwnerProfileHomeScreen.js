@@ -25,7 +25,9 @@ import styles, { COLORS } from "../../../styles/boatowners/profile/ownerProfileH
 
 const DKK = (n) =>
   Number.isFinite(Number(n))
-    ? new Intl.NumberFormat("da-DK", { style: "currency", currency: "DKK", maximumFractionDigits: 0 }).format(Number(n))
+    ? new Intl.NumberFormat("da-DK", { style: "currency", currency: "DKK", maximumFractionDigits: 0 }).format(
+        Number(n)
+      )
     : "—";
 
 function normalizeStatus(raw) {
@@ -46,6 +48,53 @@ function initialsFrom(s = "") {
   return (a + b).toUpperCase() || "—";
 }
 
+function isRemoteUrl(v) {
+  const s = String(v || "").trim();
+  return s.startsWith("http://") || s.startsWith("https://");
+}
+function isLocalFileUrl(v) {
+  const s = String(v || "").trim();
+  return s.startsWith("file://");
+}
+function isDataUrl(v) {
+  const s = String(v || "").trim();
+  return s.startsWith("data:image/");
+}
+
+/**
+ * Løser:
+ * - metadata kan indeholde enten avatar_url (URL) eller avatar_path (storage path)
+ * - cache-busting via avatar_updated_at
+ */
+function makeCacheBustedUrl(url, updatedAt) {
+  const u = String(url || "").trim();
+  if (!u) return null;
+  if (isLocalFileUrl(u) || isDataUrl(u)) return u; // ingen cache bust nødvendig
+  const t = updatedAt ? new Date(updatedAt).getTime() : Date.now();
+  const sep = u.includes("?") ? "&" : "?";
+  return `${u}${sep}t=${t}`;
+}
+
+async function resolveAvatarFromUser(u) {
+  const meta = u?.user_metadata || {};
+  const avatar_url = meta?.avatar_url || null;
+  const avatar_path = meta?.avatar_path || null;
+  const updatedAt = meta?.avatar_updated_at || null;
+
+  if (avatar_url && (isRemoteUrl(avatar_url) || isLocalFileUrl(avatar_url) || isDataUrl(avatar_url))) {
+    return makeCacheBustedUrl(avatar_url, updatedAt);
+  }
+
+  // Hvis der kun ligger path, lav public URL
+  if (avatar_path && !isRemoteUrl(avatar_path) && !isLocalFileUrl(avatar_path) && !isDataUrl(avatar_path)) {
+    const { data } = supabase.storage.from("avatars").getPublicUrl(String(avatar_path));
+    const pub = data?.publicUrl || null;
+    if (pub) return makeCacheBustedUrl(pub, updatedAt);
+  }
+
+  return null;
+}
+
 export default function OwnerProfileHomeScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
@@ -60,21 +109,29 @@ export default function OwnerProfileHomeScreen({ navigation }) {
   const [requests, setRequests] = useState([]);
   const [loadingStats, setLoadingStats] = useState(true);
 
+  // ✅ initial user + avatar (robust: url OR path)
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
-        const { data } = await supabase.auth.getUser();
+        const { data, error } = await supabase.auth.getUser();
+        if (error) throw error;
+
         const u = data?.user || null;
         if (!alive) return;
+
         setUser(u);
-        setPhotoURL(u?.user_metadata?.avatar_url || null);
+        const resolved = await resolveAvatarFromUser(u);
+        if (!alive) return;
+        setPhotoURL(resolved);
       } catch {
         if (!alive) return;
         setUser(null);
         setPhotoURL(null);
       }
     })();
+
     return () => {
       alive = false;
     };
@@ -148,122 +205,119 @@ export default function OwnerProfileHomeScreen({ navigation }) {
   }, [requests]);
 
   // --- avatar upload helpers ---
-  function guessExtFromUri(uri) {
+  async function pickFromLibrary() {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.");
+      return null;
+    }
+
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.9,
+    });
+
+    if (res.canceled) return null;
+    return res.assets?.[0]?.uri || null;
+  }
+
+  async function takePhoto() {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
+      return null;
+    }
+
+    const res = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.9,
+    });
+
+    if (res.canceled) return null;
+    return res.assets?.[0]?.uri || null;
+  }
+
+  async function startAvatarUpload(uri) {
+    if (!uid) {
+      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      return;
+    }
+    if (!uri || uploading) return;
+
+    const previous = photoURL;
+
+    // ✅ Optimistisk preview (lokal fil)
+    setPhotoURL(uri);
+    setUploading(true);
+
     try {
-      const clean = String(uri || "").split("?")[0];
-      const m = clean.match(/\.([a-zA-Z0-9]+)$/);
-      const ext = (m?.[1] || "jpg").toLowerCase();
-      if (!["jpg", "jpeg", "png", "webp"].includes(ext)) return "jpg";
-      return ext === "jpeg" ? "jpg" : ext;
-    } catch {
-      return "jpg";
+      // ✅ uploadAvatar returnerer { avatar_path, avatar_url }
+      const { avatar_path, avatar_url } = await uploadAvatar({ uid, localUri: uri });
+
+      // ✅ korrekt: gem begge + updated_at (cache-bust)
+      const updatedUser = await saveAvatarToUserMetadata({ avatar_path, avatar_url });
+
+      // ✅ opdater state fra den opdaterede user (og cache-bust url)
+      if (updatedUser) {
+        setUser(updatedUser);
+        const resolved = await resolveAvatarFromUser(updatedUser);
+        setPhotoURL(resolved || makeCacheBustedUrl(avatar_url, Date.now()));
+      } else {
+        // fallback
+        setPhotoURL(makeCacheBustedUrl(avatar_url, Date.now()));
+      }
+
+      Alert.alert("Profilbillede opdateret", "Dit profilbillede er gemt.");
+    } catch (e) {
+      console.error("Owner avatar upload failed:", e);
+      setPhotoURL(previous || null);
+      Alert.alert("Fejl", e?.message || "Kunne ikke opdatere profilbilledet.");
+    } finally {
+      setUploading(false);
     }
   }
 
- // --- avatar upload helpers (REPLACEMENT) ---
-async function pickFromLibrary() {
-  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (status !== "granted") {
-    Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.");
-    return null;
+  async function handlePickAvatar() {
+    if (!uid) {
+      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      return;
+    }
+    if (uploading) return;
+
+    const onCamera = async () => {
+      const uri = await takePhoto();
+      await startAvatarUpload(uri);
+    };
+
+    const onLibrary = async () => {
+      const uri = await pickFromLibrary();
+      await startAvatarUpload(uri);
+    };
+
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: ["Tag billede", "Vælg fra arkiv", "Annullér"], cancelButtonIndex: 2 },
+        (btn) => {
+          if (btn === 0) onCamera();
+          else if (btn === 1) onLibrary();
+        }
+      );
+    } else {
+      Alert.alert(
+        "Vælg kilde",
+        undefined,
+        [
+          { text: "Tag billede", onPress: onCamera },
+          { text: "Vælg fra arkiv", onPress: onLibrary },
+          { text: "Annullér", style: "cancel" },
+        ],
+        { cancelable: true }
+      );
+    }
   }
-
-  const res = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ImagePicker.MediaTypeOptions.Images,
-    allowsEditing: true,
-    aspect: [1, 1],
-    quality: 0.9,
-  });
-
-  if (res.canceled) return null;
-  return res.assets?.[0]?.uri || null;
-}
-
-async function takePhoto() {
-  const perm = await ImagePicker.requestCameraPermissionsAsync();
-  if (!perm.granted) {
-    Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
-    return null;
-  }
-
-  const res = await ImagePicker.launchCameraAsync({
-    allowsEditing: true,
-    aspect: [1, 1],
-    quality: 0.9,
-  });
-
-  if (res.canceled) return null;
-  return res.assets?.[0]?.uri || null;
-}
-
-async function startAvatarUpload(uri) {
-  if (!uid) {
-    Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
-    return;
-  }
-  if (!uri) return;
-
-  const previous = photoURL;
-
-  // Optimistisk preview
-  setPhotoURL(uri);
-  setUploading(true);
-
-  try {
-    const avatarUrl = await uploadAvatar({ uid, localUri: uri });
-
-    const updatedUser = await saveAvatarToUserMetadata(avatarUrl);
-
-    setPhotoURL(avatarUrl);
-    if (updatedUser) setUser(updatedUser);
-
-    Alert.alert("Profilbillede opdateret", "Dit profilbillede er gemt.");
-  } catch (e) {
-    console.error("Avatar upload failed:", e);
-    setPhotoURL(previous || null);
-    Alert.alert("Fejl", e?.message || "Kunne ikke opdatere profilbilledet.");
-  } finally {
-    setUploading(false);
-  }
-}
-
-async function handlePickAvatar() {
-  if (!uid) {
-    Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
-    return;
-  }
-
-  const onCamera = async () => {
-    const uri = await takePhoto();
-    await startAvatarUpload(uri);
-  };
-
-  const onLibrary = async () => {
-    const uri = await pickFromLibrary();
-    await startAvatarUpload(uri);
-  };
-
-  if (Platform.OS === "ios") {
-    ActionSheetIOS.showActionSheetWithOptions(
-      { options: ["Tag billede", "Vælg fra arkiv", "Annullér"], cancelButtonIndex: 2 },
-      (btn) => {
-        if (btn === 0) onCamera();
-        else if (btn === 1) onLibrary();
-      }
-    );
-  } else {
-    Alert.alert(
-      "Vælg kilde",
-      undefined,
-      [
-        { text: "Tag billede", onPress: onCamera },
-        { text: "Vælg fra arkiv", onPress: onLibrary },
-        { text: "Annullér", style: "cancel" },
-      ],
-      { cancelable: true }
-    );
-  }
-}
 
   const bottomPad = tabBarHeight + insets.bottom + 16;
 
@@ -280,7 +334,8 @@ async function handlePickAvatar() {
           <View style={styles.profileLeft}>
             <Pressable onPress={handlePickAvatar} disabled={uploading} style={styles.avatarWrap}>
               {photoURL ? (
-                <Image source={{ uri: photoURL }} style={styles.avatar} />
+                // ✅ key tvinger RN til at re-render billedet når URL ændres
+                <Image key={String(photoURL)} source={{ uri: String(photoURL) }} style={styles.avatar} />
               ) : (
                 <View style={styles.avatarFallback}>
                   <Text style={styles.avatarInitials}>{initials}</Text>
@@ -310,7 +365,7 @@ async function handlePickAvatar() {
           <Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
         </Pressable>
 
-        {/* KPI / Stats (lavere kasser + større icons + rigtige icons) */}
+        {/* KPI / Stats */}
         <View style={styles.kpiGrid}>
           <View style={styles.kpiCard}>
             <Ionicons name="boat-outline" size={22} color={COLORS.accent} style={styles.kpiIcon} />
@@ -343,7 +398,7 @@ async function handlePickAvatar() {
           </View>
         </View>
 
-        {/* Menu – INDIVIDUELT som mekaniker */}
+        {/* Menu */}
         <Text style={styles.sectionTitle}>Din hverdag</Text>
         <MenuRow icon="boat-outline" label="Mine både" onPress={() => navigation.navigate("OwnerBoats")} />
         <MenuRow icon="book-outline" label="Digital servicebog" onPress={() => navigation.navigate("OwnerServiceBookHome")} />
@@ -360,7 +415,7 @@ async function handlePickAvatar() {
   );
 }
 
-/* ---------- MenuRow (individuelt card med shadow/radius) ---------- */
+/* ---------- MenuRow ---------- */
 function MenuRow({ icon, label, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.menuRowPressed]}>
