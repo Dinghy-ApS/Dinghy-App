@@ -10,6 +10,7 @@ import {
   Pressable,
   Platform,
   ActionSheetIOS,
+  AppState,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
@@ -41,7 +42,11 @@ const SUPPORT_EMAIL = "support@harborhub.me";
 /* Helpers */
 const DKK = (n) =>
   typeof n === "number" && Number.isFinite(n)
-    ? new Intl.NumberFormat("da-DK", { style: "currency", currency: "DKK", maximumFractionDigits: 0 }).format(n)
+    ? new Intl.NumberFormat("da-DK", {
+        style: "currency",
+        currency: "DKK",
+        maximumFractionDigits: 0,
+      }).format(n)
     : "—";
 
 function normalizePaymentStatus(raw) {
@@ -85,9 +90,30 @@ export default function ProviderProfileScreen({ navigation }) {
   const [photoURL, setPhotoURL] = useState(null);
   const [uploading, setUploading] = useState(false);
 
+  // Toast
   const [toast, setToast] = useState({ visible: false, type: "success", message: "" });
-  const showToast = (type, message) => setToast({ visible: true, type, message });
-  const hideToast = () => setToast((t) => ({ ...t, visible: false }));
+  const showToast = useCallback((type, message) => {
+    setToast({ visible: true, type, message });
+  }, []);
+  const hideToast = useCallback(() => {
+    setToast((t) => ({ ...t, visible: false }));
+  }, []);
+
+  // Når app'en vågner fra baggrund: kick et refresh (re-fetch + re-subscribe)
+  const [resumeTick, setResumeTick] = useState(0);
+  useEffect(() => {
+    const ref = { current: AppState.currentState };
+
+    const sub = AppState.addEventListener("change", (next) => {
+      const wasBg = ref.current === "background" || ref.current === "inactive";
+      const isActive = next === "active";
+      ref.current = next;
+
+      if (wasBg && isActive) setResumeTick((x) => x + 1);
+    });
+
+    return () => sub?.remove?.();
+  }, []);
 
   /**
    * 🔒 iOS: nested presses kan trigge både avatar + kortet.
@@ -115,7 +141,6 @@ export default function ProviderProfileScreen({ navigation }) {
 
         setUid(u?.id ?? null);
         setUserEmail(u?.email ?? null);
-
         setPhotoURL(u?.user_metadata?.avatar_url || null);
       } catch {
         if (!alive) return;
@@ -130,7 +155,7 @@ export default function ProviderProfileScreen({ navigation }) {
     };
   }, []);
 
-  /* profil + payouts */
+  /* profil + payouts (re-fetch på resume) */
   useEffect(() => {
     let cancelled = false;
 
@@ -157,7 +182,8 @@ export default function ProviderProfileScreen({ navigation }) {
           .map((p) => ({ ...p, paymentStatus: normalizePaymentStatus(p?.status) }))
           .sort(
             (a, b) =>
-              (new Date(b?.created_at || 0).getTime() || 0) - (new Date(a?.created_at || 0).getTime() || 0)
+              (new Date(b?.created_at || 0).getTime() || 0) -
+              (new Date(a?.created_at || 0).getTime() || 0)
           );
 
         setPayouts(normalized);
@@ -171,29 +197,40 @@ export default function ProviderProfileScreen({ navigation }) {
     return () => {
       cancelled = true;
     };
-  }, [uid]);
+  }, [uid, resumeTick]);
 
-  /* live jobs */
+  /* live jobs (realtime errors er non-fatal + re-subscribe på resume) */
   useEffect(() => {
     if (!uid) return;
+
     const unsub = listenProviderJobs(
       uid,
       (arr) => setJobs(Array.isArray(arr) ? arr : []),
-      (e) => setError(e?.message || String(e))
+      (e) => {
+        // ✅ VIGTIGT: realtime channel fejl må ikke dræbe hele skærmen
+        console.warn("[jobs]", e?.message || e);
+        showToast("error", "Live opdatering midlertidigt offline. Prøver igen…");
+      }
     );
-    return () => unsub?.();
-  }, [uid]);
 
-  /* live reviews */
+    return () => unsub?.();
+  }, [uid, resumeTick, showToast]);
+
+  /* live reviews (realtime errors er non-fatal + re-subscribe på resume) */
   useEffect(() => {
     if (!uid) return;
+
     const unsub = listenProviderReviews(
       uid,
       (arr) => setReviews(Array.isArray(arr) ? arr : []),
-      (e) => console.warn("[reviews]", e?.message || e)
+      (e) => {
+        console.warn("[reviews]", e?.message || e);
+        showToast("error", "Kunne ikke opdatere anmeldelser live. Prøver igen…");
+      }
     );
+
     return () => unsub?.();
-  }, [uid]);
+  }, [uid, resumeTick, showToast]);
 
   /* KPI’er */
   const { activeCount, completedCount, grossRevenue } = useMemo(() => {
@@ -226,7 +263,9 @@ export default function ProviderProfileScreen({ navigation }) {
   const { avgRating, reviewCount } = useMemo(() => {
     const valid = (reviews || []).filter((r) => typeof r?.rating === "number" && !Number.isNaN(r.rating));
     const count = valid.length;
-    const avg = count ? Math.round((valid.reduce((s, r) => s + Number(r.rating), 0) / count) * 10) / 10 : 0;
+    const avg = count
+      ? Math.round((valid.reduce((s, r) => s + Number(r.rating), 0) / count) * 10) / 10
+      : 0;
     return { avgRating: avg, reviewCount: count };
   }, [reviews]);
 
@@ -286,48 +325,45 @@ export default function ProviderProfileScreen({ navigation }) {
     return res.assets?.[0]?.uri || null;
   }
 
-async function startAvatarUpload(uri) {
-  if (!uid) {
-    Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
-    return;
+  async function startAvatarUpload(uri) {
+    if (!uid) {
+      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      return;
+    }
+    if (!uri) return;
+
+    const previous = photoURL;
+
+    // Optimistisk preview
+    setPhotoURL(uri);
+    setUploading(true);
+
+    try {
+      // Upload -> { path, publicUrl }
+      const { path, publicUrl } = await uploadAvatar({ uid, localUri: uri });
+
+      // Gem i auth metadata (egen profil)
+      await saveAvatarToUserMetadata({ avatar_path: path, avatar_url: publicUrl });
+
+      // ✅ Gem i providers table (så owners kan se den)
+      const now = new Date().toISOString();
+      const { error: pErr } = await supabase
+        .from("providers")
+        .upsert({ profile_id: uid, avatar_path: path, updated_at: now }, { onConflict: "profile_id" });
+
+      if (pErr) throw new Error(pErr.message);
+
+      // Sæt endelig URL i UI
+      setPhotoURL(publicUrl);
+      showToast("success", "Profilbillede opdateret.");
+    } catch (e) {
+      console.error("Provider avatar upload failed:", e);
+      setPhotoURL(previous || null);
+      showToast("error", e?.message || "Kunne ikke opdatere profilbilledet.");
+    } finally {
+      setUploading(false);
+    }
   }
-  if (!uri) return;
-
-  const previous = photoURL;
-
-  // Optimistisk preview
-  setPhotoURL(uri);
-  setUploading(true);
-
-  try {
-    // Upload -> { path, publicUrl }
-    const { path, publicUrl } = await uploadAvatar({ uid, localUri: uri });
-
-    // Gem i auth metadata (egen profil)
-    await saveAvatarToUserMetadata({ avatar_path: path, avatar_url: publicUrl });
-
-    // ✅ Gem i providers table (så owners kan se den)
-    const now = new Date().toISOString();
-    const { error: pErr } = await supabase
-      .from("providers")
-      .upsert(
-        { profile_id: uid, avatar_path: path, updated_at: now },
-        { onConflict: "profile_id" }
-      );
-
-    if (pErr) throw new Error(pErr.message);
-
-    // Sæt endelig URL i UI
-    setPhotoURL(publicUrl);
-    showToast("success", "Profilbillede opdateret.");
-  } catch (e) {
-    console.error("Provider avatar upload failed:", e);
-    setPhotoURL(previous || null);
-    showToast("error", e?.message || "Kunne ikke opdatere profilbilledet.");
-  } finally {
-    setUploading(false);
-  }
-}
 
   async function handlePickAvatar() {
     if (!uid) {
@@ -378,6 +414,8 @@ async function startAvatarUpload(uri) {
     );
   }
 
+  // ✅ Kun “hårde” fejl (profil/payout fetch) stopper siden.
+  // Realtime channel fejl håndteres som toast og reconnect i services.
   if (error) {
     return (
       <View style={styles.loader}>
@@ -386,10 +424,10 @@ async function startAvatarUpload(uri) {
     );
   }
 
-  const displayName = prov?.display_name || prov?.company_name || prov?.full_name || userEmail || "Min profil";
+  const displayName =
+    prov?.display_name || prov?.company_name || prov?.full_name || userEmail || "Min profil";
 
-  const subtitle =
-    reviewCount > 0 ? `★ ${avgRating ? avgRating.toFixed(1) : "—"}` : userEmail || "—";
+  const subtitle = reviewCount > 0 ? `★ ${avgRating ? avgRating.toFixed(1) : "—"}` : userEmail || "—";
 
   const MitIDBadge = () =>
     mitidVerified ? (
@@ -434,11 +472,7 @@ async function startAvatarUpload(uri) {
             style={styles.avatarWrap}
           >
             {photoURL ? (
-              <Image
-                key={photoURL}
-                source={{ uri: photoURL }}
-                style={[styles.avatar, { overflow: "hidden" }]}
-              />
+              <Image key={photoURL} source={{ uri: photoURL }} style={[styles.avatar, { overflow: "hidden" }]} />
             ) : (
               <View style={styles.avatarFallback}>
                 <Text style={styles.avatarInitials}>{initialsFrom(displayName)}</Text>
@@ -447,11 +481,7 @@ async function startAvatarUpload(uri) {
 
             <View style={styles.avatarEditBadge}>
               <View style={styles.avatarEditCircle}>
-                {uploading ? (
-                  <ActivityIndicator size="small" />
-                ) : (
-                  <Feather name="camera" size={12} color={COLORS.accent} />
-                )}
+                {uploading ? <ActivityIndicator size="small" /> : <Feather name="camera" size={12} color={COLORS.accent} />}
               </View>
             </View>
           </Pressable>
@@ -553,7 +583,9 @@ async function startAvatarUpload(uri) {
         icon="help-circle"
         title="Hjælp & juridisk"
         subtitle="Support, privatliv og vilkår"
-        onPress={() => navigation.navigate("ProviderHelpLegal", { SUPPORT_URL, PRIVACY_URL, TERMS_URL, SUPPORT_EMAIL })}
+        onPress={() =>
+          navigation.navigate("ProviderHelpLegal", { SUPPORT_URL, PRIVACY_URL, TERMS_URL, SUPPORT_EMAIL })
+        }
       />
 
       {/* Log ud */}

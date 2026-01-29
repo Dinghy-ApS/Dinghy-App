@@ -32,6 +32,11 @@ export async function listOpenServiceRequests(max = 200) {
 
 export function listenOpenServiceRequests(onData, onError) {
   let active = true;
+  let channel = null;
+  let retryTimer = null;
+  let attempt = 0;
+
+  const backoffMs = (n) => Math.min(30000, 1000 * Math.pow(2, n)); // 1s,2s,4s... max 30s
 
   const fetchOnce = async () => {
     try {
@@ -42,20 +47,50 @@ export function listenOpenServiceRequests(onData, onError) {
     }
   };
 
-  fetchOnce();
+  const stop = () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    if (channel) supabase.removeChannel(channel);
+    channel = null;
+  };
 
-  const channel = supabase
-    .channel("service_requests_open_feed")
-    .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests }, () => fetchOnce())
-    .subscribe((status) => {
-      if (status === "CHANNEL_ERROR" && active) {
-        onError?.(new Error("Realtime channel fejl"));
-      }
-    });
+  const start = () => {
+    if (!active) return;
+
+    stop();
+
+    channel = supabase
+      .channel("service_requests_open_feed")
+      .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests }, () => fetchOnce())
+      .subscribe((status) => {
+        if (!active) return;
+
+        if (status === "SUBSCRIBED") {
+          attempt = 0;
+          return;
+        }
+
+        // ✅ Ikke fatal: prøv igen med backoff
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          const delay = backoffMs(attempt);
+          attempt = Math.min(attempt + 1, 6);
+
+          if (retryTimer) clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => {
+            if (!active) return;
+            fetchOnce();
+            start();
+          }, delay);
+        }
+      });
+  };
+
+  fetchOnce();
+  start();
 
   return () => {
     active = false;
-    supabase.removeChannel(channel);
+    stop();
   };
 }
 
@@ -63,6 +98,11 @@ export function listenProviderJobs(profileId, onData, onError) {
   if (!profileId) return () => {};
 
   let active = true;
+  let channel = null;
+  let retryTimer = null;
+  let attempt = 0;
+
+  const backoffMs = (n) => Math.min(30000, 1000 * Math.pow(2, n)); // 1s,2s,4s... max 30s
 
   const fetchOnce = async () => {
     try {
@@ -76,23 +116,55 @@ export function listenProviderJobs(profileId, onData, onError) {
       if (error) throw error;
       if (active) onData?.(data || []);
     } catch (e) {
+      // ✅ Fetch-fejl må gerne bubble op (fx internet nede), men ikke “CHANNEL_ERROR”
       if (active) onError?.(normalizeSupabaseError(e, "Kunne ikke hente jobs"));
     }
   };
 
-  fetchOnce();
+  const stop = () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    if (channel) supabase.removeChannel(channel);
+    channel = null;
+  };
 
-  const channel = supabase
-    .channel(`service_requests_provider_${profileId}`)
-    .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests }, () => fetchOnce())
-    .subscribe((status) => {
-      if (status === "CHANNEL_ERROR" && active) {
-        onError?.(new Error("Realtime channel fejl"));
-      }
-    });
+  const start = () => {
+    if (!active) return;
+
+    stop();
+
+    channel = supabase
+      .channel(`service_requests_provider_${profileId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests }, () => fetchOnce())
+      .subscribe((status) => {
+        if (!active) return;
+
+        if (status === "SUBSCRIBED") {
+          attempt = 0;
+          return;
+        }
+
+        // ✅ VIGTIGT: vi sætter IKKE jeres UI i fejlstate ved realtime status-problemer
+        // Vi forsøger bare at reconnecte.
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          const delay = backoffMs(attempt);
+          attempt = Math.min(attempt + 1, 6);
+
+          if (retryTimer) clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => {
+            if (!active) return;
+            fetchOnce();
+            start();
+          }, delay);
+        }
+      });
+  };
+
+  fetchOnce();
+  start();
 
   return () => {
     active = false;
-    supabase.removeChannel(channel);
+    stop();
   };
 }
