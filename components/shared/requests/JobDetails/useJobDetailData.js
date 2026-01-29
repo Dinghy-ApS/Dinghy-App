@@ -140,7 +140,10 @@ async function listAllBidsForJob(jobId) {
     .order("created_at", { ascending: false });
 
   if (error) throw error;
-  return (data || []).map(hydrateBid).filter(Boolean);
+
+  // ✅ FILTRÉR afviste/tilbagetrukne væk (men behold accepted + active)
+  const rows = (data || []).map(hydrateBid).filter(Boolean);
+  return rows.filter((b) => b.status === "active" || b.status === "accepted");
 }
 
 export default function useJobDetailData(jobId) {
@@ -159,9 +162,7 @@ export default function useJobDetailData(jobId) {
 
   const enrichBids = useCallback(async (rows) => {
     const list = Array.isArray(rows) ? rows : [];
-    const ids = Array.from(
-      new Set(list.map((b) => b?.provider_id).filter(Boolean).map(String))
-    );
+    const ids = Array.from(new Set(list.map((b) => b?.provider_id).filter(Boolean).map(String)));
 
     const missing = ids.filter((id) => !providerCacheRef.current.has(id));
     if (missing.length) {

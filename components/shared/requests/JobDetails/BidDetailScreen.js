@@ -11,7 +11,6 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../../../supabase";
-import { rejectBid } from "../../../../services/requestsService";
 import ProfileAvatar from "../ProfileAvatar";
 import s from "../../../../styles/shared/requests/bidDetailStyles";
 
@@ -31,10 +30,7 @@ const fmtDate = (iso) => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "—";
     const date = d.toLocaleDateString("da-DK");
-    const time = d.toLocaleTimeString("da-DK", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const time = d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
     return `${date} kl. ${time}`;
   } catch {
     return "—";
@@ -67,12 +63,17 @@ function pickAvatar(row) {
   );
 }
 
-async function acceptBidSafe(jobId, bidId) {
-  // 1) RPC først
-  const { data, error } = await supabase.rpc("accept_bid", { p_bid_id: bidId });
-  if (!error) return data;
+function bidStatusLabel(s) {
+  const st = String(s || "active").toLowerCase();
+  if (st === "accepted") return "Accepteret";
+  if (st === "rejected") return "Afvist";
+  if (st === "withdrawn") return "Tilbagetrukket";
+  return "Aktiv";
+}
 
-  // 2) fallback (client-side)
+/** ✅ Safeguards: accept kun hvis bid er ACTIVE */
+async function acceptBidSafe(jobId, bidId) {
+  // Først: hent bid og check status (blokkerer også RPC hvis den er “for løs”)
   const { data: bid, error: bErr } = await supabase
     .from("bids")
     .select("id,service_request_id,provider_id,price,status")
@@ -83,6 +84,16 @@ async function acceptBidSafe(jobId, bidId) {
   if (bErr) throw bErr;
   if (!bid) throw new Error("Bud findes ikke.");
 
+  const st = String(bid.status || "active").toLowerCase();
+  if (st !== "active") {
+    throw new Error(`Buddet er ikke aktivt (${bidStatusLabel(st)}).`);
+  }
+
+  // 1) RPC først (hvis den findes)
+  const { data, error } = await supabase.rpc("accept_bid", { p_bid_id: bidId });
+  if (!error) return data;
+
+  // 2) fallback (client-side)
   const providerId = bid.provider_id || null;
   const price = Number(bid.price);
 
@@ -103,14 +114,22 @@ async function acceptBidSafe(jobId, bidId) {
       updated_at: acceptedAtIso,
     })
     .eq("id", jobId);
+
   if (rErr) throw rErr;
 
-  const { error: accErr } = await supabase
+  // ✅ accept kun den valgte, men kun hvis den stadig er active
+  const { data: accRows, error: accErr } = await supabase
     .from("bids")
     .update({ status: "accepted" })
-    .eq("id", bidId);
-  if (accErr) throw accErr;
+    .eq("id", bidId)
+    .eq("service_request_id", jobId)
+    .eq("status", "active")
+    .select("id");
 
+  if (accErr) throw accErr;
+  if (!accRows || !accRows.length) throw new Error("Buddet er ikke længere aktivt.");
+
+  // ✅ afvis kun andre ACTIVE bud
   await supabase
     .from("bids")
     .update({ status: "rejected" })
@@ -119,6 +138,27 @@ async function acceptBidSafe(jobId, bidId) {
     .eq("status", "active");
 
   return true;
+}
+
+/** ✅ Safeguards: reject kun hvis bid er ACTIVE */
+async function rejectBidSafe(jobId, bidId) {
+  const now = new Date().toISOString();
+
+  const { data, error } = await supabase
+    .from("bids")
+    .update({ status: "rejected", updated_at: now })
+    .eq("id", bidId)
+    .eq("service_request_id", jobId)
+    .eq("status", "active")
+    .select("id,status")
+    .limit(1);
+
+  if (error) throw error;
+  if (!data || !data.length) {
+    throw new Error("Buddet er ikke længere aktivt og kan ikke afvises igen.");
+  }
+
+  return data[0];
 }
 
 export default function BidDetailScreen() {
@@ -136,9 +176,20 @@ export default function BidDetailScreen() {
   const [bid, setBid] = useState(null);
   const [provider, setProvider] = useState(null);
 
-  const canChoose = useMemo(
-    () => String(job?.status || "open") === "open",
+  const jobIsOpen = useMemo(
+    () => String(job?.status || "open").toLowerCase() === "open",
     [job]
+  );
+
+  const bidStatus = useMemo(
+    () => String(bid?.status || "active").toLowerCase(),
+    [bid]
+  );
+
+  // ✅ Man kan KUN handle (accept/reject) hvis job er åbent OG buddet er aktivt
+  const canAct = useMemo(
+    () => jobIsOpen && bidStatus === "active",
+    [jobIsOpen, bidStatus]
   );
 
   useEffect(() => {
@@ -237,39 +288,47 @@ export default function BidDetailScreen() {
 
   const onAccept = useCallback(() => {
     if (!jobId || !bidId || busy) return;
-    if (!canChoose) return Alert.alert("Låst", "Opgaven er ikke længere åben.");
 
-    Alert.alert(
-      "Accepter bud?",
-      `Du accepterer buddet på ${DKK(bid?.price)}.`,
-      [
-        { text: "Fortryd", style: "cancel" },
-        {
-          text: "Accepter",
-          onPress: async () => {
-            try {
-              setBusy(true);
-              await acceptBidSafe(jobId, bidId);
-              navigation.navigate("JobDetail", {
-                jobId,
-                viewAs: "owner",
-                focus: "bids",
-                flash: "✅ Bud accepteret! Opgaven er rykket til fanen “I gang”.",
-              });
-            } catch (e) {
-              Alert.alert("Fejl", e?.message || "Kunne ikke acceptere buddet.");
-            } finally {
-              setBusy(false);
-            }
-          },
+    if (!jobIsOpen) {
+      return Alert.alert("Låst", "Opgaven er ikke længere åben.");
+    }
+    if (bidStatus !== "active") {
+      return Alert.alert("Kan ikke accepteres", `Buddet er ${bidStatusLabel(bidStatus)}.`);
+    }
+
+    Alert.alert("Accepter bud?", `Du accepterer buddet på ${DKK(bid?.price)}.`, [
+      { text: "Fortryd", style: "cancel" },
+      {
+        text: "Accepter",
+        onPress: async () => {
+          try {
+            setBusy(true);
+            await acceptBidSafe(jobId, bidId);
+            navigation.navigate("JobDetail", {
+              jobId,
+              viewAs: "owner",
+              focus: "bids",
+              flash: "✅ Bud accepteret! Opgaven er rykket til fanen “I gang”.",
+            });
+          } catch (e) {
+            Alert.alert("Fejl", e?.message || "Kunne ikke acceptere buddet.");
+          } finally {
+            setBusy(false);
+          }
         },
-      ]
-    );
-  }, [jobId, bidId, busy, canChoose, bid?.price, navigation]);
+      },
+    ]);
+  }, [jobId, bidId, busy, jobIsOpen, bidStatus, bid?.price, navigation]);
 
   const onReject = useCallback(() => {
-    if (!bidId || busy) return;
-    if (!canChoose) return Alert.alert("Låst", "Opgaven er ikke længere åben.");
+    if (!jobId || !bidId || busy) return;
+
+    if (!jobIsOpen) {
+      return Alert.alert("Låst", "Opgaven er ikke længere åben.");
+    }
+    if (bidStatus !== "active") {
+      return Alert.alert("Kan ikke afvises", `Buddet er ${bidStatusLabel(bidStatus)}.`);
+    }
 
     Alert.alert("Afvis bud?", "Buddet bliver afvist.", [
       { text: "Fortryd", style: "cancel" },
@@ -279,7 +338,7 @@ export default function BidDetailScreen() {
         onPress: async () => {
           try {
             setBusy(true);
-            await rejectBid(bidId);
+            await rejectBidSafe(jobId, bidId);
             navigation.navigate("JobDetail", {
               jobId,
               viewAs: "owner",
@@ -294,7 +353,7 @@ export default function BidDetailScreen() {
         },
       },
     ]);
-  }, [bidId, busy, canChoose, navigation, jobId]);
+  }, [jobId, bidId, busy, jobIsOpen, bidStatus, navigation]);
 
   if (loading) {
     return (
@@ -317,7 +376,7 @@ export default function BidDetailScreen() {
   const ratingTxt =
     provider?.avgRating && provider?.avgRating > 0 ? `★ ${provider.avgRating.toFixed(1)}` : "—";
   const reviewsTxt =
-    provider?.reviewCount && provider.reviewCount > 0
+    provider?.reviewCount && provider?.reviewCount > 0
       ? `(${provider.reviewCount} anmeldelser)`
       : "";
 
@@ -338,10 +397,7 @@ export default function BidDetailScreen() {
         <View style={{ width: 42 }} />
       </View>
 
-      <ScrollView
-        contentContainerStyle={s.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Provider card */}
         <View style={s.card}>
           <View style={s.row}>
@@ -367,6 +423,9 @@ export default function BidDetailScreen() {
           <View style={s.priceBox}>
             <Text style={s.price}>{DKK(bid.price)}</Text>
             <Text style={s.priceSub}>Sendt: {fmtDate(bid.created_at)}</Text>
+            <Text style={[s.priceSub, { marginTop: 6 }]}>
+              Status: {bidStatusLabel(bidStatus)}
+            </Text>
           </View>
 
           <View style={s.messageBox}>
@@ -375,16 +434,23 @@ export default function BidDetailScreen() {
           </View>
         </View>
 
-        {!canChoose ? (
+        {!jobIsOpen ? (
           <View style={s.locked}>
             <Ionicons name="lock-closed-outline" size={18} color={s._iconMuted.color} />
             <Text style={s.lockedText}>Opgaven er låst – bud kan ikke ændres.</Text>
+          </View>
+        ) : bidStatus !== "active" ? (
+          <View style={s.locked}>
+            <Ionicons name="information-circle-outline" size={18} color={s._iconMuted.color} />
+            <Text style={s.lockedText}>
+              Dette bud er {bidStatusLabel(bidStatus).toLowerCase()} og kan ikke accepteres/afvises igen.
+            </Text>
           </View>
         ) : null}
       </ScrollView>
 
       {/* Sticky actions bottom */}
-      {canChoose ? (
+      {canAct ? (
         <View style={[s.bottomBar, { paddingBottom: Math.max(14, insets.bottom + 10) }]}>
           <TouchableOpacity
             style={[s.primaryBtn, busy && s.disabled]}
