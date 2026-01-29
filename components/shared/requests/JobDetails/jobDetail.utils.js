@@ -32,6 +32,16 @@ export function derivePermissions(job, role, uid) {
   const canOpenChatAsProvider = isAssignedProvider && (isAssigned || isInProgress || isCompleted);
   const canOpenChatAsOwner = isOwner && !!providerId && (isAssigned || isInProgress || isCompleted);
 
+  // ✅ EDIT: må kun når job er åben OG ikke tildelt/ikke startet/ingen provider
+  const canEditRequest =
+    isOwner &&
+    isOpen &&
+    !providerId &&
+    !job?.accepted_at &&
+    !job?.started_at &&
+    !job?.accepted_provider_id &&
+    !job?.provider_id;
+
   return {
     status,
     isOpen,
@@ -39,7 +49,7 @@ export function derivePermissions(job, role, uid) {
     // Provider actions
     canBid: role === "provider" && isOpen && !providerId,
 
-    // ✅ FIX: start må KUN være muligt når jobbet reelt er tildelt
+    // start må KUN være muligt når jobbet reelt er tildelt
     canStart: isAssignedProvider && isAssigned && !isInProgress,
 
     canComplete: isAssignedProvider && isInProgress,
@@ -49,6 +59,9 @@ export function derivePermissions(job, role, uid) {
     canViewBids: isOwner,
     canChooseBid: isOwner && isOpen,
     canDeleteRequest: isOwner && isOpen,
+
+    // ✅ NYT
+    canEditRequest,
 
     // Shared
     canOpenChat: canOpenChatAsProvider || canOpenChatAsOwner,

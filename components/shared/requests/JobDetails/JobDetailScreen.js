@@ -15,8 +15,8 @@ import {
   normalizeServiceRequest,
   openMapsRoute,
   placeBid,
-  updateBid,       // ✅ NY
-  withdrawBid,     // ✅ NY
+  updateBid, // ✅ NY
+  withdrawBid, // ✅ NY
   updateJobStatus,
   cancelAssignedJob,
   moneyOrNull,
@@ -48,6 +48,7 @@ export default function JobDetailScreen() {
   // flash banner (from params)
   useEffect(() => {
     if (!flashParam) return;
+
     setFlash(String(flashParam));
     const t = setTimeout(() => setFlash(""), 6000);
 
@@ -104,7 +105,7 @@ export default function JobDetailScreen() {
   const ai = useMemo(() => recommendBid(activeBids || []), [activeBids]);
   const recommendedId = ai?.bestId || null;
 
-  // ✅ kan trække tilbage: kun mens job er åbent og ingen er valgt + du har aktivt bud
+  // ✅ kan trække tilbage: kun mens job er åben og ingen er valgt + du har aktivt bud
   const canWithdrawMyBid = useMemo(() => {
     const isProvider = role === "provider";
     const isOpen = String(job?.status || "open").toLowerCase() === "open";
@@ -112,7 +113,7 @@ export default function JobDetailScreen() {
     return Boolean(isProvider && isOpen && noAssignedProvider && myBidRow?.id);
   }, [role, job, myBidRow]);
 
-  // Primary CTA (med lille bonus: “Opdater bud” hvis du allerede har et aktivt bud)
+  // Primary CTA (bonus: “Opdater bud” hvis du allerede har et aktivt bud)
   const primaryCta = useMemo(() => {
     const base = getPrimaryCta({
       P,
@@ -154,7 +155,7 @@ export default function JobDetailScreen() {
     [navigation]
   );
 
-  // ✅ Byd: hvis du allerede har et aktivt bud -> opdater det (så ejeren ikke ser 2 aktive bud)
+  // ✅ Byd: hvis du allerede har et aktivt bud -> opdater det
   const onBid = useCallback(async () => {
     if (!uid) return Alert.alert("Ikke logget ind", "Log ind for at byde.");
     if (!job?.id) return;
@@ -229,7 +230,7 @@ export default function JobDetailScreen() {
         { text: "Træk tilbage & redigér", onPress: () => doWithdraw({ editAfter: true }) },
       ]
     );
-  }, [uid, job, myBidRow, reload, setSaving, navigation, setPrice, setMessage]);
+  }, [uid, job, myBidRow, reload, setSaving, navigation]);
 
   const onStart = useCallback(async () => {
     if (!uid || !jobId) return;
@@ -323,12 +324,7 @@ export default function JobDetailScreen() {
   }, [navigation, job, role]);
 
   const onOpenBoat = useCallback(() => {
-    const boatId =
-      boat?.id ??
-      jobRaw?.boat_id ??
-      job?.boat_id ??
-      jobRaw?.boat?.id ??
-      null;
+    const boatId = boat?.id ?? jobRaw?.boat_id ?? job?.boat_id ?? jobRaw?.boat?.id ?? null;
 
     if (!boatId) {
       Alert.alert("Ingen båd", "Denne opgave er ikke knyttet til en båd.");
@@ -375,6 +371,12 @@ export default function JobDetailScreen() {
     [navigation, jobId]
   );
 
+  // ✅ NY: redigér opgave (kun owner + open + ikke tildelt -> styres af P.canEditRequest)
+  const onEditRequest = useCallback(() => {
+    if (!jobId) return;
+    navigation.navigate("EditRequest", { jobId });
+  }, [navigation, jobId]);
+
   return (
     <JobDetailView
       loading={loading}
@@ -413,7 +415,8 @@ export default function JobDetailScreen() {
       autoFocusSection={focus}
       flash={flash}
       canDeleteIcon={P.canDeleteRequest}
-      // ✅ NYT
+      canEditIcon={P.canEditRequest}
+      onEditRequest={onEditRequest}
       canWithdrawMyBid={canWithdrawMyBid}
       onWithdrawMyBid={onWithdrawMyBid}
     />

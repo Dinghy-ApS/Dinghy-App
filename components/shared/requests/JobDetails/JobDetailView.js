@@ -1,3 +1,4 @@
+// components/shared/requests/JobDetails/JobDetailView.js
 import React, { useEffect, useMemo, useRef } from "react";
 import {
   View,
@@ -122,9 +123,14 @@ export default function JobDetailView({
   registerScrollToBids,
   autoFocusSection,
   flash,
+
   canDeleteIcon,
 
-  // ✅ NYT
+  // ✅ NYT (edit)
+  canEditIcon,
+  onEditRequest,
+
+  // ✅ NYT (withdraw)
   canWithdrawMyBid,
   onWithdrawMyBid,
 }) {
@@ -317,6 +323,9 @@ export default function JobDetailView({
   const showTopChat = Boolean(P?.canOpenChat && openChat);
   const showTopCancel = Boolean(P?.canCancelAsProvider && onCancelProvider);
 
+  // ✅ NYT: edit-ikon kun når allowed + handler findes
+  const showTopEdit = Boolean(canEditIcon && onEditRequest);
+
   return (
     <View style={styles.root}>
       <StatusBar translucent barStyle="dark-content" backgroundColor="transparent" />
@@ -351,7 +360,23 @@ export default function JobDetailView({
                   activeOpacity={0.9}
                   disabled={saving}
                 >
-                  <Ionicons name="chatbubble-ellipses-outline" size={18} color={styles._iconPrimary.color} />
+                  <Ionicons
+                    name="chatbubble-ellipses-outline"
+                    size={18}
+                    color={styles._iconPrimary.color}
+                  />
+                </TouchableOpacity>
+              ) : null}
+
+              {/* ✅ NYT: Redigér */}
+              {showTopEdit ? (
+                <TouchableOpacity
+                  onPress={onEditRequest}
+                  style={styles.circleBtn}
+                  activeOpacity={0.9}
+                  disabled={saving}
+                >
+                  <Ionicons name="create-outline" size={18} color={styles._iconText.color} />
                 </TouchableOpacity>
               ) : null}
 
@@ -362,7 +387,11 @@ export default function JobDetailView({
                   activeOpacity={0.9}
                   disabled={saving}
                 >
-                  <Ionicons name="close-circle-outline" size={18} color={styles._iconDanger.color} />
+                  <Ionicons
+                    name="close-circle-outline"
+                    size={18}
+                    color={styles._iconDanger.color}
+                  />
                 </TouchableOpacity>
               ) : null}
 

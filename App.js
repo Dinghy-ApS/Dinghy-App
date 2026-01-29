@@ -172,6 +172,15 @@ export default function App() {
                     }
                   />
 
+                  {/* ✅ NEW: EditRequest (owner redigér opgave) */}
+                  <Stack.Screen
+                    name="EditRequest"
+                    options={{ headerShown: false }}
+                    getComponent={() =>
+                      require("./components/boatowners/requests/EditRequestScreen").default
+                    }
+                  />
+
                   {/* ✅ BidDetail (owner klikker på bud) */}
                   <Stack.Screen
                     name="BidDetail"
