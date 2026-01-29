@@ -123,6 +123,10 @@ export default function JobDetailView({
   autoFocusSection,
   flash,
   canDeleteIcon,
+
+  // ✅ NYT
+  canWithdrawMyBid,
+  onWithdrawMyBid,
 }) {
   const bidsYRef = useRef(0);
 
@@ -147,7 +151,7 @@ export default function JobDetailView({
       if (st === "accepted") return 0;
       if (st === "active") return 1;
       if (st === "rejected") return 2;
-      return 3;
+      return 3; // withdrawn/andet
     };
 
     arr.sort((a, b) => {
@@ -340,7 +344,6 @@ export default function JobDetailView({
             </TouchableOpacity>
 
             <View style={styles.topRightActions}>
-              {/* ✅ NY: Chat ikon i toppen */}
               {showTopChat ? (
                 <TouchableOpacity
                   onPress={openChat}
@@ -352,7 +355,6 @@ export default function JobDetailView({
                 </TouchableOpacity>
               ) : null}
 
-              {/* ✅ NY: Annullér job ikon i toppen */}
               {showTopCancel ? (
                 <TouchableOpacity
                   onPress={onCancelProvider}
@@ -365,7 +367,12 @@ export default function JobDetailView({
               ) : null}
 
               {canDeleteIcon ? (
-                <TouchableOpacity onPress={onDeleteRequest} style={styles.circleBtn} activeOpacity={0.9} disabled={saving}>
+                <TouchableOpacity
+                  onPress={onDeleteRequest}
+                  style={styles.circleBtn}
+                  activeOpacity={0.9}
+                  disabled={saving}
+                >
                   <Ionicons name="trash-outline" size={18} color={styles._iconDanger.color} />
                 </TouchableOpacity>
               ) : null}
@@ -554,9 +561,23 @@ export default function JobDetailView({
                 </View>
 
                 {!!myBid && (
-                  <Text style={styles.myBidText}>
-                    Dit seneste bud: <Text style={styles.myBidStrong}>{myBid}</Text>
-                  </Text>
+                  <View style={styles.myBidRow}>
+                    <Text style={[styles.myBidText, styles.myBidTextInline]} numberOfLines={1}>
+                      Dit aktive bud: <Text style={styles.myBidStrong}>{myBid}</Text>
+                    </Text>
+
+                    {canWithdrawMyBid ? (
+                      <TouchableOpacity
+                        onPress={onWithdrawMyBid}
+                        style={styles.myBidActionBtn}
+                        activeOpacity={0.9}
+                        disabled={saving}
+                      >
+                        <Ionicons name="arrow-undo-outline" size={16} color={styles._iconDanger.color} />
+                        <Text style={styles.myBidActionText}>Træk tilbage</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
                 )}
 
                 <TextInput
@@ -629,7 +650,6 @@ export default function JobDetailView({
             </>
           ) : null}
 
-          {/* ✅ Secondary actions: nu kun “Slet opgave” hvis trash-ikon ikke vises */}
           {!canDeleteIcon && P?.canDeleteRequest ? (
             <>
               <View style={styles.divider} />
@@ -646,7 +666,7 @@ export default function JobDetailView({
         </View>
       </ScrollView>
 
-      {/* Sticky bottom bar (uændret) */}
+      {/* Sticky bottom bar */}
       <View style={styles.bottomBar}>
         <View style={styles.bottomLeft}>
           <Text style={styles.bottomPrice}>{priceLabel}</Text>

@@ -15,6 +15,8 @@ import {
   normalizeServiceRequest,
   openMapsRoute,
   placeBid,
+  updateBid,       // ✅ NY
+  withdrawBid,     // ✅ NY
   updateJobStatus,
   cancelAssignedJob,
   moneyOrNull,
@@ -43,7 +45,7 @@ export default function JobDetailScreen() {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
 
-  // flash banner (from BidDetail)
+  // flash banner (from params)
   useEffect(() => {
     if (!flashParam) return;
     setFlash(String(flashParam));
@@ -69,17 +71,17 @@ export default function JobDetailScreen() {
 
   const P = useMemo(() => derivePermissions(job, role, uid), [job, role, uid]);
 
- const myBidRow = useMemo(() => {
-  if (!uid) return null;
+  const myBidRow = useMemo(() => {
+    if (!uid) return null;
 
-  return (
-    (bids || []).find(
-      (b) =>
-        String(b.provider_id) === String(uid) &&
-        String(b.status || "active").toLowerCase() === "active"
-    ) || null
-  );
-}, [bids, uid]);
+    return (
+      (bids || []).find(
+        (b) =>
+          String(b.provider_id) === String(uid) &&
+          String(b.status || "active").toLowerCase() === "active"
+      ) || null
+    );
+  }, [bids, uid]);
 
   const bidsCount = useMemo(() => (Array.isArray(bids) ? bids.length : 0), [bids]);
 
@@ -102,17 +104,29 @@ export default function JobDetailScreen() {
   const ai = useMemo(() => recommendBid(activeBids || []), [activeBids]);
   const recommendedId = ai?.bestId || null;
 
-  const primaryCta = useMemo(
-    () =>
-      getPrimaryCta({
-        P,
-        saving,
-        hasLocation: !!job?.locationParsed,
-        role,
-        bidsCount,
-      }),
-    [P, saving, job?.locationParsed, role, bidsCount]
-  );
+  // ✅ kan trække tilbage: kun mens job er åbent og ingen er valgt + du har aktivt bud
+  const canWithdrawMyBid = useMemo(() => {
+    const isProvider = role === "provider";
+    const isOpen = String(job?.status || "open").toLowerCase() === "open";
+    const noAssignedProvider = !getProviderId(job);
+    return Boolean(isProvider && isOpen && noAssignedProvider && myBidRow?.id);
+  }, [role, job, myBidRow]);
+
+  // Primary CTA (med lille bonus: “Opdater bud” hvis du allerede har et aktivt bud)
+  const primaryCta = useMemo(() => {
+    const base = getPrimaryCta({
+      P,
+      saving,
+      hasLocation: !!job?.locationParsed,
+      role,
+      bidsCount,
+    });
+
+    if (base?.action === "bid" && myBidRow?.id) {
+      return { ...base, label: saving ? "Gemmer…" : "Opdater bud" };
+    }
+    return base;
+  }, [P, saving, job?.locationParsed, role, bidsCount, myBidRow]);
 
   const onBack = useCallback(() => navigation.goBack(), [navigation]);
 
@@ -140,13 +154,21 @@ export default function JobDetailScreen() {
     [navigation]
   );
 
+  // ✅ Byd: hvis du allerede har et aktivt bud -> opdater det (så ejeren ikke ser 2 aktive bud)
   const onBid = useCallback(async () => {
     if (!uid) return Alert.alert("Ikke logget ind", "Log ind for at byde.");
     if (!job?.id) return;
 
     setSaving(true);
     try {
-      await placeBid({ jobId: job.id, uid, price, message });
+      if (myBidRow?.id) {
+        await updateBid({ bidId: myBidRow.id, uid, price, message });
+        navigation.setParams({ flash: "Bud opdateret" });
+      } else {
+        await placeBid({ jobId: job.id, uid, price, message });
+        navigation.setParams({ flash: "Bud sendt" });
+      }
+
       setPrice("");
       setMessage("");
       await reload();
@@ -155,7 +177,59 @@ export default function JobDetailScreen() {
     } finally {
       setSaving(false);
     }
-  }, [uid, job, price, message, reload, setSaving]);
+  }, [uid, job, myBidRow, price, message, reload, setSaving, navigation]);
+
+  // ✅ Træk tilbage
+  const onWithdrawMyBid = useCallback(() => {
+    if (!uid || !job?.id || !myBidRow?.id) return;
+
+    const status = String(job?.status || "open").toLowerCase();
+    if (status !== "open" || getProviderId(job)) {
+      return Alert.alert(
+        "Kan ikke trækkes tilbage",
+        "Dit bud kan kun trækkes tilbage mens opgaven er åben og ingen mekaniker er valgt."
+      );
+    }
+
+    const prevPrice = myBidRow?.price;
+    const prevMessage = myBidRow?.message;
+
+    const doWithdraw = async ({ editAfter = false } = {}) => {
+      setSaving(true);
+      try {
+        await withdrawBid({ bidId: myBidRow.id, uid });
+        await reload();
+
+        navigation.setParams({
+          flash: editAfter ? "Bud trukket tilbage – klar til nyt bud" : "Bud trukket tilbage",
+        });
+
+        if (editAfter) {
+          setPrice(prevPrice != null ? String(prevPrice) : "");
+          setMessage(prevMessage != null ? String(prevMessage) : "");
+
+          requestAnimationFrame(() => {
+            scrollRef.current?.scrollTo({ y: 520, animated: true });
+            setTimeout(() => priceRef.current?.focus?.(), 250);
+          });
+        }
+      } catch (e) {
+        Alert.alert("Fejl", e?.message || "Kunne ikke trække bud tilbage.");
+      } finally {
+        setSaving(false);
+      }
+    };
+
+    Alert.alert(
+      "Træk bud tilbage?",
+      "Dit bud bliver markeret som tilbagetrukket og kan ikke accepteres. Du kan altid afgive et nyt bud bagefter.",
+      [
+        { text: "Fortryd", style: "cancel" },
+        { text: "Træk tilbage", style: "destructive", onPress: () => doWithdraw({ editAfter: false }) },
+        { text: "Træk tilbage & redigér", onPress: () => doWithdraw({ editAfter: true }) },
+      ]
+    );
+  }, [uid, job, myBidRow, reload, setSaving, navigation, setPrice, setMessage]);
 
   const onStart = useCallback(async () => {
     if (!uid || !jobId) return;
@@ -197,7 +271,7 @@ export default function JobDetailScreen() {
         },
       },
     ]);
-  }, [uid, jobId, reload, setSaving]);
+  }, [uid, jobId, reload, setSaving, job]);
 
   const onDeleteRequest = useCallback(() => {
     if (!jobId || role !== "owner") return;
@@ -248,7 +322,6 @@ export default function JobDetailScreen() {
     });
   }, [navigation, job, role]);
 
-  // ✅ NEW: åbner BoatDetails
   const onOpenBoat = useCallback(() => {
     const boatId =
       boat?.id ??
@@ -265,7 +338,7 @@ export default function JobDetailScreen() {
     navigation.navigate("BoatDetails", { boatId });
   }, [navigation, boat?.id, jobRaw?.boat_id, job?.boat_id, jobRaw?.boat?.id]);
 
-  // ✅ scroll-to-bids bridge (fra view)
+  // scroll-to-bids bridge (fra view)
   const scrollToBidsRef = useRef(null);
 
   const onPrimaryPress = useCallback(() => {
@@ -326,7 +399,7 @@ export default function JobDetailScreen() {
       onOpenMedia={onOpenMedia}
       openRoute={openRoute}
       openChat={openChat}
-      onOpenBoat={onOpenBoat}         // ✅ ny prop
+      onOpenBoat={onOpenBoat}
       onCancelProvider={onCancelProvider}
       onDeleteRequest={onDeleteRequest}
       onPrimaryPress={onPrimaryPress}
@@ -340,6 +413,9 @@ export default function JobDetailScreen() {
       autoFocusSection={focus}
       flash={flash}
       canDeleteIcon={P.canDeleteRequest}
+      // ✅ NYT
+      canWithdrawMyBid={canWithdrawMyBid}
+      onWithdrawMyBid={onWithdrawMyBid}
     />
   );
 }

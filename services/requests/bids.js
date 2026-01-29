@@ -3,6 +3,15 @@ import { supabase } from "../../supabase";
 import { T } from "./tables";
 import { safeArray, throwIfError } from "./helpers";
 
+/** -------------------- helpers -------------------- */
+
+function parseDkkToInt(value) {
+  const s = String(value ?? "").trim();
+  const digits = s.replace(/[^\d]/g, ""); // kun tal
+  const n = digits ? Number(digits) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
 /** -------------------- BIDS -------------------- */
 
 export async function addBid(jobId, providerId, price, message) {
@@ -24,6 +33,72 @@ export async function addBid(jobId, providerId, price, message) {
 
   throwIfError(error, "Kunne ikke oprette bud");
   return data;
+}
+
+/**
+ * Opdater eksisterende aktivt bud (samme række)
+ * - forhindrer flere aktive bud fra samme provider på samme job
+ */
+export async function updateBid({ bidId, uid, price, message }) {
+  if (!bidId) throw new Error("Mangler bidId.");
+  if (!uid) throw new Error("Mangler uid.");
+
+  const p = parseDkkToInt(price);
+  if (p === null) throw new Error("Ugyldig pris.");
+
+  const payload = {
+    price: p,
+    message: String(message ?? "").trim() || null,
+    status: "active",
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await supabase
+    .from(T.bids)
+    .update(payload)
+    .eq("id", bidId)
+    .eq("provider_id", uid)
+    .eq("status", "active")
+    .select("*");
+
+  throwIfError(error, "Kunne ikke opdatere bud");
+
+  const row = safeArray(data)[0] ?? null;
+  if (!row) {
+    throw new Error("Kunne ikke opdatere bud (måske er det ikke længere aktivt).");
+  }
+
+  return row;
+}
+
+/**
+ * Træk et aktivt bud tilbage
+ */
+export async function withdrawBid({ bidId, uid }) {
+  if (!bidId) throw new Error("Mangler bidId.");
+  if (!uid) throw new Error("Mangler uid.");
+
+  const payload = {
+    status: "withdrawn",
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await supabase
+    .from(T.bids)
+    .update(payload)
+    .eq("id", bidId)
+    .eq("provider_id", uid)
+    .eq("status", "active")
+    .select("*");
+
+  throwIfError(error, "Kunne ikke trække bud tilbage");
+
+  const row = safeArray(data)[0] ?? null;
+  if (!row) {
+    throw new Error("Kunne ikke trække bud tilbage (måske er det ikke længere aktivt).");
+  }
+
+  return row;
 }
 
 export async function getBids(jobId) {

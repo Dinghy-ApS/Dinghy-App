@@ -221,8 +221,39 @@ export default StyleSheet.create({
   },
   inputMultiline: { height: 92, textAlignVertical: "top" },
 
-  myBidText: { marginTop: 10, color: "#374151", fontWeight: "700" },
+  myBidText: { color: "#374151", fontWeight: "700", flex: 1 },
   myBidStrong: { fontWeight: "900" },
+
+  myBidRow: {
+    marginTop: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+
+  // Bruges sammen med myBidText, så teksten ikke får ekstra top-margin i row layout
+  myBidTextInline: {
+    marginTop: 0,
+    flex: 1,
+  },
+
+  myBidActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(239,68,68,0.20)",
+    backgroundColor: "rgba(255,241,242,0.95)",
+  },
+
+  myBidActionText: {
+    fontWeight: "900",
+    color: "#9F1239",
+  },
 
   /** ✅ AI box */
   aiBox: {
