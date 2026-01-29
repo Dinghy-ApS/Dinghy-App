@@ -327,39 +327,8 @@ export default function OwnerJobsScreen() {
   }, [items]);
 
   // ---------- Actions ----------
-  const openBids = useCallback(
-    (jobId) => navigation.navigate("RequestBids", { jobId }),
-    [navigation]
-  );
-
   const openDetail = useCallback(
     (jobId) => navigation.navigate("JobDetail", { jobId, viewAs: "owner" }),
-    [navigation]
-  );
-
-  const openChat = useCallback(
-    (job) => {
-      const ownerId = job?.owner_id;
-      const providerId =
-        job?.acceptedProviderId ??
-        job?.accepted_provider_id ??
-        job?.provider_id ??
-        null;
-
-      if (!ownerId || !providerId) {
-        return Alert.alert(
-          "Chat ikke tilgængelig",
-          "Chatten er først tilgængelig, når opgaven er tildelt."
-        );
-      }
-
-      navigation.navigate("Chat", {
-        jobId: job.id,
-        ownerId,
-        providerId,
-        otherName: "Mekaniker",
-      });
-    },
     [navigation]
   );
 
@@ -430,49 +399,48 @@ export default function OwnerJobsScreen() {
             <View style={styles.topRowSpacer} />
           </View>
 
+          {/* Segment */}
+          <View style={styles.segmentWrap}>
+            <View style={styles.segment}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setTab("open")}
+                style={[styles.segmentBtn, tab === "open" && styles.segmentBtnActive]}
+              >
+                <Ionicons
+                  name="radio-button-on"
+                  size={16}
+                  color={tab === "open" ? ACCENT : MUTED}
+                  style={styles.segmentIcon}
+                />
+                <Text style={[styles.segmentLabel, tab === "open" && styles.segmentLabelActive]}>
+                  Åben
+                </Text>
+                <Text style={[styles.segmentCount, tab === "open" && styles.segmentCountActive]}>
+                  {openJobs.length}
+                </Text>
+              </TouchableOpacity>
 
-{/* Segment */}
-<View style={styles.segmentWrap}>
-  <View style={styles.segment}>
-<TouchableOpacity
-  activeOpacity={0.85}
-  onPress={() => setTab("open")}
-  style={[styles.segmentBtn, tab === "open" && styles.segmentBtnActive]}
->
-  <Ionicons
-    name="radio-button-on"
-    size={16}
-    color={tab === "open" ? ACCENT : MUTED}
-    style={styles.segmentIcon}
-  />
-  <Text style={[styles.segmentLabel, tab === "open" && styles.segmentLabelActive]}>
-    Åben
-  </Text>
-  <Text style={[styles.segmentCount, tab === "open" && styles.segmentCountActive]}>
-    {openJobs.length}
-  </Text>
-</TouchableOpacity>
-
-<TouchableOpacity
-  activeOpacity={0.85}
-  onPress={() => setTab("active")}
-  style={[styles.segmentBtn, tab === "active" && styles.segmentBtnActive]}
->
-  <Ionicons
-    name="time-outline"
-    size={16}
-    color={tab === "active" ? ACCENT : MUTED}
-    style={styles.segmentIcon}
-  />
-  <Text style={[styles.segmentLabel, tab === "active" && styles.segmentLabelActive]}>
-    I gang
-  </Text>
-  <Text style={[styles.segmentCount, tab === "active" && styles.segmentCountActive]}>
-    {activeJobs.length}
-  </Text>
-</TouchableOpacity>
-  </View>
-</View>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setTab("active")}
+                style={[styles.segmentBtn, tab === "active" && styles.segmentBtnActive]}
+              >
+                <Ionicons
+                  name="time-outline"
+                  size={16}
+                  color={tab === "active" ? ACCENT : MUTED}
+                  style={styles.segmentIcon}
+                />
+                <Text style={[styles.segmentLabel, tab === "active" && styles.segmentLabelActive]}>
+                  I gang
+                </Text>
+                <Text style={[styles.segmentCount, tab === "active" && styles.segmentCountActive]}>
+                  {activeJobs.length}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
 
         {isEmptyOpen ? (
@@ -516,8 +484,6 @@ export default function OwnerJobsScreen() {
                       job={item}
                       tab={tab}
                       onPress={() => openDetail(item.id)}
-                      onSeeBids={() => openBids(item.id)}
-                      onChat={() => openChat(item)}
                       onPay={() => goToPayment(item)}
                       onReview={() => openReview(item)}
                     />

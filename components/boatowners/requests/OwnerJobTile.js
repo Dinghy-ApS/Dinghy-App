@@ -1,4 +1,3 @@
-// components/boatowners/requests/OwnerJobTile.js
 import React, { useMemo } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -20,7 +19,6 @@ export default function OwnerJobTile({
   job,
   tab,
   onPress,
-  onChat,
   onPay,
   onReview,
 }) {
@@ -60,7 +58,7 @@ export default function OwnerJobTile({
       {/* Image */}
       <View style={styles.tileImageWrap}>
         <RequestImage
-          value={job.__imageUrl || null} // ✅ lille guard
+          value={job.__imageUrl || null}
           imageStyle={styles.tileImage}
           placeholderStyle={styles.tileImagePlaceholder}
           placeholderText="HarborHub"
@@ -103,56 +101,44 @@ export default function OwnerJobTile({
 
       <Text style={styles.tilePrice}>{priceLabel}</Text>
 
-      {/* Actions */}
-      {tab === "open" ? (
-        <TouchableOpacity
-          style={styles.tilePrimaryCta}
-          onPress={onPress}
-          activeOpacity={0.9}
-        >
-          <View style={styles.btnContent}>
-            <Ionicons name="document-text-outline" size={18} color={styles._iconOnPrimary.color} />
-            <Text style={styles.tilePrimaryCtaText}>Detaljer</Text>
-            <Ionicons name="chevron-forward" size={18} color={styles._iconOnPrimary.color} />
-          </View>
-        </TouchableOpacity>
-      ) : (
+      {/* ✅ Actions (kun relevante handlinger i I gang) */}
+      {tab !== "open" ? (
         <>
-          <View style={styles.tileActionsRow}>
-            <TouchableOpacity style={styles.tileGhostBtn} onPress={onPress} activeOpacity={0.9}>
-              <View style={styles.btnContent}>
-                <Ionicons name="document-text-outline" size={18} color={styles._iconOnDark.color} />
-                <Text style={styles.tileGhostText}>Detaljer</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.tilePrimaryBtn} onPress={onChat} activeOpacity={0.9}>
-              <View style={styles.btnContent}>
-                <Ionicons name="chatbubble-ellipses-outline" size={18} color={styles._iconOnPrimary.color} />
-                <Text style={styles.tilePrimaryBtnText}>Chat</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-
           {canPay && (
-            <TouchableOpacity style={styles.tilePrimaryCta} onPress={onPay} activeOpacity={0.9}>
+            <TouchableOpacity
+              style={styles.tilePrimaryCta}
+              onPress={onPay}
+              activeOpacity={0.9}
+            >
               <View style={styles.btnContent}>
-                <Ionicons name="card-outline" size={18} color={styles._iconOnPrimary.color} />
+                <Ionicons
+                  name="card-outline"
+                  size={18}
+                  color={styles._iconOnPrimary.color}
+                />
                 <Text style={styles.tilePrimaryCtaText}>{payLabel}</Text>
               </View>
             </TouchableOpacity>
           )}
 
           {canReview && (
-            <TouchableOpacity style={styles.tileSuccessCta} onPress={onReview} activeOpacity={0.9}>
+            <TouchableOpacity
+              style={styles.tileSuccessCta}
+              onPress={onReview}
+              activeOpacity={0.9}
+            >
               <View style={styles.btnContent}>
-                <Ionicons name="star-outline" size={18} color={styles._iconOnPrimary.color} />
+                <Ionicons
+                  name="star-outline"
+                  size={18}
+                  color={styles._iconOnPrimary.color}
+                />
                 <Text style={styles.tileSuccessCtaText}>Giv anmeldelse</Text>
               </View>
             </TouchableOpacity>
           )}
         </>
-      )}
+      ) : null}
     </TouchableOpacity>
   );
 }
