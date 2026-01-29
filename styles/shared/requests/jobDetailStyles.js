@@ -478,4 +478,14 @@ boatLink: {
   color: PRIMARY,
 },
 
+  circleBtnPrimary: {
+    backgroundColor: "rgba(239,246,255,0.92)",
+    borderColor: "rgba(10,132,255,0.18)",
+  },
+
+  circleBtnDanger: {
+    backgroundColor: "rgba(255,241,242,0.92)",
+    borderColor: "rgba(239,68,68,0.18)",
+  },
+
 });

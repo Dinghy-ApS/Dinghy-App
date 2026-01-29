@@ -1,4 +1,3 @@
-// components/shared/requests/JobDetails/JobDetailView.js
 import React, { useEffect, useMemo, useRef } from "react";
 import {
   View,
@@ -107,7 +106,7 @@ export default function JobDetailView({
   onOpenMedia,
   openRoute,
   openChat,
-  onOpenBoat, // ✅ NEW
+  onOpenBoat,
   onCancelProvider,
   onDeleteRequest,
   onPrimaryPress,
@@ -310,6 +309,9 @@ export default function JobDetailView({
     );
   };
 
+  const showTopChat = Boolean(P?.canOpenChat && openChat);
+  const showTopCancel = Boolean(P?.canCancelAsProvider && onCancelProvider);
+
   return (
     <View style={styles.root}>
       <StatusBar translucent barStyle="dark-content" backgroundColor="transparent" />
@@ -337,8 +339,32 @@ export default function JobDetailView({
             </TouchableOpacity>
 
             <View style={styles.topRightActions}>
+              {/* ✅ NY: Chat ikon i toppen */}
+              {showTopChat ? (
+                <TouchableOpacity
+                  onPress={openChat}
+                  style={[styles.circleBtn, styles.circleBtnPrimary]}
+                  activeOpacity={0.9}
+                  disabled={saving}
+                >
+                  <Ionicons name="chatbubble-ellipses-outline" size={18} color={styles._iconPrimary.color} />
+                </TouchableOpacity>
+              ) : null}
+
+              {/* ✅ NY: Annullér job ikon i toppen */}
+              {showTopCancel ? (
+                <TouchableOpacity
+                  onPress={onCancelProvider}
+                  style={[styles.circleBtn, styles.circleBtnDanger]}
+                  activeOpacity={0.9}
+                  disabled={saving}
+                >
+                  <Ionicons name="close-circle-outline" size={18} color={styles._iconDanger.color} />
+                </TouchableOpacity>
+              ) : null}
+
               {canDeleteIcon ? (
-                <TouchableOpacity onPress={onDeleteRequest} style={styles.circleBtn} activeOpacity={0.9}>
+                <TouchableOpacity onPress={onDeleteRequest} style={styles.circleBtn} activeOpacity={0.9} disabled={saving}>
                   <Ionicons name="trash-outline" size={18} color={styles._iconDanger.color} />
                 </TouchableOpacity>
               ) : null}
@@ -602,49 +628,24 @@ export default function JobDetailView({
             </>
           ) : null}
 
-          {/* Secondary actions */}
-          {(P?.canOpenChat || P?.canCancelAsProvider || (!canDeleteIcon && P?.canDeleteRequest)) && (
+          {/* ✅ Secondary actions: nu kun “Slet opgave” hvis trash-ikon ikke vises */}
+          {!canDeleteIcon && P?.canDeleteRequest ? (
             <>
               <View style={styles.divider} />
               <View style={styles.sectionActions}>
-                {P?.canOpenChat && (
-                  <TouchableOpacity
-                    style={styles.secondaryBtn}
-                    onPress={openChat}
-                    disabled={saving}
-                    activeOpacity={0.9}
-                  >
-                    <View style={styles.btnRow}>
-                      <Ionicons name="chatbubble-ellipses-outline" size={18} color={styles._iconText.color} />
-                      <Text style={styles.secondaryBtnText}>Åbn chat</Text>
-                    </View>
-                  </TouchableOpacity>
-                )}
-
-                {P?.canCancelAsProvider && (
-                  <TouchableOpacity style={styles.dangerBtn} onPress={onCancelProvider} disabled={saving} activeOpacity={0.9}>
-                    <View style={styles.btnRow}>
-                      <Ionicons name="close-circle-outline" size={18} color={styles._iconDanger.color} />
-                      <Text style={styles.dangerBtnText}>Annullér job</Text>
-                    </View>
-                  </TouchableOpacity>
-                )}
-
-                {!canDeleteIcon && P?.canDeleteRequest && (
-                  <TouchableOpacity style={styles.dangerBtn} onPress={onDeleteRequest} disabled={saving} activeOpacity={0.9}>
-                    <View style={styles.btnRow}>
-                      <Ionicons name="trash-outline" size={18} color={styles._iconDanger.color} />
-                      <Text style={styles.dangerBtnText}>Slet opgave</Text>
-                    </View>
-                  </TouchableOpacity>
-                )}
+                <TouchableOpacity style={styles.dangerBtn} onPress={onDeleteRequest} disabled={saving} activeOpacity={0.9}>
+                  <View style={styles.btnRow}>
+                    <Ionicons name="trash-outline" size={18} color={styles._iconDanger.color} />
+                    <Text style={styles.dangerBtnText}>Slet opgave</Text>
+                  </View>
+                </TouchableOpacity>
               </View>
             </>
-          )}
+          ) : null}
         </View>
       </ScrollView>
 
-      {/* Sticky bottom bar */}
+      {/* Sticky bottom bar (uændret) */}
       <View style={styles.bottomBar}>
         <View style={styles.bottomLeft}>
           <Text style={styles.bottomPrice}>{priceLabel}</Text>
