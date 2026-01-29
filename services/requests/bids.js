@@ -2,7 +2,8 @@
 import { supabase } from "../../supabase";
 import { T } from "./tables";
 import { safeArray, throwIfError } from "./helpers";
-import { getServiceRequest } from "./crud";
+
+/** -------------------- BIDS -------------------- */
 
 export async function addBid(jobId, providerId, price, message) {
   if (!jobId) throw new Error("jobId mangler");
@@ -75,73 +76,19 @@ export async function acceptBid(jobId, bidId) {
 
   throwIfError(reqErr, "Kunne ikke tildele opgaven");
 
-  const { error: bidErr } = await supabase.from(T.bids).update({ accepted: true }).eq("id", bidId);
+  // behold din eksisterende logik (trigger kan evt. sætte status)
+  const { error: bidErr } = await supabase
+    .from(T.bids)
+    .update({ accepted: true })
+    .eq("id", bidId);
+
   throwIfError(bidErr, "Kunne ikke acceptere bud");
 
   return true;
 }
 
-export async function startAssignedJob(jobId, providerId) {
-  if (!jobId || !providerId) throw new Error("jobId/providerId mangler");
-
-  const job = await getServiceRequest(jobId);
-  if (!job) throw new Error("Job ikke fundet");
-
-  const assignedProvider =
-    job.accepted_provider_id ?? job.acceptedProviderId ?? job.provider_id ?? null;
-
-  if (assignedProvider !== providerId) throw new Error("Du er ikke tildelt dette job.");
-
-  const { error } = await supabase
-    .from(T.serviceRequests)
-    .update({ status: "in_progress", started_at: job.started_at ?? new Date().toISOString() })
-    .eq("id", jobId);
-
-  throwIfError(error, "Kunne ikke starte opgaven");
-}
-
-export async function completeAssignedJob(jobId, providerId) {
-  if (!jobId || !providerId) throw new Error("jobId/providerId mangler");
-
-  const job = await getServiceRequest(jobId);
-  if (!job) throw new Error("Job ikke fundet");
-
-  const assignedProvider =
-    job.accepted_provider_id ?? job.acceptedProviderId ?? job.provider_id ?? null;
-
-  if (assignedProvider !== providerId) throw new Error("Du er ikke tildelt dette job.");
-
-  const { error } = await supabase
-    .from(T.serviceRequests)
-    .update({ status: "completed", completed_at: new Date().toISOString() })
-    .eq("id", jobId);
-
-  throwIfError(error, "Kunne ikke afslutte opgaven");
-}
-
-export async function cancelAssignedJob(jobId, providerId) {
-  if (!jobId || !providerId) throw new Error("jobId/providerId mangler");
-
-  const job = await getServiceRequest(jobId);
-  if (!job) throw new Error("Job ikke fundet");
-
-  const assignedProvider =
-    job.accepted_provider_id ?? job.acceptedProviderId ?? job.provider_id ?? null;
-
-  if (assignedProvider !== providerId) throw new Error("Du er ikke tildelt dette job.");
-
-  const { error } = await supabase
-    .from(T.serviceRequests)
-    .update({
-      status: "open",
-      accepted_bid_id: null,
-      accepted_provider_id: null,
-      accepted_price: null,
-      accepted_at: null,
-      provider_id: null,
-      started_at: null,
-    })
-    .eq("id", jobId);
-
-  throwIfError(error, "Kunne ikke annullere opgaven");
-}
+/** -------------------- JOB ACTIONS --------------------
+ *  ✅ Ingen lokale start/complete/cancel her (så ingen shadowing).
+ *  ✅ Re-export fra jobs.js, så eksisterende imports fortsat virker.
+ */
+export { startAssignedJob, completeAssignedJob, cancelAssignedJob } from "./jobs";

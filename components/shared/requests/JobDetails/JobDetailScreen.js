@@ -180,7 +180,7 @@ export default function JobDetailScreen() {
         onPress: async () => {
           setSaving(true);
           try {
-            await cancelAssignedJob({ jobId, uid });
+            await cancelAssignedJob({ jobId: job?.id ?? jobId, providerId: uid });
             await reload();
           } catch (e) {
             Alert.alert("Fejl", e?.message || "Kunne ikke annullere jobbet.");

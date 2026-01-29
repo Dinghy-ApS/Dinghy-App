@@ -452,11 +452,142 @@ export async function updateJobStatus({ jobId, uid, status }) {
   return true;
 }
 
-export async function cancelAssignedJob({ jobId, uid }) {
-  if (!jobId || !uid) throw new Error("Missing jobId/uid");
+/** ---------- robust job-action helpers (object OR positional) ---------- */
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-  const rpcTry = await supabase.rpc("cancel_assigned_job", { job_id: jobId });
-  if (!rpcTry?.error) return true;
+const asUuid = (v) => {
+  const s = String(v ?? "").trim();
+  return UUID_RE.test(s) ? s : null;
+};
+
+async function normalizeJobProviderArgs(arg1, arg2) {
+  let jobIdRaw = null;
+  let providerIdRaw = null;
+
+  if (arg1 && typeof arg1 === "object" && !Array.isArray(arg1)) {
+    const o = arg1;
+
+    jobIdRaw =
+      o.jobId ??
+      o.id ??
+      o.requestId ??
+      o.serviceRequestId ??
+      o.service_request_id ??
+      o?.job?.id ??
+      o?.jobRaw?.id ??
+      null;
+
+    providerIdRaw =
+      o.providerId ??
+      o.uid ??
+      o.userId ??
+      o.profileId ??
+      o.provider_id ??
+      null;
+  } else {
+    jobIdRaw = arg1 ?? null;
+    providerIdRaw = arg2 ?? null;
+  }
+
+  if (!providerIdRaw) {
+    const { data } = await supabase.auth.getSession();
+    providerIdRaw = data?.session?.user?.id ?? null;
+  }
+
+  const jobId = asUuid(jobIdRaw);
+  const pid = asUuid(providerIdRaw);
+
+  if (!jobId || !pid) throw new Error("jobId/providerId mangler");
+
+  return { jobId, pid };
+}
+
+async function fetchJobCore(jobId) {
+  const { data, error } = await supabase
+    .from("service_requests")
+    .select("id, provider_id, accepted_provider_id, status, started_at, accepted_bid_id")
+    .eq("id", jobId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data ?? null;
+}
+
+function assertAssignedToProvider(job, pid) {
+  const assignedProvider = job?.accepted_provider_id ?? job?.provider_id ?? null;
+  if (!assignedProvider || String(assignedProvider) !== String(pid)) {
+    throw new Error("Du er ikke tildelt dette job.");
+  }
+}
+
+/** ---------- provider job actions ---------- */
+export async function startAssignedJob(arg1, arg2) {
+  const { jobId, pid } = await normalizeJobProviderArgs(arg1, arg2);
+
+  const job = await fetchJobCore(jobId);
+  if (!job) throw new Error("Job ikke fundet");
+
+  assertAssignedToProvider(job, pid);
+
+  const now = new Date().toISOString();
+  const startedAt = job.started_at ?? now;
+
+  const { error } = await supabase
+    .from("service_requests")
+    .update({ status: "in_progress", started_at: startedAt, updated_at: now })
+    .eq("id", jobId)
+    .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
+
+  if (error) throw error;
+  return true;
+}
+
+export async function completeAssignedJob(arg1, arg2) {
+  const { jobId, pid } = await normalizeJobProviderArgs(arg1, arg2);
+
+  const job = await fetchJobCore(jobId);
+  if (!job) throw new Error("Job ikke fundet");
+
+  assertAssignedToProvider(job, pid);
+
+  const now = new Date().toISOString();
+
+  const { error } = await supabase
+    .from("service_requests")
+    .update({ status: "completed", completed_at: now, updated_at: now })
+    .eq("id", jobId)
+    .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
+
+  if (error) throw error;
+  return true;
+}
+
+export async function cancelAssignedJob(arg1, arg2) {
+  const { jobId, pid } = await normalizeJobProviderArgs(arg1, arg2);
+
+  // (valgfrit) sanity-check: hvis du vil tvinge "tildelt til mig"
+  // Henter job først og validerer assignment før cancel:
+  const job = await fetchJobCore(jobId);
+  if (!job) throw new Error("Job ikke fundet");
+  assertAssignedToProvider(job, pid);
+
+  // ---------- 1) Prøv RPC ----------
+  try {
+    const rpcA = await supabase.rpc("cancel_assigned_job", {
+      job_id: jobId,
+      provider_id: pid,
+    });
+    if (!rpcA?.error) return true;
+
+    const rpcB = await supabase.rpc("cancel_assigned_job", { job_id: jobId });
+    if (!rpcB?.error) return true;
+  } catch {
+    // ignore -> fallback update
+  }
+
+  // ---------- 2) Fallback: direkte update ----------
+  const now = new Date().toISOString();
 
   const { error } = await supabase
     .from("service_requests")
@@ -465,11 +596,28 @@ export async function cancelAssignedJob({ jobId, uid }) {
       provider_id: null,
       accepted_provider_id: null,
       accepted_bid_id: null,
-      updated_at: new Date().toISOString(),
+      accepted_price: null,
+      accepted_at: null,
+      started_at: null,
+      completed_at: null,
+      updated_at: now,
     })
     .eq("id", jobId)
-    .or(`provider_id.eq.${uid},accepted_provider_id.eq.${uid}`);
+    .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
 
   if (error) throw error;
+
+  // ---------- 3) (valgfrit) re-aktiver bud ----------
+  // (kun hvis du faktisk bruger status='accepted' på bids)
+  try {
+    await supabase
+      .from("bids")
+      .update({ status: "active", updated_at: now })
+      .eq("service_request_id", jobId)
+      .eq("status", "accepted");
+  } catch {
+    // ignore
+  }
+
   return true;
 }
