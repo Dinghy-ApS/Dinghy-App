@@ -284,15 +284,22 @@ export default function ProviderTabs({ user }) {
         }}
       />
 
-      <Tab.Screen
+<Tab.Screen
         name="ProviderProfile"
         component={withSafeArea(ProviderProfileScreen)}
         options={{
           title: "Profil",
           tabBarLabel: makeLabel("Profil"),
-          tabBarIcon: renderIcon("person-outline"),
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? "person-circle" : "person-circle-outline"}
+              size={size}
+              color={color}
+            />
+          ),
         }}
       />
     </Tab.Navigator>
   );
 }
+
