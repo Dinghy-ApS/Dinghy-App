@@ -19,7 +19,7 @@ module.exports = {
 
   ios: {
     bundleIdentifier: "com.gustavdegn.harborhub",
-    buildNumber: "1.0.0",
+    buildNumber: "1.0.4",
     supportsTablet: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
