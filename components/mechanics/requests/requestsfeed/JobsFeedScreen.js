@@ -14,6 +14,9 @@ import {
 } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useFocusEffect } from "@react-navigation/native";
+
+import { supabase } from "../../../../supabase";
 
 import styles from "../../../../styles/mechanics/requests/requestsfeed/jobsFeedStyles";
 import JobCard from "../JobCard";
@@ -186,6 +189,31 @@ export default function JobsFeedScreen({ navigation }) {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [searchOpen, setSearchOpen] = useState(false);
 
+  // realtime debounce
+  const rtTimerRef = useRef(null);
+
+  const refreshOpenJobs = useCallback(
+    async ({ silent = true } = {}) => {
+      try {
+        const rows = await listOpenJobs();
+        // (valgfrit) hvis du ikke vil vise egne opgaver til provider:
+        const cleaned = uid ? (rows || []).filter((r) => String(r.owner_id) !== String(uid)) : rows;
+        setJobs(Array.isArray(cleaned) ? cleaned : []);
+      } catch (e) {
+        if (!silent) Alert.alert("Fejl", e?.message || "Kunne ikke hente jobs.");
+        setJobs([]);
+      }
+    },
+    [uid]
+  );
+
+  const scheduleRealtimeRefresh = useCallback(() => {
+    if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
+    rtTimerRef.current = setTimeout(() => {
+      refreshOpenJobs({ silent: true });
+    }, 350);
+  }, [refreshOpenJobs]);
+
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
 
@@ -213,8 +241,7 @@ export default function JobsFeedScreen({ navigation }) {
         setProvider({ km: null, geo: null, services: null });
       }
 
-      const rows = await listOpenJobs();
-      setJobs(rows);
+      await refreshOpenJobs({ silent: true });
     } catch (e) {
       console.warn("JobsFeed load error:", e?.message);
       Alert.alert("Fejl", e?.message || "Kunne ikke hente jobs.");
@@ -222,20 +249,59 @@ export default function JobsFeedScreen({ navigation }) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [refreshOpenJobs]);
 
+  // initial load
   useEffect(() => {
     load();
+    return () => {
+      if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
+    };
   }, [load]);
+
+  // ✅ LIVE + refresh on focus (så du ikke skal “refreshe appen”)
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+
+      // Når man kommer tilbage fra JobDetail -> hent åbne jobs igen
+      refreshOpenJobs({ silent: true });
+
+      // Realtime: lyt på alle ændringer i service_requests og refresh åbne jobs (debounced)
+      const channel = supabase
+        .channel(`sr_open_feed_live_${uid || "anon"}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "service_requests" },
+          () => {
+            if (!alive) return;
+            scheduleRealtimeRefresh();
+          }
+        )
+        .subscribe((status) => {
+          if (!alive) return;
+          if (status === "CHANNEL_ERROR") {
+            // Ikke fatal – du har stadig focus-refresh + pull-to-refresh
+            console.warn("Realtime channel fejl (JobsFeed).");
+          }
+        });
+
+      return () => {
+        alive = false;
+        if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
+        supabase.removeChannel(channel);
+      };
+    }, [uid, refreshOpenJobs, scheduleRealtimeRefresh])
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await load({ silent: true });
+      await refreshOpenJobs({ silent: true });
     } finally {
       setRefreshing(false);
     }
-  }, [load]);
+  }, [refreshOpenJobs]);
 
   const goTab = useCallback(
     (nextTab) => {
@@ -355,12 +421,8 @@ export default function JobsFeedScreen({ navigation }) {
     [navigation]
   );
 
-  // OBS: Du navigerer til ProviderFiltersHome (men din stack screen hedder "ProviderFilters")
-  // Hvis din stack faktisk hedder "ProviderFilters" i navigatoren, så brug den.
   const openFilters = useCallback(() => {
-    // prøv denne først:
     navigation.navigate("ProviderFilters");
-    // hvis din route faktisk hedder "ProviderFiltersHome", så skift tilbage.
   }, [navigation]);
 
   const showRadiusHint =

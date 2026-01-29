@@ -220,6 +220,22 @@ function normalizeMedia(raw, imageFallback) {
   });
 }
 
+/** ---------- normalize helpers (vigtigt: respekter null) ---------- */
+function hasOwn(obj, key) {
+  return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/**
+ * Returnér første værdi der er "defineret" (ikke-undefined).
+ * Hvis feltet findes og er null, skal null respekteres (og IKKE fallback’e).
+ */
+function pickDefined(obj, keys) {
+  for (const k of keys) {
+    if (hasOwn(obj, k) && obj[k] !== undefined) return obj[k];
+  }
+  return undefined;
+}
+
 /** ---------- normalize (kolonner + payload fallback) ---------- */
 export function normalizeServiceRequest(sr, catalogMap = {}) {
   if (!sr || typeof sr !== "object") return null;
@@ -252,22 +268,23 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
     moneyOrNull(payload?.budget_amount) ??
     null;
 
-  const accepted_price =
-    moneyOrNull(sr?.accepted_price) ??
-    moneyOrNull(payload?.accepted_price) ??
-    moneyOrNull(payload?.acceptedPrice) ??
-    null;
+  // ✅ FIX: hvis kolonne er sat til null, må vi IKKE falde tilbage til payload
+  const acceptedPriceRaw =
+    pickDefined(sr, ["accepted_price", "acceptedPrice"]) !== undefined
+      ? pickDefined(sr, ["accepted_price", "acceptedPrice"])
+      : pickDefined(payload, ["accepted_price", "acceptedPrice"]);
+
+  const accepted_price = moneyOrNull(acceptedPriceRaw) ?? null;
 
   const acceptedProviderId =
-    sr.accepted_provider_id ||
-    sr.acceptedProviderId ||
-    sr.provider_id ||
-    payload.accepted_provider_id ||
-    payload.acceptedProviderId ||
-    payload.provider_id ||
-    null;
+    pickDefined(sr, ["accepted_provider_id", "acceptedProviderId", "provider_id"]) !== undefined
+      ? pickDefined(sr, ["accepted_provider_id", "acceptedProviderId", "provider_id"])
+      : pickDefined(payload, ["accepted_provider_id", "acceptedProviderId", "provider_id"]) ?? null;
 
-  const acceptedBidId = sr.accepted_bid_id || sr.acceptedBidId || payload.accepted_bid_id || null;
+  const acceptedBidId =
+    pickDefined(sr, ["accepted_bid_id", "acceptedBidId"]) !== undefined
+      ? pickDefined(sr, ["accepted_bid_id", "acceptedBidId"])
+      : pickDefined(payload, ["accepted_bid_id", "acceptedBidId"]) ?? null;
 
   return {
     ...sr,
@@ -506,7 +523,7 @@ async function normalizeJobProviderArgs(arg1, arg2) {
 async function fetchJobCore(jobId) {
   const { data, error } = await supabase
     .from("service_requests")
-    .select("id, provider_id, accepted_provider_id, status, started_at, accepted_bid_id")
+    .select("id, provider_id, accepted_provider_id, status, started_at, accepted_bid_id, payload")
     .eq("id", jobId)
     .maybeSingle();
 
@@ -519,6 +536,29 @@ function assertAssignedToProvider(job, pid) {
   if (!assignedProvider || String(assignedProvider) !== String(pid)) {
     throw new Error("Du er ikke tildelt dette job.");
   }
+}
+
+function stripAssignmentKeys(payload) {
+  const p = payload && typeof payload === "object" ? { ...payload } : {};
+  const keys = [
+    "provider_id",
+    "accepted_provider_id",
+    "acceptedProviderId",
+    "accepted_bid_id",
+    "acceptedBidId",
+    "accepted_price",
+    "acceptedPrice",
+    "accepted_at",
+    "acceptedAt",
+    "started_at",
+    "startedAt",
+    "completed_at",
+    "completedAt",
+  ];
+  for (const k of keys) {
+    if (k in p) delete p[k];
+  }
+  return p;
 }
 
 /** ---------- provider job actions ---------- */
@@ -566,11 +606,13 @@ export async function completeAssignedJob(arg1, arg2) {
 export async function cancelAssignedJob(arg1, arg2) {
   const { jobId, pid } = await normalizeJobProviderArgs(arg1, arg2);
 
-  // (valgfrit) sanity-check: hvis du vil tvinge "tildelt til mig"
-  // Henter job først og validerer assignment før cancel:
   const job = await fetchJobCore(jobId);
   if (!job) throw new Error("Job ikke fundet");
+
   assertAssignedToProvider(job, pid);
+
+  const now = new Date().toISOString();
+  let didCancel = false;
 
   // ---------- 1) Prøv RPC ----------
   try {
@@ -578,46 +620,63 @@ export async function cancelAssignedJob(arg1, arg2) {
       job_id: jobId,
       provider_id: pid,
     });
-    if (!rpcA?.error) return true;
+    if (!rpcA?.error) didCancel = true;
 
-    const rpcB = await supabase.rpc("cancel_assigned_job", { job_id: jobId });
-    if (!rpcB?.error) return true;
+    if (!didCancel) {
+      const rpcB = await supabase.rpc("cancel_assigned_job", { job_id: jobId });
+      if (!rpcB?.error) didCancel = true;
+    }
   } catch {
-    // ignore -> fallback update
+    // ignore -> fallback
   }
 
   // ---------- 2) Fallback: direkte update ----------
-  const now = new Date().toISOString();
+  if (!didCancel) {
+    const cleanedPayload = stripAssignmentKeys(job?.payload);
 
-  const { error } = await supabase
-    .from("service_requests")
-    .update({
-      status: "open",
-      provider_id: null,
-      accepted_provider_id: null,
-      accepted_bid_id: null,
-      accepted_price: null,
-      accepted_at: null,
-      started_at: null,
-      completed_at: null,
-      updated_at: now,
-    })
-    .eq("id", jobId)
-    .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
+    const { error } = await supabase
+      .from("service_requests")
+      .update({
+        status: "open",
+        provider_id: null,
+        accepted_provider_id: null,
+        accepted_bid_id: null,
+        accepted_price: null,
+        accepted_at: null,
+        started_at: null,
+        completed_at: null,
+        updated_at: now,
+        // best effort: ryd assignment-keys i payload så UI aldrig kan “læse gamle værdier”
+        payload: cleanedPayload,
+      })
+      .eq("id", jobId)
+      .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
 
-  if (error) throw error;
-
-  // ---------- 3) (valgfrit) re-aktiver bud ----------
-  // (kun hvis du faktisk bruger status='accepted' på bids)
-  try {
-    await supabase
-      .from("bids")
-      .update({ status: "active", updated_at: now })
-      .eq("service_request_id", jobId)
-      .eq("status", "accepted");
-  } catch {
-    // ignore
+    if (error) throw error;
+    didCancel = true;
+  } else {
+    // RPC lykkedes -> ryd stadig payload assignment keys (best effort)
+    try {
+      const cleanedPayload = stripAssignmentKeys(job?.payload);
+      await supabase
+        .from("service_requests")
+        .update({ payload: cleanedPayload, updated_at: now })
+        .eq("id", jobId);
+    } catch {
+      // non-fatal
+    }
   }
+
+  // ---------- 3) Withdraw providerens bud ----------
+  // Så UI bliver “som før du bød”, og du kan byde igen (unique index gælder kun 'active')
+  const { error: bidErr } = await supabase
+    .from("bids")
+    .update({ status: "withdrawn", updated_at: now })
+    .eq("service_request_id", jobId)
+    .eq("provider_id", pid)
+    .in("status", ["accepted", "active"]);
+
+  if (bidErr) throw bidErr;
 
   return true;
 }

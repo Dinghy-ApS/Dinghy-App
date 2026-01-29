@@ -29,6 +29,7 @@ function bidStatusLabel(s) {
   const st = String(s || "active").toLowerCase();
   if (st === "accepted") return "Accepteret";
   if (st === "rejected") return "Afvist";
+  if (st === "withdrawn") return "Tilbagetrukket";
   return "Aktiv";
 }
 

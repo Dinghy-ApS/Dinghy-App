@@ -38,13 +38,16 @@ export function derivePermissions(job, role, uid) {
 
     // Provider actions
     canBid: role === "provider" && isOpen && !providerId,
-    canStart: isAssignedProvider && (isAssigned || isOpen) && !isInProgress,
+
+    // ✅ FIX: start må KUN være muligt når jobbet reelt er tildelt
+    canStart: isAssignedProvider && isAssigned && !isInProgress,
+
     canComplete: isAssignedProvider && isInProgress,
     canCancelAsProvider: isAssignedProvider && (isAssigned || isInProgress),
 
     // Owner actions
-    canViewBids: isOwner,          // ✅ altid synligt for owner
-    canChooseBid: isOwner && isOpen, // ✅ accept/afvis kun når open
+    canViewBids: isOwner,
+    canChooseBid: isOwner && isOpen,
     canDeleteRequest: isOwner && isOpen,
 
     // Shared
@@ -64,7 +67,7 @@ export function getPrimaryCta({ P, saving, hasLocation, role, bidsCount = 0 }) {
 
   if (role === "owner" && P.canChooseBid) {
     const label = bidsCount > 0 ? `Bud (${bidsCount})` : "Bud";
-    return { label, action: "scroll_bids" }; // ✅ IKKE ny side
+    return { label, action: "scroll_bids" };
   }
 
   if (P.canComplete) return { label: saving ? "Åbner…" : "Dokumentér & afslut", action: "complete" };

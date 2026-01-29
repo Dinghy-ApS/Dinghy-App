@@ -69,10 +69,17 @@ export default function JobDetailScreen() {
 
   const P = useMemo(() => derivePermissions(job, role, uid), [job, role, uid]);
 
-  const myBidRow = useMemo(() => {
-    if (!uid) return null;
-    return (bids || []).find((b) => String(b.provider_id) === String(uid)) || null;
-  }, [bids, uid]);
+ const myBidRow = useMemo(() => {
+  if (!uid) return null;
+
+  return (
+    (bids || []).find(
+      (b) =>
+        String(b.provider_id) === String(uid) &&
+        String(b.status || "active").toLowerCase() === "active"
+    ) || null
+  );
+}, [bids, uid]);
 
   const bidsCount = useMemo(() => (Array.isArray(bids) ? bids.length : 0), [bids]);
 
