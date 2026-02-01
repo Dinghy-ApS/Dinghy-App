@@ -18,9 +18,9 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import { fetchConversationsForUser } from "../../../services/chatService";
-import { registerAndUpsertPushToken } from "../../../services/notifications/push"; // ret sti hvis nødvendig
+import { registerAndUpsertPushToken } from "../../../services/notifications/push";
 
-import defaultStyles from "../../../styles/shared/chat/messagesHomeStyles"; // ✅ default css
+import defaultStyles from "../../../styles/shared/chat/messagesHomeStyles";
 
 function shortTime(ts) {
   if (!ts) return "";
@@ -63,8 +63,7 @@ function extractPreview(raw) {
 
   if (typeof raw === "object") {
     const text = String(raw?.text ?? raw?.message ?? raw?.body ?? "").trim();
-    const image =
-      raw?.image_path ?? raw?.imagePath ?? raw?.image_url ?? raw?.imageUrl ?? null;
+    const image = raw?.image_path ?? raw?.imagePath ?? raw?.image_url ?? raw?.imageUrl ?? null;
     const file = raw?.file_path ?? raw?.filePath ?? raw?.attachment ?? raw?.file ?? null;
 
     if (image) return text ? `📷 ${text}` : "📷 Billede";
@@ -101,20 +100,21 @@ function getUnreadInfo(conv, myId) {
   return { isUnread: false, unreadCount: 0 };
 }
 
+// ✅ Modpartens navn (profiles.full_name) kommer nu i conv.otherName
 function otherLabelFromConv(conv) {
-  return (
+  const name =
     conv?.otherName ||
     conv?.other_name ||
-    (conv?.otherRole === "provider"
-      ? "Mekaniker"
-      : conv?.otherRole === "owner"
-      ? "Bådejer"
-      : conv?.other_role === "provider"
-      ? "Mekaniker"
-      : conv?.other_role === "owner"
-      ? "Bådejer"
-      : "Modpart")
-  );
+    conv?.otherFullName ||
+    conv?.other_full_name ||
+    null;
+
+  if (name && String(name).trim()) return String(name).trim();
+
+  const role = conv?.otherRole || conv?.other_role || null;
+  if (role === "provider") return "Mekaniker";
+  if (role === "owner") return "Bådejer";
+  return "Modpart";
 }
 
 function senderPrefix(conv, myId) {
@@ -144,7 +144,7 @@ function parseJsonMaybe(v) {
 }
 
 export default function MessagesHomeScreen({
-  styles: stylesOverride, // ✅ kan override udefra, men virker uden
+  styles: stylesOverride,
   headerTitle = "Beskeder",
   emptyTitle = "Ingen samtaler endnu",
   emptySubtitle = "Åbn en chat fra en opgave for at starte en samtale.",
@@ -153,7 +153,7 @@ export default function MessagesHomeScreen({
   wrapInSafeArea = true,
   safeAreaEdges = ["top"],
 }) {
-  const styles = stylesOverride || defaultStyles; // ✅ fallback
+  const styles = stylesOverride || defaultStyles;
   const navigation = useNavigation();
 
   const [sessionReady, setSessionReady] = useState(false);
@@ -171,13 +171,11 @@ export default function MessagesHomeScreen({
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifs, setNotifs] = useState([]);
 
-  // unread badge fra notifs (så den ikke hænger)
   const unreadNotifCount = useMemo(
     () => (notifs || []).filter((n) => !n?.read_at).length,
     [notifs]
   );
 
-  // throttle for conversation refresh
   const convRefreshTimer = useRef(null);
   const convRefreshInFlight = useRef(false);
 
@@ -185,7 +183,6 @@ export default function MessagesHomeScreen({
     navigation.setOptions?.({ title: headerTitle });
   }, [navigation, headerTitle]);
 
-  // Auth bootstrap
   useEffect(() => {
     let alive = true;
 
@@ -208,7 +205,6 @@ export default function MessagesHomeScreen({
     };
   }, []);
 
-  // Register push token once logged in
   useEffect(() => {
     if (!myId) return;
     registerAndUpsertPushToken().catch((e) =>
@@ -303,14 +299,14 @@ export default function MessagesHomeScreen({
     return rows.filter((c) => {
       const { isUnread } = getUnreadInfo(c, myId);
       if (filter === "unread" && !isUnread) return false;
-
       if (!q) return true;
 
-      const title = String(c?.serviceName || "Samtale").toLowerCase();
+      // ✅ Søg i modpart, service og preview
       const other = String(otherLabelFromConv(c) || "").toLowerCase();
+      const service = String(c?.serviceName || "").toLowerCase();
       const preview = String(extractPreview(c?.lastMessage) || "").toLowerCase();
 
-      return (title + " " + other + " " + preview).includes(q);
+      return (other + " " + service + " " + preview).includes(q);
     });
   }, [rows, myId, query, filter]);
 
@@ -382,7 +378,6 @@ export default function MessagesHomeScreen({
     if (error) console.warn("[MessagesHome] mark all read error:", error.message);
   }, [myId]);
 
-  // Realtime notifications
   useEffect(() => {
     if (!myId) return;
 
@@ -390,12 +385,7 @@ export default function MessagesHomeScreen({
       .channel(`notifications:${myId}`)
       .on(
         "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${myId}`,
-        },
+        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${myId}` },
         (payload) => {
           const row = payload?.new;
           if (!row?.id) return;
@@ -410,12 +400,7 @@ export default function MessagesHomeScreen({
       )
       .on(
         "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${myId}`,
-        },
+        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${myId}` },
         (payload) => {
           const row = payload?.new;
           if (!row?.id) return;
@@ -439,7 +424,8 @@ export default function MessagesHomeScreen({
   }, [myId, scheduleConversationsRefresh]);
 
   const renderRow = ({ item }) => {
-    const title = item?.serviceName || "Samtale";
+    // ✅ TITEL = modpartens navn (ikke serviceName)
+    const title = otherLabelFromConv(item) || "Modpart";
     const time = item?.lastMessageAt ? shortDate(item.lastMessageAt) : "";
 
     const { isUnread, unreadCount } = getUnreadInfo(item, myId);

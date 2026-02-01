@@ -80,9 +80,21 @@ export async function fetchConversationsForUser(userId) {
     id: r.conversation_id,
     jobId: r.job_id,
     createdAt: r.created_at,
+
     serviceName: r.service_name || null,
+
+    // ✅ NYT: modpart
+    otherId: r.other_profile_id || null,
+    otherName: r.other_full_name || null,
+    otherRole: r.other_role || null,
+
     lastMessage: r.last_message || "",
     lastMessageAt: r.last_message_at || null,
     lastSenderId: r.last_sender_id || null,
+
+    // ✅ NYT: hjælper senderPrefix + unread
+    lastSenderRole: r.last_sender_role || null,
+    lastReadAt: r.last_read_at || null,
+    unreadCount: Number(r.unread_count || 0),
   }));
 }
