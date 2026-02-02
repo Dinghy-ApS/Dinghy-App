@@ -3,6 +3,12 @@ import { supabase } from "../../supabase";
 import { cleanStr, getRedirectTo, throwIfError } from "./helpers";
 import { ensureProfileRow } from "./profiles";
 
+/**
+ * Opret bruger.
+ * VIGTIGT:
+ * - Hvis Supabase returnerer en session (fx hvis email confirmation er OFF),
+ *   så logger vi ud igen, så appen ikke skifter til logged-in flow.
+ */
 export async function signUpUser(email, password, fullName, role, phone) {
   const emailRedirectTo = getRedirectTo("auth/callback");
 
@@ -28,13 +34,24 @@ export async function signUpUser(email, password, fullName, role, phone) {
   const userId = data?.user?.id || data?.session?.user?.id || null;
 
   // IMPORTANT: gør profile-oprettelse non-blocking.
-  // Hvis RLS/DB/trigger driller, må signup-flowet ikke "fryse".
   if (userId) {
     ensureProfileRow(userId, { fullName, role, phone, email: cleanEmail }).catch((e) => {
       console.warn("[auth] ensureProfileRow on signup failed:", e?.message || e);
     });
   } else {
-    console.warn("[auth] signup returned no userId (this can happen with email confirmation flows).");
+    console.warn("[auth] signup returned no userId (can happen with email confirmation flows).");
+  }
+
+  // NEW: Hvis signup gav en aktiv session, så log ud igen (for at tvinge login-flow)
+  if (data?.session) {
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        console.warn("[auth] signOut after signUp failed:", signOutError.message);
+      }
+    } catch (e) {
+      console.warn("[auth] signOut after signUp threw:", e?.message || e);
+    }
   }
 
   return data;
@@ -74,10 +91,21 @@ export async function signIn(email, password) {
   return data;
 }
 
+/**
+ * Logout (main).
+ * Returnerer true hvis alt OK.
+ */
 export async function logout() {
   const { error } = await supabase.auth.signOut();
   throwIfError(error);
   return true;
+}
+
+/**
+ * Alias så du kan kalde signOutUser() i UI uden at ændre alle steder.
+ */
+export async function signOutUser() {
+  return logout();
 }
 
 export async function sendPasswordReset(email) {

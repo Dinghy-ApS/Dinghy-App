@@ -48,10 +48,11 @@ export default function SignUpScreen({ navigation }) {
 
       await signUpUser(cleanEmail, password, cleanName, role, cleanPhone);
 
-      // VIGTIGT: persist pending verification, så verify-flow ikke "blinker" væk
-      await AsyncStorage.setItem("pending_verify_email", cleanEmail);
+      // sørg for at der ikke ligger verify-state fra tidligere
+      await AsyncStorage.removeItem("pending_verify_email");
 
-      navigation.replace("VerifyEmail", { email: cleanEmail, pending: true });
+      // Gå direkte til login (LoginScreen findes i din auth-stack når user === null)
+      navigation.replace("LoginScreen", { email: cleanEmail });
     } catch (error) {
       console.error("SignUp Error:", error);
       Alert.alert("Fejl", error?.message || "Der opstod en fejl. Prøv igen.");

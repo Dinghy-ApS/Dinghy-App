@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  SafeAreaView,
 } from "react-native";
 import Slider from "@react-native-community/slider";
 import * as Location from "expo-location";
@@ -19,13 +20,9 @@ import styles, { sliderColors } from "../../../styles/mechanics/requests/startTa
 import { saveProviderProfile, setUserRole } from "../../../services/providersService";
 
 export default function StartTakingJobs({ navigation, route }) {
-  // Supabase user id
   const [uid, setUid] = useState(null);
-
-  // Intro vs. formular
   const [showIntro, setShowIntro] = useState(true);
 
-  // Formular-state
   const [km, setKm] = useState(30);
   const [address, setAddress] = useState("");
   const [saving, setSaving] = useState(false);
@@ -34,7 +31,6 @@ export default function StartTakingJobs({ navigation, route }) {
 
   const kmLabel = useMemo(() => `${Math.round(km)} km`, [km]);
 
-  // Hent current user id fra Supabase
   useEffect(() => {
     let alive = true;
 
@@ -46,7 +42,6 @@ export default function StartTakingJobs({ navigation, route }) {
         const sessionUserId = sData?.session?.user?.id ?? null;
 
         if (!sessionUserId) {
-          // fallback
           const { data: uData, error: uErr } = await supabase.auth.getUser();
           if (uErr) throw uErr;
           if (alive) setUid(uData?.user?.id ?? null);
@@ -69,8 +64,6 @@ export default function StartTakingJobs({ navigation, route }) {
     try {
       if (!addr?.trim()) return null;
 
-      // (valgfrit) request permission - ofte ikke nødvendigt for geocodeAsync,
-      // men nogle setups vil gerne have det.
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") return null;
 
@@ -118,7 +111,6 @@ export default function StartTakingJobs({ navigation, route }) {
     setGeocoding(true);
 
     try {
-      // Baseadresse: brug valgt punkt eller geokod teksten
       let homeGeo = null;
 
       if (picked?.lat && picked?.lng) {
@@ -140,11 +132,10 @@ export default function StartTakingJobs({ navigation, route }) {
 
       setGeocoding(false);
 
-      // Gem provider onboarding data (Supabase)
       const payload = {
         willing_to_travel_km: Math.round(km),
         base_address: (picked?.label || address || "").trim(),
-        geo: homeGeo, // jsonb
+        geo: homeGeo,
         active: true,
       };
 
@@ -169,108 +160,132 @@ export default function StartTakingJobs({ navigation, route }) {
     setShowIntro(true);
   }, []);
 
-  /* ---------- RENDER ---------- */
-
-  // Intro
+  // Intro (bruger eksisterende styles: screen, scrollContent, card, headerTitle, subheader, nextBtn, skipBtn)
   if (showIntro) {
     return (
-      <View style={styles.introScreen}>
-        <View style={styles.introCard}>
-          <View style={styles.introBadge}>
-            <Text style={styles.introBadgeText}>⚓️</Text>
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.scrollContent}>
+          <View style={styles.card}>
+
+            <Text style={styles.headerTitle}>Begynd at tjene penge</Text>
+
+            <Text style={styles.subheader}>
+              Fortæl hvor du arbejder fra, hvor langt du vil køre, og vælg dine ydelser.
+            </Text>
+
+            <TouchableOpacity
+              onPress={() => setShowIntro(false)}
+              style={styles.nextBtn}
+              disabled={saving}
+            >
+              {saving ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.nextBtnText}>Kom i gang</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={onSkip} style={styles.skipBtn} disabled={saving}>
+              <Text style={styles.skipBtnText}>Jeg ønsker ikke at tjene penge</Text>
+            </TouchableOpacity>
           </View>
-
-          <Text style={styles.introTitle}>Begynd at tjene penge</Text>
-          <Text style={styles.introSub}>
-            Fortæl hvor du arbejder fra, hvor langt du vil køre, og vælg dine ydelser.
-          </Text>
-
-          <TouchableOpacity
-            onPress={() => setShowIntro(false)}
-            style={styles.ctaBtn}
-            disabled={saving}
-          >
-            <Text style={styles.ctaBtnText}>Kom i gang</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={onSkip} style={styles.altLinkBtn} disabled={saving}>
-            <Text style={styles.altLinkText}>Jeg ønsker ikke at tjene penge</Text>
-          </TouchableOpacity>
         </View>
-      </View>
+      </SafeAreaView>
     );
   }
 
-  // Formular
+  // Formular (matcher styles: screen, scrollContent, headerTitle, card, inputRow, input, mapBtn, pickedRow, bottomBar)
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <View style={styles.container}>
-        <Text style={styles.stepLabel}>Sted</Text>
-        <Text style={styles.header}>Hvor kan du udføre opgaver?</Text>
-        <Text style={styles.subheader}>Jeg er villig til at rejse op til {kmLabel}</Text>
+    <SafeAreaView style={styles.screen}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View style={{ flex: 1 }}>
+          <View style={styles.scrollContent}>
+            <View style={styles.header}>
+              <Text style={styles.stepLabel}>Sted</Text>
+              <Text style={styles.headerTitle}>Hvor kan du udføre opgaver?</Text>
+              <Text style={styles.subheader}>Jeg er villig til at rejse op til {kmLabel}</Text>
+            </View>
 
-        <Slider
-          value={km}
-          onValueChange={setKm}
-          minimumValue={0}
-          maximumValue={200}
-          step={1}
-          minimumTrackTintColor={sliderColors.minimumTrack}
-          maximumTrackTintColor={sliderColors.maximumTrack}
-          thumbTintColor={sliderColors.thumb}
-          accessibilityLabel="Maksimal afstand i kilometer"
-          disabled={saving}
-        />
+            <View style={styles.card}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardTitle}>Maks afstand</Text>
+                <View style={styles.kmPill}>
+                  <Text style={styles.kmPillText}>{kmLabel}</Text>
+                </View>
+              </View>
 
-        <Text style={styles.label}>Din adresse (eller vælg på kort)</Text>
-        <View style={styles.inputWrapper}>
-          <TextInput
-            placeholder="Fx Howitzvej 60, 2000 Frederiksberg"
-            value={address}
-            onChangeText={setAddress}
-            autoCapitalize="none"
-            style={styles.input}
-            returnKeyType="done"
-            editable={!saving}
-          />
-        </View>
+              <Slider
+                value={km}
+                onValueChange={setKm}
+                minimumValue={0}
+                maximumValue={200}
+                step={1}
+                minimumTrackTintColor={sliderColors.minimumTrack}
+                maximumTrackTintColor={sliderColors.maximumTrack}
+                thumbTintColor={sliderColors.thumb}
+                accessibilityLabel="Maksimal afstand i kilometer"
+                disabled={saving}
+              />
 
-        <TouchableOpacity onPress={openMap} style={styles.mapBtn} disabled={saving}>
-          <Text style={styles.mapBtnText}>
-            {picked ? "Redigér placering på kort" : "Vælg på kort"}
-          </Text>
-        </TouchableOpacity>
+              <Text style={[styles.label, { marginTop: 14 }]}>Din adresse (eller vælg på kort)</Text>
 
-        {picked?.label ? <Text style={styles.pickedLabel}>Valgt: {picked.label}</Text> : null}
+              <View style={styles.inputRow}>
+                <TextInput
+                  placeholder="Fx Howitzvej 60, 2000 Frederiksberg"
+                  value={address}
+                  onChangeText={setAddress}
+                  autoCapitalize="none"
+                  style={styles.input}
+                  returnKeyType="done"
+                  editable={!saving}
+                />
+              </View>
 
-        {geocoding && (
-          <View style={styles.geoRow}>
-            <ActivityIndicator />
-            <Text style={styles.geoText}>Finder position for adressen…</Text>
+              <TouchableOpacity onPress={openMap} style={styles.mapBtn} disabled={saving}>
+                <Text style={styles.mapBtnText}>
+                  {picked ? "Redigér placering på kort" : "Vælg på kort"}
+                </Text>
+              </TouchableOpacity>
+
+              {(picked?.label || address) ? (
+                <View style={styles.pickedRow}>
+                  <Text style={styles.pickedLabel}>
+                    {picked?.label ? `Valgt: ${picked.label}` : `Adresse: ${address}`}
+                  </Text>
+                </View>
+              ) : null}
+
+              {geocoding && (
+                <View style={styles.geoRow}>
+                  <ActivityIndicator />
+                  <Text style={styles.geoText}>Finder position for adressen…</Text>
+                </View>
+              )}
+            </View>
           </View>
-        )}
 
-        <View style={{ flex: 1 }} />
+          <View style={styles.bottomBar}>
+            <TouchableOpacity
+              onPress={onNext}
+              disabled={saving}
+              style={[styles.nextBtn, saving && { opacity: 0.7 }]}
+            >
+              {saving ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.nextBtnText}>Næste</Text>
+              )}
+            </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={onNext}
-          disabled={saving}
-          style={[styles.nextBtn, saving && { opacity: 0.7 }]}
-        >
-          {saving ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.nextBtnText}>Næste</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity onPress={onSkip} style={styles.skipBtn} disabled={saving}>
-          <Text style={styles.skipBtnText}>Jeg ønsker ikke at tjene penge</Text>
-        </TouchableOpacity>
-      </View>
-    </KeyboardAvoidingView>
+            <TouchableOpacity onPress={onSkip} style={styles.skipBtn} disabled={saving}>
+              <Text style={styles.skipBtnText}>Jeg ønsker ikke at tjene penge</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }

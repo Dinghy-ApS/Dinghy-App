@@ -49,48 +49,66 @@ export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState(null);
 
-  useEffect(() => {
-    let cancelled = false;
+useEffect(() => {
+  let cancelled = false;
 
-    const buildUser = async (session) => {
-      if (!session?.user) return null;
-      const u = session.user;
-      const role = await getUserRole(u.id);
-      return { ...u, role: role || null };
-    };
+  // Dette id øges hver gang vi starter en ny auth-håndtering.
+  // Kun den seneste må opdatere state.
+  let runId = 0;
 
-    const init = async () => {
-      try {
-        const session = await getSession();
-        const nextUser = await buildUser(session);
-        if (!cancelled) setUser(nextUser);
-      } catch (err) {
-        console.error("Auth bootstrap fejl:", err);
-        if (!cancelled) setUser(null);
-      } finally {
-        if (!cancelled) setInitializing(false);
-      }
-    };
+  const buildUser = async (session) => {
+    if (!session?.user) return null;
 
-    init();
+    const u = session.user;
+    const role = await getUserRole(u.id);
 
-    const sub = onAuthStateChange(async (_event, session) => {
-      try {
-        const nextUser = await buildUser(session);
-        if (!cancelled) setUser(nextUser);
-      } catch (err) {
-        console.error("Auth state change fejl:", err);
-        if (!cancelled) setUser(null);
-      } finally {
-        if (!cancelled) setInitializing(false);
-      }
-    });
+    return { ...u, role: role || null };
+  };
 
-    return () => {
-      cancelled = true;
-      sub?.unsubscribe?.();
-    };
-  }, []);
+  const handleSession = async (session) => {
+    const myRun = ++runId;
+
+    try {
+      const nextUser = await buildUser(session);
+
+      // Ignorér hvis der er kommet en nyere auth-event imens
+      if (cancelled || myRun !== runId) return;
+
+      setUser(nextUser);
+    } catch (err) {
+      console.error("Auth bootstrap/state fejl:", err);
+
+      if (cancelled || myRun !== runId) return;
+
+      setUser(null);
+    } finally {
+      if (cancelled || myRun !== runId) return;
+      setInitializing(false);
+    }
+  };
+
+  // Init (første session)
+  (async () => {
+    try {
+      const session = await getSession();
+      await handleSession(session);
+    } catch (err) {
+      console.error("Auth init fejl:", err);
+      setUser(null);
+      setInitializing(false);
+    }
+  })();
+
+  // Lyt på auth ændringer
+  const sub = onAuthStateChange(async (_event, session) => {
+    await handleSession(session);
+  });
+
+  return () => {
+    cancelled = true;
+    sub?.unsubscribe?.();
+  };
+}, []);
 
   if (initializing) {
     return (
