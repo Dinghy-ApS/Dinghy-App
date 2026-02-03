@@ -1,3 +1,4 @@
+// components/shared/profile/LoginScreen.js
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -14,10 +15,7 @@ import {
 } from "react-native";
 
 import { signIn } from "../../../services/authService";
-import {
-  signInWithAppleNative,
-  signInWithFacebookOAuth,
-} from "../../../services/auth/socialAuth";
+import { signInWithAppleNative } from "../../../services/auth/socialAuth";
 
 import styles from "../../../styles/shared/profile/loginStyles";
 
@@ -29,7 +27,7 @@ try {
   SentryMod = null;
 }
 
-// ✅ AppleAuthentication kan være “ikke tilgængelig” i en build der ikke har modulet
+// AppleAuthentication kan være “ikke tilgængelig” i en build der ikke har modulet
 let AppleAuthentication = null;
 try {
   AppleAuthentication = require("expo-apple-authentication");
@@ -43,16 +41,18 @@ export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSocialSubmitting, setIsSocialSubmitting] = useState(false);
+  // ✅ Split loading states (så loader sidder på korrekt knap)
+  const [isEmailSubmitting, setIsEmailSubmitting] = useState(false);
+  const [isAppleSubmitting, setIsAppleSubmitting] = useState(false);
+  const [isFacebookSubmitting, setIsFacebookSubmitting] = useState(false);
 
-  // ✅ Rendér ikke Apple-knappen før modulet + native view er tilgængeligt
+  // Rendér ikke Apple-knappen før modulet + native view er tilgængeligt
   const [appleAvailable, setAppleAvailable] = useState(false);
 
-  const anyLoading = isSubmitting || isSocialSubmitting;
+  // ✅ Lås hele skærmen mens en flow kører, så man ikke kan trykke på andet
+  const anyLoading = isEmailSubmitting || isAppleSubmitting || isFacebookSubmitting;
 
   const logoSize = useMemo(() => {
-    // Skaler logo pænt ift. skærmhøjde (så det ikke dominerer)
     const s = Math.round(height * 0.16);
     return Math.max(110, Math.min(160, s));
   }, [height]);
@@ -96,7 +96,7 @@ export default function LoginScreen({ navigation }) {
     }
 
     try {
-      setIsSubmitting(true);
+      setIsEmailSubmitting(true);
 
       const { session } = await signIn(cleanEmail, password);
 
@@ -108,24 +108,22 @@ export default function LoginScreen({ navigation }) {
         return;
       }
 
-      // Navigation håndteres typisk af App.js via auth state listener
       Alert.alert("Succes", "Du er logget ind!");
     } catch (error) {
       captureError(error);
-
       Alert.alert(
         "Login fejl",
         error?.message ||
           "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen."
       );
     } finally {
-      setIsSubmitting(false);
+      setIsEmailSubmitting(false);
     }
   };
 
   const handleAppleLogin = async () => {
     try {
-      setIsSocialSubmitting(true);
+      setIsAppleSubmitting(true);
 
       const ok = await signInWithAppleNative();
       if (ok === false) return; // user cancelled
@@ -138,26 +136,23 @@ export default function LoginScreen({ navigation }) {
         error?.message || "Noget gik galt. Prøv igen."
       );
     } finally {
-      setIsSocialSubmitting(false);
+      setIsAppleSubmitting(false);
     }
   };
 
+  // Hvis du stadig har Facebook-knappen i UI, men vil deaktivere login-flow lige nu,
+  // så kan du lade den være en placeholder:
   const handleFacebookLogin = async () => {
     try {
-      setIsSocialSubmitting(true);
+      setIsFacebookSubmitting(true);
 
-      const ok = await signInWithFacebookOAuth();
-      if (ok === false) return; // user cancelled
-
-      Alert.alert("Succes", "Du er logget ind!");
+      // TODO: implementér Facebook igen senere
+      Alert.alert("Kommer snart", "Facebook-login er ikke aktiveret endnu.");
     } catch (error) {
       captureError(error);
-      Alert.alert(
-        "Facebook login fejl",
-        error?.message || "Noget gik galt. Prøv igen."
-      );
+      Alert.alert("Facebook login fejl", error?.message || "Noget gik galt.");
     } finally {
-      setIsSocialSubmitting(false);
+      setIsFacebookSubmitting(false);
     }
   };
 
@@ -200,9 +195,17 @@ export default function LoginScreen({ navigation }) {
                   onPress={handleAppleLogin}
                   disabled={anyLoading}
                 />
+
+                {/* ✅ Apple loader overlay (så Apple “viser loading” tydeligt) */}
+                {isAppleSubmitting ? (
+                  <View style={styles.appleLoadingOverlay} pointerEvents="none">
+                    <ActivityIndicator color="#fff" />
+                  </View>
+                ) : null}
               </View>
             ) : null}
 
+            {/* ✅ Facebook: loader kun hvis Facebook er i gang */}
             <TouchableOpacity
               onPress={handleFacebookLogin}
               disabled={anyLoading}
@@ -212,7 +215,7 @@ export default function LoginScreen({ navigation }) {
                 anyLoading && styles.buttonDisabledOpacity,
               ]}
             >
-              {isSocialSubmitting ? (
+              {isFacebookSubmitting ? (
                 <ActivityIndicator color="#fff" />
               ) : (
                 <Text style={styles.facebookText}>Fortsæt med Facebook</Text>
@@ -260,7 +263,7 @@ export default function LoginScreen({ navigation }) {
             disabled={anyLoading}
             activeOpacity={0.85}
           >
-            {isSubmitting ? (
+            {isEmailSubmitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
               <Text style={styles.primaryButtonText}>Log ind</Text>

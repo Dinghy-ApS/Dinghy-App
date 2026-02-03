@@ -1,3 +1,4 @@
+// styles/shared/profile/loginStyles.js
 import { StyleSheet, Platform } from "react-native";
 
 const MAX_WIDTH = 420;
@@ -43,12 +44,26 @@ export default StyleSheet.create({
   appleWrap: {
     width: "100%",
     marginBottom: 10,
+    position: "relative",
   },
 
   appleButton: {
     width: "100%",
     height: 52,
     borderRadius: 14,
+  },
+
+  // ✅ Overlay så Apple-knappen tydeligt “loader”
+  appleLoadingOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.18)",
   },
 
   facebookButton: {
