@@ -1,4 +1,3 @@
-// styles/mechanics/requests/startTakingJobsStyles.js
 import { StyleSheet, Platform } from "react-native";
 
 const C = {
@@ -11,6 +10,10 @@ const C = {
   primary: "#0A84FF",
   blueSoft: "#EEF6FF",
   blueSoftBorder: "#D7E9FF",
+
+  dangerBg: "#FEF2F2",
+  dangerBorder: "#FECACA",
+  dangerText: "#991B1B",
 };
 
 export const sliderColors = {
@@ -22,46 +25,99 @@ export const sliderColors = {
 export default StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
 
-  scrollContent: {
+  /* Intro */
+  introContent: {
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === "android" ? 10 : 6,
+    paddingTop: 10,
+    paddingBottom: 24,
   },
 
-  header: {
-    paddingBottom: 8,
+  introStepsCard: {
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 22,
+    padding: 16,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.06,
+        shadowRadius: 14,
+        shadowOffset: { width: 0, height: 8 },
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
   },
 
-  stepLabel: {
-    textAlign: "center",
-    fontSize: 14,
-    color: C.primary,
-    fontWeight: "900",
-    marginBottom: 8,
-  },
-
-  headerTitle: {
-    fontSize: 22,
+  introBigTitle: {
+    fontSize: 18,
     fontWeight: "900",
     color: C.text,
-    textAlign: "center",
-    marginBottom: 6,
+    marginBottom: 12,
   },
 
-  subheader: {
-    fontSize: 14,
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+  },
+
+  stepNum: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: C.blueSoft,
+    borderWidth: 1,
+    borderColor: C.blueSoftBorder,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepNumText: { color: C.primary, fontWeight: "900" },
+
+  stepTextWrap: { flex: 1 },
+  stepTitle: { color: C.text, fontWeight: "900", fontSize: 15, marginBottom: 2 },
+  stepDesc: { color: C.sub, fontWeight: "700", lineHeight: 18 },
+
+  stepEmoji: { fontSize: 22 },
+
+  stepDivider: {
+    height: 1,
+    backgroundColor: "#F3F4F6",
+  },
+
+  smallNote: {
+    textAlign: "center",
     color: C.sub,
     fontWeight: "700",
-    textAlign: "center",
-    marginBottom: 10,
+    marginTop: 10,
   },
+
+  /* Form layout */
+  formContent: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 26,
+  },
+
+  inlineError: {
+    backgroundColor: C.dangerBg,
+    borderWidth: 1,
+    borderColor: C.dangerBorder,
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 12,
+  },
+  inlineErrorText: { color: C.dangerText, fontWeight: "800", lineHeight: 18 },
 
   card: {
     backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 18,
+    borderRadius: 22,
     padding: 14,
-    marginTop: 12,
+    marginBottom: 12,
     ...Platform.select({
       ios: {
         shadowColor: "#000",
@@ -78,14 +134,11 @@ export default StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+    marginBottom: 8,
   },
 
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: "900",
-    color: C.text,
-  },
+  sectionTitle: { fontSize: 16, fontWeight: "900", color: C.text },
+  sectionSub: { marginTop: 2, color: C.sub, fontWeight: "700", lineHeight: 18 },
 
   kmPill: {
     paddingHorizontal: 10,
@@ -95,17 +148,9 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: C.blueSoftBorder,
   },
+  kmPillText: { color: C.primary, fontWeight: "900" },
 
-  kmPillText: {
-    color: C.primary,
-    fontWeight: "900",
-  },
-
-  label: {
-    color: C.sub,
-    fontWeight: "800",
-    marginBottom: 8,
-  },
+  label: { color: C.sub, fontWeight: "800", marginBottom: 8 },
 
   inputRow: {
     flexDirection: "row",
@@ -114,66 +159,51 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: C.border,
     backgroundColor: "#fff",
-    borderRadius: 14,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
 
-  input: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: "700",
-    color: C.text,
-  },
+  input: { flex: 1, fontSize: 15, fontWeight: "700", color: C.text },
 
   mapBtn: {
     marginTop: 12,
     backgroundColor: C.primary,
-    paddingVertical: 12,
-    borderRadius: 16,
+    paddingVertical: 14,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    flexDirection: "row",
-    gap: 8,
   },
   mapBtnText: { fontWeight: "900", color: "#fff", fontSize: 15 },
 
-  pickedRow: {
-    marginTop: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-
-  pickedLabel: {
-    flex: 1,
-    color: C.sub,
-    fontWeight: "700",
-    lineHeight: 18,
-  },
+  pickedRow: { marginTop: 10, flexDirection: "row", alignItems: "center" },
+  pickedLabel: { flex: 1, color: C.sub, fontWeight: "700", lineHeight: 18 },
 
   geoRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
   geoText: { color: C.sub, fontWeight: "700" },
 
-  bottomBar: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    backgroundColor: C.bg,
-    borderTopWidth: 1,
-    borderTopColor: C.border,
+  presetRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },
+  presetPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: C.border,
   },
+  presetPillOn: { backgroundColor: C.blueSoft, borderColor: C.blueSoftBorder },
+  presetPillText: { color: C.text, fontWeight: "900" },
+  presetPillTextOn: { color: C.primary },
 
-  nextBtn: {
+  /* Buttons */
+  primaryBtn: {
     backgroundColor: C.primary,
-    paddingVertical: 14,
+    paddingVertical: 16,
     alignItems: "center",
-    borderRadius: 16,
+    borderRadius: 18,
   },
-  nextBtnText: { color: "#fff", fontWeight: "900", fontSize: 16 },
+  primaryBtnText: { color: "#fff", fontWeight: "900", fontSize: 16 },
 
-  skipBtn: { alignItems: "center", paddingVertical: 12 },
-  skipBtnText: { color: C.primary, fontWeight: "900" },
-
-  // lille token så du kan bruge primærfarve i component uden at importere C
-  _primary: { color: C.primary },
+  secondaryBtn: { alignItems: "center", paddingVertical: 12 },
+  secondaryBtnText: { color: C.primary, fontWeight: "900" },
 });

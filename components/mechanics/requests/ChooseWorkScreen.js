@@ -1,4 +1,3 @@
-// /components/mechanics/ChooseWorkScreen.js
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   View,
@@ -11,52 +10,41 @@ import {
   LayoutAnimation,
   Platform,
   UIManager,
+  SafeAreaView,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/mechanics/requests/chooseWorkStyles";
 import { getAvailableServices, saveProviderServices } from "../../../services/providersService";
+import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
 const STORAGE_KEY = "hh.servicesSelection";
-const RECOMMENDED = [
-  "engine.service",
-  "hull.antifoul",
-  "winter.layup",
-  "electrical.troubleshoot",
-];
 
 /* =========================
    Helpers
 ========================= */
-
-/** Returnér true hvis node ligner et "leaf" (har id+name og ingen children) */
 function isLeaf(node) {
   return !!node && !!node.id && !!node.name && !Array.isArray(node.children);
 }
 
-/** Flad liste af leaf-noder (id+name) */
 function flattenLeaves(nodes, acc = []) {
   if (!Array.isArray(nodes)) return acc;
-
   for (const n of nodes) {
     if (!n) continue;
-
     if (Array.isArray(n.children) && n.children.length > 0) {
       flattenLeaves(n.children, acc);
     } else if (n.id && n.name) {
       acc.push({ id: String(n.id), name: String(n.name) });
     }
   }
-
   return acc;
 }
 
-/** Saml leaf-ids under en node (category/subcategory/leaf) */
 function collectLeafIds(node) {
   if (!node) return [];
   if (Array.isArray(node.children) && node.children.length > 0) {
@@ -65,7 +53,6 @@ function collectLeafIds(node) {
   return node.id ? [String(node.id)] : [];
 }
 
-/** Normaliser query */
 function norm(s) {
   return String(s || "").trim().toLowerCase();
 }
@@ -80,20 +67,14 @@ function filterCatalog(catalog, query) {
     const name = norm(node.name);
     const selfMatch = name.includes(q);
 
-    // Har children -> kategori/subkategori
     if (Array.isArray(node.children)) {
-      // Hvis kategorien selv matcher, behold alt (bedre UX)
       if (selfMatch) return node;
-
       const kids = node.children.map((c) => walk(c)).filter(Boolean);
       if (kids.length === 0) return null;
-
       return { ...node, children: kids };
     }
 
-    // Leaf
     if (isLeaf(node)) return selfMatch ? node : null;
-
     return null;
   };
 
@@ -106,7 +87,6 @@ function normalizeCatalogShape(data) {
   const hasAnyChildren = data.some((x) => Array.isArray(x?.children));
   if (hasAnyChildren) return data;
 
-  // flad liste -> wrap som én kategori
   return [
     {
       id: "all_services",
@@ -119,6 +99,17 @@ function normalizeCatalogShape(data) {
   ];
 }
 
+function iconForCategory(name) {
+  const n = String(name || "").toLowerCase();
+  if (n.includes("motor")) return "⚙️";
+  if (n.includes("skrog")) return "🛟";
+  if (n.includes("el")) return "🔌";
+  if (n.includes("rig") || n.includes("sejl")) return "⛵️";
+  if (n.includes("vinter")) return "❄️";
+  if (n.includes("vand") || n.includes("gas")) return "🚿";
+  return "🧰";
+}
+
 /* =========================
    Screen
 ========================= */
@@ -128,10 +119,11 @@ export default function ChooseWorkScreen({ navigation }) {
 
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState([]);
-  const [expanded, setExpanded] = useState({}); // categoryId -> open
-  const [selected, setSelected] = useState({}); // leafId -> boolean
+  const [expanded, setExpanded] = useState({});
+  const [selected, setSelected] = useState({});
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
+  const [showSuccess, setShowSuccess] = useState(false);
 
   // Hent uid (Supabase)
   useEffect(() => {
@@ -142,7 +134,6 @@ export default function ChooseWorkScreen({ navigation }) {
         const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
         if (!alive) return;
-
         setUid(data?.session?.user?.id ?? null);
       } catch (e) {
         console.warn("ChooseWorkScreen: kunne ikke hente supabase session:", e?.message);
@@ -166,7 +157,6 @@ export default function ChooseWorkScreen({ navigation }) {
 
         if (!cancelled) setCatalog(Array.isArray(shaped) ? shaped : []);
 
-        // preload saved
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
         if (raw && !cancelled) {
           const obj = JSON.parse(raw);
@@ -185,13 +175,11 @@ export default function ChooseWorkScreen({ navigation }) {
     };
   }, []);
 
-  // Fladt indeks (bruges til tællere m.m.)
   const leaves = useMemo(() => flattenLeaves(catalog), [catalog]); // eslint-disable-line no-unused-vars
 
-  const selectedCount = useMemo(
-    () => Object.values(selected).filter(Boolean).length,
-    [selected]
-  );
+  const selectedCount = useMemo(() => Object.values(selected).filter(Boolean).length, [selected]);
+
+  const anyExpanded = useMemo(() => Object.values(expanded).some(Boolean), [expanded]);
 
   const onToggleLeaf = useCallback((leafId) => {
     setSelected((prev) => {
@@ -210,24 +198,38 @@ export default function ChooseWorkScreen({ navigation }) {
     const ids = collectLeafIds(category);
     setSelected((prev) => {
       const next = { ...prev };
-      const allOn = ids.every((id) => next[id]);
+      const allOn = ids.length > 0 && ids.every((id) => next[id]);
       ids.forEach((id) => (next[id] = !allOn));
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
       return next;
     });
   }, []);
 
-  const setRecommended = useCallback(() => {
-    const pre = {};
-    RECOMMENDED.forEach((id) => (pre[id] = true));
-    setSelected(pre);
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(pre)).catch(() => {});
-  }, []);
-
   const clearAll = useCallback(() => {
     setSelected({});
     AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
   }, []);
+
+  const toggleExpandAll = useCallback(() => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+
+    // Hvis noget er udfoldet -> fold alle, ellers udfold alle
+    const next = {};
+    const open = !anyExpanded;
+
+    (catalog || []).forEach((cat) => {
+      if (cat?.id) next[cat.id] = open;
+    });
+
+    setExpanded(next);
+  }, [anyExpanded, catalog]);
+
+  const finishToProviderRoot = useCallback(() => {
+    navigation.reset({
+      index: 0,
+      routes: [{ name: "ProviderRoot" }],
+    });
+  }, [navigation]);
 
   const onDone = useCallback(async () => {
     if (!uid) {
@@ -237,29 +239,21 @@ export default function ChooseWorkScreen({ navigation }) {
 
     const chosen = Object.keys(selected).filter((k) => selected[k]);
     if (chosen.length === 0) {
-      Alert.alert("Vælg mindst én ydelse", "Vælg fra listen eller brug ‘Anbefalet’.");
+      Alert.alert("Vælg mindst én ydelse", "Vælg fra listen for at fortsætte.");
       return;
     }
 
     try {
       setSaving(true);
-
-      // ✅ Supabase: gem services på provider-profilen
       await saveProviderServices(uid, chosen);
-
-      // Gå til ProviderRoot – ProviderTabs vælger selv JobsFeed når profil er “ready”
-      navigation.reset({
-        index: 0,
-        routes: [{ name: "ProviderRoot" }],
-      });
+      setShowSuccess(true);
     } catch (e) {
       Alert.alert("Fejl ved gem", e?.message ?? "Noget gik galt.");
     } finally {
       setSaving(false);
     }
-  }, [navigation, selected, uid]);
+  }, [selected, uid]);
 
-  // Søgning
   const filteredCatalog = useMemo(() => filterCatalog(catalog, query), [catalog, query]);
 
   if (loading) {
@@ -271,8 +265,6 @@ export default function ChooseWorkScreen({ navigation }) {
     );
   }
 
-  /* --------- RENDER --------- */
-
   const renderLeaf = (leaf) => {
     const on = !!selected[leaf.id];
     return (
@@ -280,11 +272,15 @@ export default function ChooseWorkScreen({ navigation }) {
         key={leaf.id}
         onPress={() => onToggleLeaf(leaf.id)}
         style={[styles.leafRow, on ? styles.leafRowOn : styles.leafRowOff]}
+        activeOpacity={0.85}
       >
         <Text style={styles.leafText}>{leaf.name}</Text>
-        <Text style={[styles.tick, on ? styles.tickOn : styles.tickOff]}>
-          {on ? "✓" : "＋"}
-        </Text>
+
+        <View style={[styles.checkPill, on ? styles.checkPillOn : styles.checkPillOff]}>
+          <Text style={[styles.checkIcon, on ? styles.checkIconOn : styles.checkIconOff]}>
+            {on ? "✓" : "+"}
+          </Text>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -292,17 +288,25 @@ export default function ChooseWorkScreen({ navigation }) {
   const renderCategory = ({ item: cat }) => {
     const leafIds = collectLeafIds(cat);
     const chosenInCat = leafIds.filter((id) => selected[id]).length;
-    const allOn = chosenInCat === leafIds.length && leafIds.length > 0;
-    const someOn = !allOn && chosenInCat > 0;
+    const allOn = leafIds.length > 0 && chosenInCat === leafIds.length;
 
     return (
       <View style={styles.categoryCard}>
         <TouchableOpacity
           onPress={() => onToggleCategory(cat)}
           style={styles.categoryHeader}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
         >
-          <Text style={styles.categoryTitle}>{cat.name}</Text>
+          <View style={styles.categoryLeft}>
+            <View style={styles.iconBox}>
+              <Text style={styles.iconEmoji}>{iconForCategory(cat.name)}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.categoryTitle}>{cat.name}</Text>
+              <Text style={styles.categorySub}>Vælg det du kan hjælpe med</Text>
+            </View>
+          </View>
+
           <View style={styles.categoryRight}>
             <Text style={styles.categoryCount}>
               {chosenInCat}/{leafIds.length}
@@ -312,9 +316,13 @@ export default function ChooseWorkScreen({ navigation }) {
         </TouchableOpacity>
 
         <View style={styles.categoryActions}>
-          <TouchableOpacity onPress={() => onSelectCategoryAll(cat)} style={styles.smallBtn}>
-            <Text style={styles.smallBtnText}>
-              {allOn ? "Fravælg alle" : someOn ? "Fuldfør alle" : "Vælg alle"}
+          <TouchableOpacity
+            onPress={() => onSelectCategoryAll(cat)}
+            style={[styles.smallBtn, allOn && styles.smallBtnOn]}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.smallBtnText, allOn && styles.smallBtnTextOn]}>
+              {allOn ? "Fravælg alle" : "Vælg alle"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -325,7 +333,11 @@ export default function ChooseWorkScreen({ navigation }) {
               <View key={node.id} style={styles.subCategoryBlock}>
                 <View style={styles.subHeaderRow}>
                   <Text style={styles.subHeader}>{node.name}</Text>
-                  <TouchableOpacity onPress={() => onSelectCategoryAll(node)} style={styles.subSmallBtn}>
+                  <TouchableOpacity
+                    onPress={() => onSelectCategoryAll(node)}
+                    style={styles.subSmallBtn}
+                    activeOpacity={0.85}
+                  >
                     <Text style={styles.subSmallBtnText}>Vælg alle</Text>
                   </TouchableOpacity>
                 </View>
@@ -340,30 +352,65 @@ export default function ChooseWorkScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.subtitle}>Arbejde</Text>
-      <Text style={styles.title}>Hvilke opgaver kan du udføre?</Text>
+    <SafeAreaView style={styles.container}>
+      <OnboardingHeader
+        step={2}
+        total={3}
+        title="Vælg dine ydelser"
+        subtitle="Vælg mindst én - du kan altid ændre det senere."
+        onClose={() => navigation.navigate("StartTakingJobs")}
+        helpText="Har du spørgsmål?"
+        onHelp={() =>
+  navigation.navigate("OnboardingHelp", {
+    supportEmail: "support@harborhub.me",
+    guideUrl: "https://www.harborhub.me/",
+  })
+}
 
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Søg fx 'motor', 'polering'…"
-        style={styles.search}
-        returnKeyType="search"
       />
 
-      <View style={styles.quickRow}>
-        <TouchableOpacity onPress={setRecommended} style={styles.quickBtn} disabled={saving}>
-          <Text style={styles.quickBtnText}>Anbefalet</Text>
-        </TouchableOpacity>
+      <View style={styles.header}>
+        <View style={styles.searchRow}>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Søg fx 'motor', 'polering'…"
+            style={styles.searchInput}
+            returnKeyType="search"
+          />
+          {!!query && (
+            <TouchableOpacity
+              onPress={() => setQuery("")}
+              style={styles.clearBtn}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.clearBtnText}>✕</Text>
+            </TouchableOpacity>
+          )}
+        </View>
 
-        <TouchableOpacity
-          onPress={clearAll}
-          style={[styles.quickBtn, styles.quickBtnGhost]}
-          disabled={saving}
-        >
-          <Text style={[styles.quickBtnText, styles.quickBtnGhostText]}>Ryd alle</Text>
-        </TouchableOpacity>
+        {/* 👇 Ny “toolbar”-row: Udfold/Fold + Ryd alle (så Ryd alle ikke står alene) */}
+        <View style={styles.toolbarRow}>
+          <TouchableOpacity
+            onPress={toggleExpandAll}
+            style={[styles.toolbarPill, styles.toolbarPillPrimary]}
+            disabled={saving}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.toolbarPillText, styles.toolbarPillTextPrimary]}>
+              {anyExpanded ? "Fold alle" : "Udfold alle"}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={clearAll}
+            style={styles.toolbarPill}
+            disabled={saving}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.toolbarPillText}>Ryd alle</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <FlatList
@@ -371,38 +418,70 @@ export default function ChooseWorkScreen({ navigation }) {
         keyExtractor={(item) => String(item.id)}
         renderItem={renderCategory}
         contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
       />
 
-      <Text style={styles.selectedInfo}>
-        {selectedCount === 0 ? "Ingen valgt" : `${selectedCount} valgt`}
-      </Text>
+      <View style={styles.bottomBar}>
+        <Text style={styles.selectedInfo}>
+          {selectedCount === 0 ? "Ingen valgt" : `${selectedCount} valgt`}
+        </Text>
 
-      <View style={styles.spacer} />
+        <TouchableOpacity
+          onPress={onDone}
+          disabled={selectedCount === 0 || saving}
+          style={[
+            styles.doneButton,
+            selectedCount === 0 || saving
+              ? styles.doneButtonDisabled
+              : styles.doneButtonEnabled,
+          ]}
+        >
+          {saving ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.doneButtonText}>Færdig</Text>
+          )}
+        </TouchableOpacity>
 
-      <TouchableOpacity
-        onPress={onDone}
-        disabled={selectedCount === 0 || saving}
-        style={[
-          styles.doneButton,
-          selectedCount === 0 || saving
-            ? styles.doneButtonDisabled
-            : styles.doneButtonEnabled,
-        ]}
-      >
-        {saving ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.doneButtonText}>Færdig</Text>
-        )}
-      </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => navigation.navigate("StartTakingJobs")}
+          style={styles.cancelButton}
+          disabled={saving}
+        >
+          <Text style={styles.cancelButtonText}>Tilbage</Text>
+        </TouchableOpacity>
+      </View>
 
-      <TouchableOpacity
-        onPress={() => navigation.navigate("StartTakingJobs")}
-        style={styles.cancelButton}
-        disabled={saving}
-      >
-        <Text style={styles.cancelButtonText}>Tilbage</Text>
-      </TouchableOpacity>
-    </View>
+      {showSuccess && (
+        <View style={styles.successOverlay}>
+          <View style={styles.successCard}>
+            <View style={styles.successIcon}>
+              <Text style={styles.successIconText}>✅</Text>
+            </View>
+
+            <Text style={styles.successTitle}>Du er klar!</Text>
+            <Text style={styles.successSub}>
+              Din profil er sat op. Du kan nu begynde at tage opgaver.
+            </Text>
+
+            <TouchableOpacity
+              onPress={finishToProviderRoot}
+              style={styles.successBtn}
+              activeOpacity={0.9}
+            >
+              <Text style={styles.successBtnText}>Se opgaver</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setShowSuccess(false)}
+              style={styles.successSecondary}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.successSecondaryText}>Bliv her og redigér</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+    </SafeAreaView>
   );
 }

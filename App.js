@@ -29,6 +29,9 @@ import NewPasswordScreen from "./components/shared/profile/NewPasswordScreen";
 /* Owner payments */
 import PaymentPendingScreen from "./components/boatowners/payments/PaymentPendingScreen";
 
+/* Onboarding help */
+import OnboardingHelpScreen from "./components/mechanics/onboarding/OnboardingHelpScreen";
+
 /* ---- env/extra ---- */
 const extra = Constants.expoConfig?.extra ?? {};
 
@@ -49,66 +52,65 @@ export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState(null);
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  // Dette id øges hver gang vi starter en ny auth-håndtering.
-  // Kun den seneste må opdatere state.
-  let runId = 0;
+    // Dette id øges hver gang vi starter en ny auth-håndtering.
+    // Kun den seneste må opdatere state.
+    let runId = 0;
 
-  const buildUser = async (session) => {
-    if (!session?.user) return null;
+    const buildUser = async (session) => {
+      if (!session?.user) return null;
 
-    const u = session.user;
-    const role = await getUserRole(u.id);
+      const u = session.user;
+      const role = await getUserRole(u.id);
+      return { ...u, role: role || null };
+    };
 
-    return { ...u, role: role || null };
-  };
+    const handleSession = async (session) => {
+      const myRun = ++runId;
 
-  const handleSession = async (session) => {
-    const myRun = ++runId;
+      try {
+        const nextUser = await buildUser(session);
 
-    try {
-      const nextUser = await buildUser(session);
+        // Ignorér hvis der er kommet en nyere auth-event imens
+        if (cancelled || myRun !== runId) return;
 
-      // Ignorér hvis der er kommet en nyere auth-event imens
-      if (cancelled || myRun !== runId) return;
+        setUser(nextUser);
+      } catch (err) {
+        console.error("Auth bootstrap/state fejl:", err);
 
-      setUser(nextUser);
-    } catch (err) {
-      console.error("Auth bootstrap/state fejl:", err);
+        if (cancelled || myRun !== runId) return;
 
-      if (cancelled || myRun !== runId) return;
+        setUser(null);
+      } finally {
+        if (cancelled || myRun !== runId) return;
+        setInitializing(false);
+      }
+    };
 
-      setUser(null);
-    } finally {
-      if (cancelled || myRun !== runId) return;
-      setInitializing(false);
-    }
-  };
+    // Init (første session)
+    (async () => {
+      try {
+        const session = await getSession();
+        await handleSession(session);
+      } catch (err) {
+        console.error("Auth init fejl:", err);
+        setUser(null);
+        setInitializing(false);
+      }
+    })();
 
-  // Init (første session)
-  (async () => {
-    try {
-      const session = await getSession();
+    // Lyt på auth ændringer
+    const sub = onAuthStateChange(async (_event, session) => {
       await handleSession(session);
-    } catch (err) {
-      console.error("Auth init fejl:", err);
-      setUser(null);
-      setInitializing(false);
-    }
-  })();
+    });
 
-  // Lyt på auth ændringer
-  const sub = onAuthStateChange(async (_event, session) => {
-    await handleSession(session);
-  });
-
-  return () => {
-    cancelled = true;
-    sub?.unsubscribe?.();
-  };
-}, []);
+    return () => {
+      cancelled = true;
+      sub?.unsubscribe?.();
+    };
+  }, []);
 
   if (initializing) {
     return (
@@ -219,7 +221,9 @@ useEffect(() => {
                   <Stack.Screen
                     name="Chat"
                     options={{ title: "Chat" }}
-                    getComponent={() => require("./components/shared/chat/ChatScreen").default}
+                    getComponent={() =>
+                      require("./components/shared/chat/ChatScreen").default
+                    }
                   />
 
                   {/* ===== Payments ===== */}
@@ -285,6 +289,13 @@ useEffect(() => {
                       require("./components/boatowners/servicebook/OwnerServiceBookEntryScreen")
                         .default
                     }
+                  />
+
+                  {/* ✅ Globalt tilgængelig i owner-flow også (så onboarding/help kan åbnes fra hvor som helst) */}
+                  <Stack.Screen
+                    name="OnboardingHelp"
+                    component={OnboardingHelpScreen}
+                    options={{ headerShown: false }}
                   />
                 </>
               ) : (
@@ -415,10 +426,19 @@ useEffect(() => {
                       require("./components/mechanics/requests/ChooseWorkScreen").default
                     }
                   />
+
+                  <Stack.Screen
+                    name="OnboardingHelp"
+                    component={OnboardingHelpScreen}
+                    options={{ headerShown: false }}
+                  />
+
                   <Stack.Screen
                     name="Chat"
                     options={{ title: "Chat" }}
-                    getComponent={() => require("./components/shared/chat/ChatScreen").default}
+                    getComponent={() =>
+                      require("./components/shared/chat/ChatScreen").default
+                    }
                   />
                 </>
               )
