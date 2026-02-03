@@ -1,5 +1,5 @@
 // components/shared/profile/SignUpScreen.js
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,13 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  SafeAreaView,
+  KeyboardAvoidingView,
+  ScrollView,
+  Platform,
+  Keyboard,
+  Pressable,
+  InputAccessoryView,
 } from "react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -21,7 +28,18 @@ export default function SignUpScreen({ navigation }) {
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const validate = () => {
+  // Refs så "Næste" på tastaturet hopper korrekt mellem felter
+  const nameRef = useRef(null);
+  const emailRef = useRef(null);
+  const passRef = useRef(null);
+  const phoneRef = useRef(null);
+
+  const scrollRef = useRef(null);
+
+  // iOS phone-pad mangler ofte en “Done/Return” -> vi tilføjer toolbar
+  const accessoryId = useMemo(() => (Platform.OS === "ios" ? "signupPhoneDone" : undefined), []);
+
+  const validate = useCallback(() => {
     const cleanName = (name || "").trim();
     const cleanEmail = (email || "").trim();
 
@@ -30,9 +48,9 @@ export default function SignUpScreen({ navigation }) {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return "Ugyldig e-mail.";
     if ((password || "").length < 6) return "Adgangskoden skal være mindst 6 tegn.";
     return null;
-  };
+  }, [name, email, password]);
 
-  const handleSignUp = async () => {
+  const handleSignUp = useCallback(async () => {
     const err = validate();
     if (err) {
       Alert.alert("Tjek dine oplysninger", err);
@@ -48,10 +66,9 @@ export default function SignUpScreen({ navigation }) {
 
       await signUpUser(cleanEmail, password, cleanName, role, cleanPhone);
 
-      // sørg for at der ikke ligger verify-state fra tidligere
       await AsyncStorage.removeItem("pending_verify_email");
 
-      // Gå direkte til login (LoginScreen findes i din auth-stack når user === null)
+      Keyboard.dismiss();
       navigation.replace("LoginScreen", { email: cleanEmail });
     } catch (error) {
       console.error("SignUp Error:", error);
@@ -59,86 +76,156 @@ export default function SignUpScreen({ navigation }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [validate, email, password, name, role, phone, navigation]);
+
+  const scrollToBottomSoon = useCallback(() => {
+    // lille delay så keyboard/layout når at opdatere
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollToEnd?.({ animated: true });
+    });
+  }, []);
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Opret konto</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder="Fulde navn"
-        value={name}
-        onChangeText={setName}
-        editable={!loading}
-      />
-
-      <TextInput
-        style={styles.input}
-        placeholder="E-mail"
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        textContentType="emailAddress"
-        editable={!loading}
-      />
-
-      <TextInput
-        style={styles.input}
-        placeholder="Adgangskode"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        textContentType="newPassword"
-        editable={!loading}
-      />
-
-      <TextInput
-        style={styles.input}
-        placeholder="Telefonnummer"
-        value={phone}
-        onChangeText={setPhone}
-        keyboardType="phone-pad"
-        textContentType="telephoneNumber"
-        editable={!loading}
-      />
-
-      <Text style={styles.label}>Vælg din rolle:</Text>
-      <View style={styles.roleContainer}>
-        <TouchableOpacity
-          style={[styles.roleButton, role === "owner" && styles.roleButtonActive]}
-          onPress={() => setRole("owner")}
-          disabled={loading}
-        >
-          <Text style={[styles.roleText, role === "owner" && styles.roleTextActive]}>
-            Bådejer
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.roleButton, role === "provider" && styles.roleButtonActive]}
-          onPress={() => setRole("provider")}
-          disabled={loading}
-        >
-          <Text style={[styles.roleText, role === "provider" && styles.roleTextActive]}>
-            Mekaniker
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      <TouchableOpacity
-        style={[styles.button, loading && { opacity: 0.6 }]}
-        onPress={handleSignUp}
-        disabled={loading}
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView
+        style={styles.safe}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
-        {loading ? <ActivityIndicator /> : <Text style={styles.buttonText}>Opret konto</Text>}
-      </TouchableOpacity>
+        {/* Tryk udenfor = luk keyboard */}
+        <Pressable style={styles.safe} onPress={Keyboard.dismiss}>
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={styles.container}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={styles.title}>Opret konto</Text>
 
-      <TouchableOpacity onPress={() => navigation.navigate("LoginScreen")} disabled={loading}>
-        <Text style={styles.link}>Har du allerede en konto? Log ind</Text>
-      </TouchableOpacity>
-    </View>
+            <TextInput
+              ref={nameRef}
+              style={styles.input}
+              placeholder="Fulde navn"
+              value={name}
+              onChangeText={setName}
+              editable={!loading}
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => emailRef.current?.focus?.()}
+            />
+
+            <TextInput
+              ref={emailRef}
+              style={styles.input}
+              placeholder="E-mail"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="emailAddress"
+              editable={!loading}
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => passRef.current?.focus?.()}
+            />
+
+            <TextInput
+              ref={passRef}
+              style={styles.input}
+              placeholder="Adgangskode"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              textContentType="newPassword"
+              editable={!loading}
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => phoneRef.current?.focus?.()}
+            />
+
+            <TextInput
+              ref={phoneRef}
+              style={styles.input}
+              placeholder="Telefonnummer"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+              textContentType="telephoneNumber"
+              editable={!loading}
+              returnKeyType="done"
+              inputAccessoryViewID={accessoryId}
+              onFocus={scrollToBottomSoon}
+              onSubmitEditing={() => {
+                Keyboard.dismiss();
+                handleSignUp();
+              }}
+            />
+
+            {/* iOS “Færdig” bar over keyboard, så man kan lukke phone-pad */}
+            {Platform.OS === "ios" && accessoryId ? (
+              <InputAccessoryView nativeID={accessoryId}>
+                <View style={styles.accessory}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      Keyboard.dismiss();
+                    }}
+                    style={styles.accessoryBtn}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.accessoryBtnText}>Færdig</Text>
+                  </TouchableOpacity>
+                </View>
+              </InputAccessoryView>
+            ) : null}
+
+            <Text style={styles.label}>Vælg din rolle:</Text>
+            <View style={styles.roleContainer}>
+              <TouchableOpacity
+                style={[styles.roleButton, role === "owner" && styles.roleButtonActive]}
+                onPress={() => setRole("owner")}
+                disabled={loading}
+                activeOpacity={0.9}
+              >
+                <Text style={[styles.roleText, role === "owner" && styles.roleTextActive]}>
+                  Bådejer
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.roleButton, role === "provider" && styles.roleButtonActive]}
+                onPress={() => setRole("provider")}
+                disabled={loading}
+                activeOpacity={0.9}
+              >
+                <Text style={[styles.roleText, role === "provider" && styles.roleTextActive]}>
+                  Mekaniker
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.button, loading && { opacity: 0.6 }]}
+              onPress={handleSignUp}
+              disabled={loading}
+              activeOpacity={0.9}
+            >
+              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Opret konto</Text>}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => navigation.navigate("LoginScreen")}
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.link}>Har du allerede en konto? Log ind</Text>
+            </TouchableOpacity>
+
+            {/* ekstra luft så sidste felt + knapper kan scrolles fri af keyboard */}
+            <View style={{ height: 24 }} />
+          </ScrollView>
+        </Pressable>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
