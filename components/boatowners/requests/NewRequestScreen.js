@@ -1,4 +1,3 @@
-// /components/boatowners/requests/NewRequestScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
@@ -41,6 +40,21 @@ function flattenLeaves(nodes, acc = []) {
     }
   }
   return acc;
+}
+
+/* -----------------------------
+   Navigation helper
+   Finder en parent navigator der HAR routeName
+------------------------------ */
+function findNavigatorWithRoute(nav, routeName) {
+  let n = nav;
+  while (n) {
+    const st = n.getState?.();
+    const names = st?.routeNames || [];
+    if (Array.isArray(names) && names.includes(routeName)) return n;
+    n = n.getParent?.();
+  }
+  return null;
 }
 
 /* -----------------------------
@@ -190,6 +204,21 @@ export default function NewRequestScreen({ navigation, route }) {
   const removeAsset = useCallback((uri) => {
     setMediaAssets((prev) => prev.filter((m) => m.uri !== uri));
   }, []);
+
+  /**
+   * ✅ Gå til Mine både (OwnerBoats)
+   * Robust ift. nesting: find en parent navigator der faktisk har route "OwnerBoats"
+   */
+  const goToMyBoats = useCallback(() => {
+    const navWithBoats = findNavigatorWithRoute(navigation, "OwnerBoats");
+    if (navWithBoats) {
+      navWithBoats.navigate("OwnerBoats", { from: "NewRequest" });
+      return;
+    }
+
+    // fallback (hvis route findes i samme navigator men routeNames ikke er tilgængelig af en eller anden grund)
+    navigation.navigate("OwnerBoats", { from: "NewRequest" });
+  }, [navigation]);
 
   // Init: hent bruger + både + service-katalog
   useEffect(() => {
@@ -414,11 +443,33 @@ export default function NewRequestScreen({ navigation, route }) {
   };
 
   const next = () => {
+    // ✅ Special-case step 1: bedre UX når der mangler båd
+    if (step === 0) {
+      if (!picked) {
+        return Alert.alert("Tjek trin 1", "Vælg en placering (adresse eller kort).");
+      }
+
+      if (boats.length === 0) {
+        return Alert.alert(
+          "Tilføj en båd",
+          "For at oprette en serviceopgave skal du først tilføje en båd under “Mine både”.",
+          [
+            { text: "Annuller", style: "cancel" },
+            { text: "Gå til Mine både", onPress: goToMyBoats },
+          ]
+        );
+      }
+
+      if (!boatId) {
+        return Alert.alert("Tjek trin 1", "Vælg en båd.");
+      }
+    }
+
     if (!validateStep(step)) {
-      if (step === 0) return Alert.alert("Tjek trin 1", "Vælg placering og båd.");
       if (step === 1) return Alert.alert("Tjek trin 2", "Vælg en service.");
       if (step === 2) return Alert.alert("Tjek trin 3", "Angiv budget og evt. dato.");
     }
+
     if (step < steps.length - 1) setStep(step + 1);
   };
 
@@ -644,14 +695,22 @@ export default function NewRequestScreen({ navigation, route }) {
               </View>
 
               <View style={styles.mapBtnRow}>
-                <TouchableOpacity onPress={geocodeAddress} style={[styles.outlineBtn, styles.btnBig]} activeOpacity={0.9}>
+                <TouchableOpacity
+                  onPress={geocodeAddress}
+                  style={[styles.outlineBtn, styles.btnBig]}
+                  activeOpacity={0.9}
+                >
                   <View style={styles.btnRow}>
                     <Ionicons name="pin-outline" size={18} color={styles._iconPrimary.color} />
                     <Text style={styles.outlineBtnText}>Brug adressen</Text>
                   </View>
                 </TouchableOpacity>
 
-                <TouchableOpacity onPress={openMap} style={[styles.primaryBtn, styles.btnBig]} activeOpacity={0.9}>
+                <TouchableOpacity
+                  onPress={openMap}
+                  style={[styles.primaryBtn, styles.btnBig]}
+                  activeOpacity={0.9}
+                >
                   <View style={styles.btnRow}>
                     <Ionicons name="map-outline" size={18} color={styles._iconOnPrimary.color} />
                     <Text style={styles.primaryBtnText}>{picked ? "Redigér på kort" : "Vælg på kort"}</Text>
@@ -673,7 +732,23 @@ export default function NewRequestScreen({ navigation, route }) {
               <SectionHeader icon="boat-outline" title="Båd" />
 
               {boats.length === 0 ? (
-                <Text style={styles.pickedLabel}>Du har ingen både endnu. Opret en båd først.</Text>
+                <View style={styles.emptyBoatWrap}>
+                  <Text style={styles.emptyBoatTitle}>Ingen både endnu</Text>
+                  <Text style={styles.emptyBoatText}>
+                    For at oprette en serviceopgave skal du først tilføje en båd under “Mine både”.
+                  </Text>
+
+                  <TouchableOpacity
+                    onPress={goToMyBoats}
+                    style={[styles.primaryBtn, { marginTop: 12 }]}
+                    activeOpacity={0.9}
+                  >
+                    <View style={styles.btnRow}>
+                      <Ionicons name="boat-outline" size={18} color={styles._iconOnPrimary.color} />
+                      <Text style={styles.primaryBtnText}>Gå til Mine både</Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
               ) : (
                 <View style={styles.buttonGrid}>
                   {boats.map((b) => {
@@ -691,7 +766,9 @@ export default function NewRequestScreen({ navigation, route }) {
                             size={16}
                             color={active ? styles._iconOnPrimary.color : styles._iconPrimary.color}
                           />
-                          <Text style={[styles.selectButtonText, active && styles.selectButtonTextSelected]}>{b.name}</Text>
+                          <Text style={[styles.selectButtonText, active && styles.selectButtonTextSelected]}>
+                            {b.name}
+                          </Text>
                         </View>
                       </TouchableOpacity>
                     );
@@ -871,7 +948,6 @@ export default function NewRequestScreen({ navigation, route }) {
             <View style={styles.card}>
               <SectionHeader icon="images-outline" title="Billeder & video (valgfrit)" />
 
-              {/* ✅ Kun 2 knapper: Fra galleri + Kamera */}
               <View style={styles.imagesRow}>
                 <TouchableOpacity
                   style={[styles.outlineBtn, styles.mediaBtn]}
@@ -884,7 +960,11 @@ export default function NewRequestScreen({ navigation, route }) {
                   </View>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={[styles.outlineBtn, styles.mediaBtn]} onPress={openCameraMenu} activeOpacity={0.9}>
+                <TouchableOpacity
+                  style={[styles.outlineBtn, styles.mediaBtn]}
+                  onPress={openCameraMenu}
+                  activeOpacity={0.9}
+                >
                   <View style={styles.btnRow}>
                     <Ionicons name="camera-outline" size={18} color={styles._iconPrimary.color} />
                     <Text style={styles.outlineBtnText}>Kamera</Text>
@@ -907,8 +987,6 @@ export default function NewRequestScreen({ navigation, route }) {
 
                       <View style={styles.attachmentMeta}>
                         <Text style={styles.attachmentTitle}>{prettyMediaLabel(m, idx)}</Text>
-
-                        {/* ✅ Ingen file://... */}
                         <Text style={styles.attachmentSub}>Klar til upload</Text>
                       </View>
 
@@ -957,7 +1035,9 @@ export default function NewRequestScreen({ navigation, route }) {
                 <Ionicons name="calendar-outline" size={16} color={styles._iconMuted.color} />
                 <Text style={styles.summaryText}>
                   <Text style={styles.summaryLabel}>Deadline:</Text>{" "}
-                  {selectedOption === "Fleksibel" ? "Fleksibel" : `${selectedOption} ${date.toLocaleDateString("da-DK")}`}
+                  {selectedOption === "Fleksibel"
+                    ? "Fleksibel"
+                    : `${selectedOption} ${date.toLocaleDateString("da-DK")}`}
                 </Text>
               </View>
 
@@ -1003,7 +1083,11 @@ export default function NewRequestScreen({ navigation, route }) {
         ) : (
           <TouchableOpacity
             onPress={next}
-            style={[styles.wizardBtn, styles.wizardBtnPrimary, (!validateStep(step) || submitting) && styles.wizardBtnDisabled]}
+            style={[
+              styles.wizardBtn,
+              styles.wizardBtnPrimary,
+              (!validateStep(step) || submitting) && styles.wizardBtnDisabled,
+            ]}
             disabled={!validateStep(step) || submitting}
             activeOpacity={0.9}
           >

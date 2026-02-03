@@ -1,4 +1,3 @@
-// /styles/boatowners/requests/newRequestStyles.js
 import { StyleSheet, Platform } from "react-native";
 
 export const colors = {
@@ -131,6 +130,11 @@ export default StyleSheet.create({
 
   pickedRow: { marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8 },
   pickedLabel: { color: colors.muted, flex: 1 },
+
+  /* ✅ Empty boat state */
+  emptyBoatWrap: { paddingTop: 2 },
+  emptyBoatTitle: { fontSize: 14, fontWeight: "900", color: colors.text },
+  emptyBoatText: { marginTop: 6, color: colors.muted, fontWeight: "700", lineHeight: 18 },
 
   /* Select grids */
   buttonGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
