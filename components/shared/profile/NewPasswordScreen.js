@@ -1,22 +1,58 @@
-// components/shared/profile/NewPasswordScreen.js
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from "react-native";
 import * as Linking from "expo-linking";
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/shared/profile/newPasswordStyles";
 
+function decodePlus(str = "") {
+  // Supabase kan sende error_description med + for spaces
+  return String(str).replace(/\+/g, " ");
+}
+
 function parseParams(str = "") {
   return str.split("&").reduce((acc, part) => {
     const [k, v] = part.split("=");
     if (!k) return acc;
-    acc[decodeURIComponent(k)] = decodeURIComponent(v || "");
+    acc[decodeURIComponent(k)] = decodeURIComponent(decodePlus(v || ""));
     return acc;
   }, {});
 }
 
-async function applySessionFromUrl(url) {
+function unwrapRedirectUrl(url) {
   const parsed = Linking.parse(url);
   const qp = parsed?.queryParams ?? {};
+
+  if (qp?.redirect_url) {
+    // expo-linking kan allerede have decoded noget; vi prøver robust
+    const raw = String(qp.redirect_url);
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+
+  return url;
+}
+
+async function applySessionFromUrl(url) {
+  const effectiveUrl = unwrapRedirectUrl(url);
+
+  // ✅ Hvis vi allerede HAR en session (fx fordi URL blev behandlet én gang),
+  // så skal vi ikke forsøge at exchange/verify igen.
+  const existing = await supabase.auth.getSession();
+  if (existing?.data?.session) return true;
+
+  const parsed = Linking.parse(effectiveUrl);
+  const qp = parsed?.queryParams ?? {};
+
+  // 0) Supabase fejl i query (typisk når link allerede er brugt/udløbet)
+  const queryError =
+    qp?.error_description || qp?.error || qp?.error_code || qp?.message || null;
+
+  if (queryError) {
+    throw new Error(decodePlus(String(queryError)));
+  }
 
   // 1) PKCE: ?code=...
   if (qp?.code) {
@@ -35,19 +71,13 @@ async function applySessionFromUrl(url) {
     return true;
   }
 
-  // 3) Implicit tokens (kan være query ELLER hash)
-  // Fejl kan komme i query
-  const queryError = qp?.error_description || qp?.error || qp?.error_code;
-  if (queryError) {
-    throw new Error(String(queryError));
-  }
-
-  const hash = url.split("#")[1] || "";
+  // 3) Implicit tokens i hash: #access_token=...&refresh_token=...
+  const hash = effectiveUrl.split("#")[1] || "";
   const hashParams = parseParams(hash);
 
   if (hashParams.error || hashParams.error_code) {
     throw new Error(
-      hashParams.error_description ||
+      decodePlus(hashParams.error_description) ||
         "Linket er ugyldigt eller udløbet. Bed om et nyt reset-link."
     );
   }
@@ -74,6 +104,10 @@ export default function NewPasswordScreen({ navigation }) {
   const [hasSession, setHasSession] = useState(false);
   const [checkingLink, setCheckingLink] = useState(true);
 
+  // ✅ Dedupe: så vi ikke behandler samme URL 2 gange på iOS
+  const lastHandledUrlRef = useRef(null);
+  const inFlightRef = useRef(false);
+
   useEffect(() => {
     let mounted = true;
 
@@ -89,11 +123,18 @@ export default function NewPasswordScreen({ navigation }) {
     const handleUrl = async (url) => {
       if (!url) return showMissingSession();
 
+      // Dedupe (samme URL kan komme fra både getInitialURL og event)
+      if (lastHandledUrlRef.current === url) return;
+      lastHandledUrlRef.current = url;
+
+      // Undgå overlap (to triggers næsten samtidigt)
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+
       try {
         setCheckingLink(true);
 
         const ok = await applySessionFromUrl(url);
-
         if (!mounted) return;
 
         if (ok) {
@@ -105,16 +146,18 @@ export default function NewPasswordScreen({ navigation }) {
       } catch (e) {
         if (!mounted) return;
         setHasSession(false);
-        setMsg({ type: "error", text: e?.message || "Kunne ikke læse reset-link." });
+        setMsg({
+          type: "error",
+          text: e?.message || "Kunne ikke læse reset-link.",
+        });
       } finally {
+        inFlightRef.current = false;
         if (mounted) setCheckingLink(false);
       }
     };
 
-    // 1) initial
     Linking.getInitialURL().then(handleUrl);
 
-    // 2) listener
     const sub = Linking.addEventListener("url", ({ url }) => {
       handleUrl(url);
     });
@@ -155,7 +198,6 @@ export default function NewPasswordScreen({ navigation }) {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
 
-      // Best practice: log ud efter password update
       await supabase.auth.signOut();
 
       setMsg({ type: "success", text: "Adgangskode opdateret ✅ Du kan nu logge ind." });
