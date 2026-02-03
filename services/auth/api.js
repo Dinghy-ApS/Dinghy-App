@@ -2,6 +2,7 @@
 import { supabase } from "../../supabase";
 import { cleanStr, getRedirectTo, throwIfError } from "./helpers";
 import { ensureProfileRow } from "./profiles";
+import Constants from "expo-constants";
 
 /**
  * Opret bruger.
@@ -112,7 +113,11 @@ export async function sendPasswordReset(email) {
   const cleanEmail = cleanStr(email);
   if (!cleanEmail) throw new Error("Email mangler.");
 
-  const redirectTo = getRedirectTo("auth/callback");
+  const extra = Constants.expoConfig?.extra ?? {};
+  const webBase = extra.AUTH_WEB_BASE ?? "https://www.harborhub.me";
+
+  // ✅ Mail-link åbner ALTID en HTTPS side (fungerer på mobil + desktop)
+  const redirectTo = `${webBase}/auth/reset`;
 
   const { data, error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
     redirectTo,

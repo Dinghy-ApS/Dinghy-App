@@ -81,6 +81,7 @@ module.exports = {
 
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
   EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+  AUTH_WEB_BASE: "https://www.harborhub.me",
 
     eas: {
       projectId: "79b76a7f-7967-4be5-9620-25cdbca013c4",

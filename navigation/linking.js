@@ -2,14 +2,10 @@
 import * as Linking from "expo-linking";
 
 export const linking = {
-  prefixes: [Linking.createURL("/"), "harborhub://"],
+  prefixes: [Linking.createURL("/"), "harborhub://", "https://www.harborhub.me"],
   config: {
     screens: {
-      // Deep link: harborhub://auth/reset
       NewPassword: "auth/reset",
-
-      // Deep link: harborhub://auth/callback
-      AuthCallback: "auth/callback",
     },
   },
 };

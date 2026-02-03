@@ -1,17 +1,8 @@
 // components/shared/profile/PasswordResetScreen.js
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-  Platform,
-} from "react-native";
-
-import { supabase } from "../../../supabase";
+import { View, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
 import styles from "../../../styles/shared/profile/passwordResetStyles";
+import { sendPasswordReset } from "../../../services/auth/api";
 
 export default function PasswordResetScreen({ navigation }) {
   const [email, setEmail] = useState("");
@@ -33,16 +24,12 @@ export default function PasswordResetScreen({ navigation }) {
     try {
       setLoading(true);
 
-      // VIGTIGT: match 1:1 med Supabase Redirect URL whitelist
-      const redirectTo =
-        Platform.OS === "web"
-          ? `${window.location.origin}/auth/reset`
-          : "harborhub://auth/reset";
+      await sendPasswordReset(trimmed);
 
-      const { error } = await supabase.auth.resetPasswordForEmail(trimmed, { redirectTo });
-      if (error) throw error;
-
-      Alert.alert("Email sendt", "Tjek din indbakke for reset-link.");
+      Alert.alert(
+        "Email sendt",
+        "Hvis emailen findes, har vi sendt et reset-link. Tjek din indbakke/spam."
+      );
       navigation.goBack();
     } catch (err) {
       console.error("Password reset error:", err);
@@ -71,7 +58,7 @@ export default function PasswordResetScreen({ navigation }) {
         />
 
         <TouchableOpacity
-          style={[styles.button, loading && { opacity: 0.7 }]}
+          style={[styles.button, loading && styles.buttonDisabled]}
           onPress={handleReset}
           disabled={loading}
           activeOpacity={0.85}

@@ -15,21 +15,36 @@ function parseParams(str = "") {
 }
 
 async function applySessionFromUrl(url) {
-  // PKCE: ...?code=...
   const parsed = Linking.parse(url);
-  const code = parsed?.queryParams?.code;
+  const qp = parsed?.queryParams ?? {};
 
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(String(code));
+  // 1) PKCE: ?code=...
+  if (qp?.code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(String(qp.code));
     if (error) throw error;
     return true;
   }
 
-  // Implicit: ...#access_token=...&refresh_token=...
+  // 2) OTP style: ?token_hash=...&type=recovery
+  if (qp?.token_hash && qp?.type) {
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: String(qp.token_hash),
+      type: String(qp.type),
+    });
+    if (error) throw error;
+    return true;
+  }
+
+  // 3) Implicit tokens (kan være query ELLER hash)
+  // Fejl kan komme i query
+  const queryError = qp?.error_description || qp?.error || qp?.error_code;
+  if (queryError) {
+    throw new Error(String(queryError));
+  }
+
   const hash = url.split("#")[1] || "";
   const hashParams = parseParams(hash);
 
-  // Supabase kan returnere fejl i hash
   if (hashParams.error || hashParams.error_code) {
     throw new Error(
       hashParams.error_description ||
@@ -37,8 +52,8 @@ async function applySessionFromUrl(url) {
     );
   }
 
-  const access = hashParams.access_token;
-  const refresh = hashParams.refresh_token;
+  const access = qp?.access_token || hashParams.access_token;
+  const refresh = qp?.refresh_token || hashParams.refresh_token;
 
   if (!access || !refresh) return false;
 
@@ -67,21 +82,18 @@ export default function NewPasswordScreen({ navigation }) {
       setMsg({
         type: "error",
         text:
-          "Auth session missing! Åbn reset-linket fra din e-mail på telefonen. (Linket indeholder de tokens, der kræves.)",
+          "Linket åbnede ikke korrekt i appen. Åbn reset-linket igen fra emailen på telefonen.",
       });
     };
 
-    const init = async () => {
+    const handleUrl = async (url) => {
+      if (!url) return showMissingSession();
+
       try {
         setCheckingLink(true);
 
-        const url = await Linking.getInitialURL();
-        if (!url) {
-          if (mounted) showMissingSession();
-          return;
-        }
-
         const ok = await applySessionFromUrl(url);
+
         if (!mounted) return;
 
         if (ok) {
@@ -99,28 +111,12 @@ export default function NewPasswordScreen({ navigation }) {
       }
     };
 
-    init();
+    // 1) initial
+    Linking.getInitialURL().then(handleUrl);
 
-    const sub = Linking.addEventListener("url", async ({ url }) => {
-      try {
-        setCheckingLink(true);
-        const ok = await applySessionFromUrl(url);
-
-        if (!mounted) return;
-
-        if (ok) {
-          setHasSession(true);
-          setMsg(null);
-        } else {
-          showMissingSession();
-        }
-      } catch (e) {
-        if (!mounted) return;
-        setHasSession(false);
-        setMsg({ type: "error", text: e?.message || "Kunne ikke læse reset-link." });
-      } finally {
-        if (mounted) setCheckingLink(false);
-      }
+    // 2) listener
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      handleUrl(url);
     });
 
     return () => {
@@ -143,7 +139,7 @@ export default function NewPasswordScreen({ navigation }) {
     if (!hasSession) {
       setMsg({
         type: "error",
-        text: "Auth session missing! Åbn reset-linket fra e-mailen igen (eller bed om et nyt).",
+        text: "Ingen aktiv reset-session. Åbn reset-linket igen (eller bed om et nyt).",
       });
       return;
     }
@@ -159,6 +155,7 @@ export default function NewPasswordScreen({ navigation }) {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
 
+      // Best practice: log ud efter password update
       await supabase.auth.signOut();
 
       setMsg({ type: "success", text: "Adgangskode opdateret ✅ Du kan nu logge ind." });
@@ -178,7 +175,12 @@ export default function NewPasswordScreen({ navigation }) {
       <Text style={styles.subtitle}>Indtast en ny adgangskode til din konto.</Text>
 
       {msg ? (
-        <View style={[styles.banner, msg.type === "success" ? styles.bannerSuccess : styles.bannerError]}>
+        <View
+          style={[
+            styles.banner,
+            msg.type === "success" ? styles.bannerSuccess : styles.bannerError,
+          ]}
+        >
           <Text style={styles.bannerText}>{msg.text}</Text>
         </View>
       ) : null}
@@ -214,7 +216,11 @@ export default function NewPasswordScreen({ navigation }) {
         )}
       </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => navigation.navigate("LoginScreen")} disabled={loading} activeOpacity={0.85}>
+      <TouchableOpacity
+        onPress={() => navigation.navigate("LoginScreen")}
+        disabled={loading}
+        activeOpacity={0.85}
+      >
         <Text style={styles.link}>Tilbage til login</Text>
       </TouchableOpacity>
     </View>
