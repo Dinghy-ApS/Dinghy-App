@@ -1,51 +1,142 @@
-// /styles/shared/loginStyles.js
-import { StyleSheet } from "react-native";
+import { StyleSheet, Platform } from "react-native";
+
+const MAX_WIDTH = 420;
 
 export default StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
-    justifyContent: "center",
-    padding: 20,
     backgroundColor: "#fff",
   },
-  logoImage: {
-    width: 160,
-    height: 160,
-    resizeMode: "contain",
+
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+  },
+
+  card: {
+    width: "100%",
+    maxWidth: MAX_WIDTH,
     alignSelf: "center",
-    marginBottom: 30,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    padding: 12,
-    marginBottom: 12,
-    borderRadius: 8,
-  },
-  loginButton: {
-    backgroundColor: "#007bff",
-    padding: 15,
-    borderRadius: 8,
     alignItems: "center",
-    marginTop: 10,
   },
-  loginButtonDisabled: {
+
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#0B1220",
+    marginBottom: 18,
+    textAlign: "center",
+  },
+
+  logoImage: {
+    resizeMode: "contain",
+    marginBottom: 18,
+  },
+
+  socialContainer: {
+    width: "100%",
+    marginBottom: 14,
+  },
+
+  appleWrap: {
+    width: "100%",
+    marginBottom: 10,
+  },
+
+  appleButton: {
+    width: "100%",
+    height: 52,
+    borderRadius: 14,
+  },
+
+  facebookButton: {
+    width: "100%",
+    height: 52,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#1877F2",
+  },
+
+  facebookText: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 15,
+  },
+
+  buttonDisabledOpacity: {
     opacity: 0.7,
   },
-  loginText: {
+
+  dividerRow: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#E5E7EB",
+  },
+
+  dividerText: {
+    marginHorizontal: 10,
+    fontSize: 12,
+    color: "#6B7280",
+    fontWeight: "600",
+    textTransform: "lowercase",
+  },
+
+  input: {
+    width: "100%",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#fff",
+    paddingHorizontal: 14,
+    paddingVertical: Platform.OS === "ios" ? 14 : 12,
+    borderRadius: 14,
+    marginBottom: 12,
+    fontSize: 15,
+    color: "#111827",
+  },
+
+  primaryButton: {
+    width: "100%",
+    height: 52,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#0B6EEF",
+    marginTop: 6,
+  },
+
+  primaryButtonText: {
     color: "#fff",
-    fontWeight: "bold",
+    fontWeight: "800",
     fontSize: 16,
   },
-  forgotPassword: {
-    color: "#007bff",
-    textAlign: "center",
-    marginTop: 15,
+
+  linkButton: {
+    marginTop: 14,
   },
-  signUpText: {
-    color: "#333",
+
+  linkText: {
+    color: "#0B6EEF",
+    fontWeight: "700",
     textAlign: "center",
-    marginTop: 10,
+  },
+
+  footerText: {
+    color: "#111827",
+    textAlign: "center",
     fontSize: 14,
+  },
+
+  footerTextStrong: {
+    fontWeight: "800",
   },
 });

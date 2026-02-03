@@ -21,6 +21,7 @@ module.exports = {
     bundleIdentifier: "com.gustavdegn.harborhub",
     buildNumber: "1.0.4",
     supportsTablet: true,
+    usesAppleSignIn: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
         "HarborHub bruger din placering til at sætte opgavens position.",
@@ -53,6 +54,7 @@ module.exports = {
   },
 
   plugins: [
+     "expo-apple-authentication",
     [
       "@criipto/verify-expo",
       {
