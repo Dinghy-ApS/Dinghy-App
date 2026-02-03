@@ -5,6 +5,23 @@ import * as WebBrowser from "expo-web-browser";
 import * as Random from "expo-random";
 import * as Crypto from "expo-crypto";
 
+import { supabase } from "../../supabase";
+import { ensureProfileRow } from "./profiles";
+import { cleanStr, throwIfError } from "./helpers";
+
+// Expo anbefaler dette når man bruger openAuthSessionAsync (Facebook-flow)
+WebBrowser.maybeCompleteAuthSession();
+
+const APP_SCHEME = "harborhub";
+
+// Optional: expo-device (kun for bedre fejlbeskeder)
+let ExpoDevice = null;
+try {
+  ExpoDevice = require("expo-device");
+} catch (_) {
+  ExpoDevice = null;
+}
+
 // Apple kan mangle i visse builds – gør import robust
 let AppleAuthentication = null;
 try {
@@ -13,21 +30,13 @@ try {
   AppleAuthentication = null;
 }
 
-import { supabase } from "../../supabase";
-import { ensureProfileRow } from "./profiles";
-import { cleanStr, throwIfError } from "./helpers";
-
-// Anbefalet af Expo når man bruger openAuthSessionAsync
-WebBrowser.maybeCompleteAuthSession();
-
-const APP_SCHEME = "harborhub";
-
 function getDeepLinkRedirect(path = "auth/callback") {
-  return Linking.createURL(path, { scheme: APP_SCHEME }); // harborhub://auth/callback
+  // harborhub://auth/callback
+  return Linking.createURL(path, { scheme: APP_SCHEME });
 }
 
+// Uint8Array -> hex string (0-9a-f)
 function toHex(bytes) {
-  // Uint8Array -> hex string
   return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
@@ -37,6 +46,29 @@ async function createNonce(byteLength = 32) {
   // 32 bytes -> 64 hex chars
   const bytes = await Random.getRandomBytesAsync(byteLength);
   return toHex(bytes);
+}
+
+function appleFriendlyError(e) {
+  const code = e?.code || "UNKNOWN";
+  // Expo/Apple: ERR_REQUEST_CANCELED er normal “brugeren annullerede”
+  if (code === "ERR_REQUEST_CANCELED") return null;
+
+  if (code === "ERR_REQUEST_UNKNOWN") {
+    const isSim = ExpoDevice?.isDevice === false;
+    return (
+      "Apple-login fejlede (ERR_REQUEST_UNKNOWN). " +
+      (isSim
+        ? "Du kører i iOS Simulator. Prøv på en fysisk iPhone eller log ind i Simulator Settings med en Apple ID. "
+        : "") +
+      "Tjek også at iOS-build’en er signeret med korrekt Apple Team, og at 'Sign In with Apple' capability/entitlements er tilføjet i Xcode."
+    );
+  }
+
+  // fallback
+  return (
+    e?.message ||
+    `Apple-login fejlede (kode: ${code}). Prøv igen eller tjek din iOS opsætning.`
+  );
 }
 
 /**
@@ -71,12 +103,13 @@ async function applyPostAuthProfilePatch({ fullName, role, phone } = {}) {
 }
 
 /**
- * ✅ Apple (native) -> Supabase
+ * ✅ Apple (native) -> Supabase (signInWithIdToken)
  */
 export async function signInWithAppleNative({ fullName, role, phone } = {}) {
   if (Platform.OS !== "ios") {
     throw new Error("Apple-login er kun tilgængelig på iOS.");
   }
+
   if (!AppleAuthentication?.isAvailableAsync || !AppleAuthentication?.signInAsync) {
     throw new Error(
       "Apple-login er ikke tilgængelig i denne build. Rebuild dev-client/beta build og prøv igen."
@@ -89,11 +122,12 @@ export async function signInWithAppleNative({ fullName, role, phone } = {}) {
   }
 
   try {
-    // ✅ Best practice: raw nonce + sha256(nonce) til Apple
+    // ✅ nonce best practice: rawNonce (client) + sha256(rawNonce) sendes til Apple
     const rawNonce = await createNonce();
     const hashedNonce = await Crypto.digestStringAsync(
       Crypto.CryptoDigestAlgorithm.SHA256,
       rawNonce
+      // default encoding = HEX (matcher Supabase’s forventning om sha256 hex)
     );
 
     const credential = await AppleAuthentication.signInAsync({
@@ -101,7 +135,7 @@ export async function signInWithAppleNative({ fullName, role, phone } = {}) {
         AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
         AppleAuthentication.AppleAuthenticationScope.EMAIL,
       ],
-      // Apple forventer typisk en SHA256-hash af nonce her
+      // Apple får den hashed nonce (string)
       nonce: hashedNonce,
     });
 
@@ -110,7 +144,7 @@ export async function signInWithAppleNative({ fullName, role, phone } = {}) {
       throw new Error("Mangler identityToken fra Apple.");
     }
 
-    // Supabase skal have RAW nonce (ikke hash)
+    // Supabase får RAW nonce (så den kan validere mod token’s nonce)
     const { error } = await supabase.auth.signInWithIdToken({
       provider: "apple",
       token: identityToken,
@@ -131,8 +165,16 @@ export async function signInWithAppleNative({ fullName, role, phone } = {}) {
 
     return true;
   } catch (e) {
+    // Debug log (hjælper enormt)
+    console.log("[AppleAuth] error code:", e?.code, "message:", e?.message);
+
     // User cancelled
     if (e?.code === "ERR_REQUEST_CANCELED") return false;
+
+    // Give nicer message for unknown
+    const nice = appleFriendlyError(e);
+    if (nice) throw new Error(nice);
+
     throw e;
   }
 }
@@ -147,7 +189,7 @@ export async function signInWithFacebookOAuth({ fullName, role, phone } = {}) {
     provider: "facebook",
     options: {
       redirectTo,
-      // Hvis jeres supabase-js ikke kender denne: den ignoreres typisk bare
+      // hvis supabase-js ikke kender den: ignoreres typisk bare
       skipBrowserRedirect: true,
     },
   });
