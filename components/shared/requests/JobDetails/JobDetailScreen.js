@@ -58,7 +58,7 @@ export default function JobDetailScreen() {
     return () => clearTimeout(t);
   }, [flashParam, navigation]);
 
-  const { uid, catalogMap, jobRaw, boat, bids, loading, saving, setSaving, reload } =
+  const { uid, catalogMap, jobRaw, boat, bids, reviewed, loading, saving, setSaving, reload } =
     useJobDetailData(jobId);
 
   const job = useMemo(() => normalizeServiceRequest(jobRaw, catalogMap), [jobRaw, catalogMap]);
@@ -70,7 +70,7 @@ export default function JobDetailScreen() {
     [navViewAs, inferredRole]
   );
 
-  const P = useMemo(() => derivePermissions(job, role, uid), [job, role, uid]);
+  const P = useMemo(() => derivePermissions(job, role, uid, { reviewedFlag: reviewed }), [job, role, uid, reviewed]);
 
   const myBidRow = useMemo(() => {
     if (!uid) return null;
@@ -305,6 +305,12 @@ export default function JobDetailScreen() {
     if (!ok) Alert.alert("Kunne ikke åbne Maps", "Prøv igen eller opdater din enhed.");
   }, [job]);
 
+  const openStatus = useCallback(() => {
+  if (!jobId) return;
+  navigation.navigate("JobStatus", { jobId, viewAs: role });
+}, [navigation, jobId, role]);
+
+
   const openChat = useCallback(() => {
     const ownerId = job?.owner_id ?? null;
     const providerId = getProviderId(job);
@@ -337,29 +343,31 @@ export default function JobDetailScreen() {
   // scroll-to-bids bridge (fra view)
   const scrollToBidsRef = useRef(null);
 
-  const onPrimaryPress = useCallback(() => {
-    if (primaryCta.action === "bid") {
-      if (!String(price || "").trim()) {
-        scrollRef.current?.scrollTo({ y: 520, animated: true });
-        setTimeout(() => priceRef.current?.focus?.(), 250);
-        return;
-      }
-      onBid();
+const onPrimaryPress = useCallback(() => {
+  if (primaryCta.action === "bid") {
+    if (!String(price || "").trim()) {
+      scrollRef.current?.scrollTo({ y: 520, animated: true });
+      setTimeout(() => priceRef.current?.focus?.(), 250);
       return;
     }
+    onBid();
+    return;
+  }
 
-    if (primaryCta.action === "scroll_bids") {
-      scrollToBidsRef.current?.();
-      return;
-    }
+  if (primaryCta.action === "scroll_bids") {
+    scrollToBidsRef.current?.();
+    return;
+  }
 
-    if (primaryCta.action === "start") return onStart();
-    if (primaryCta.action === "complete") return onComplete();
-    if (primaryCta.action === "chat") return openChat();
-    if (primaryCta.action === "route") return openRoute();
+  if (primaryCta.action === "start") return onStart();
+  if (primaryCta.action === "complete") return onComplete();
+  if (primaryCta.action === "chat") return openChat();
+  if (primaryCta.action === "status") return openStatus(); // ✅ NYT
+  if (primaryCta.action === "route") return openRoute();
 
-    return onBack();
-  }, [primaryCta, price, onBid, onStart, onComplete, openChat, openRoute, onBack]);
+  return onBack();
+}, [primaryCta, price, onBid, onStart, onComplete, openChat, openStatus, openRoute, onBack]);
+
 
   const toggleDesc = useCallback(() => setDescExpanded((v) => !v), []);
 

@@ -2,11 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../../../../supabase";
-import {
-  getCurrentUserId,
-  getServiceCatalogMap,
-  getJobDetail,
-} from "../../../../services/requestsService";
+import { getCurrentUserId, getServiceCatalogMap, getJobDetail } from "../../../../services/requestsService";
 
 /* ---------- Provider helpers ---------- */
 
@@ -48,9 +44,11 @@ async function fetchProvidersMap(profileIds) {
 
     if (!error && Array.isArray(data)) {
       const map = new Map();
+
       for (const row of data) {
         const id = String(row.profile_id);
         const name = row.company_name || row.full_name || "Mekaniker";
+
         map.set(id, {
           id,
           name,
@@ -63,16 +61,15 @@ async function fetchProvidersMap(profileIds) {
       // RPC'en indeholder ofte ikke avatar -> suppler fra profiles hvis muligt
       const missingAvatarIds = ids.filter((id) => !map.get(id)?.avatar);
       if (missingAvatarIds.length) {
-        const { data: profs } = await supabase
-          .from("profiles")
-          .select("*")
-          .in("id", missingAvatarIds);
+        const { data: profs } = await supabase.from("profiles").select("*").in("id", missingAvatarIds);
 
         for (const id of missingAvatarIds) {
           const p = (profs || []).find((x) => String(x?.id) === String(id));
           if (!p) continue;
+
           const cur = map.get(String(id));
           if (!cur) continue;
+
           map.set(String(id), {
             ...cur,
             name: cur.name || p?.full_name || "Mekaniker",
@@ -146,6 +143,24 @@ async function listAllBidsForJob(jobId) {
   return rows.filter((b) => b.status === "active" || b.status === "accepted");
 }
 
+/* ---------- Review helper (NYT) ---------- */
+async function hasReview(jobId) {
+  if (!jobId) return false;
+
+  try {
+    const { data, error } = await supabase
+      .from("reviews")
+      .select("id")
+      .eq("service_request_id", jobId)
+      .limit(1);
+
+    if (error) return false;
+    return Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export default function useJobDetailData(jobId) {
   const firstFocusRef = useRef(true);
 
@@ -157,6 +172,9 @@ export default function useJobDetailData(jobId) {
   const [jobRaw, setJobRaw] = useState(null);
   const [boat, setBoat] = useState(null);
   const [bids, setBids] = useState([]);
+
+  // ✅ NYT: reviewed flag (bruges til at lukke chat/betaling og vise korrekt status)
+  const [reviewed, setReviewed] = useState(false);
 
   const providerCacheRef = useRef(new Map());
 
@@ -193,10 +211,12 @@ export default function useJobDetailData(jobId) {
       if (!silent) setLoading(true);
 
       try {
-        const [id, map, sr] = await Promise.all([
+        // ✅ NYT: hent reviewed parallelt
+        const [id, map, sr, rev] = await Promise.all([
           getCurrentUserId(),
           getServiceCatalogMap(),
           getJobDetail(jobId),
+          hasReview(jobId),
         ]);
 
         setUid(id);
@@ -205,6 +225,8 @@ export default function useJobDetailData(jobId) {
 
         const b = sr?.boat ?? sr?.boats ?? null;
         setBoat(Array.isArray(b) ? b[0] : b || null);
+
+        setReviewed(Boolean(rev));
 
         const bidRows = await listAllBidsForJob(jobId).catch(() => []);
         const enriched = await enrichBids(bidRows).catch(() => bidRows);
@@ -216,6 +238,7 @@ export default function useJobDetailData(jobId) {
         setJobRaw(null);
         setBoat(null);
         setBids([]);
+        setReviewed(false);
       } finally {
         if (!silent) setLoading(false);
       }
@@ -237,6 +260,7 @@ export default function useJobDetailData(jobId) {
     jobRaw,
     boat,
     bids,
+    reviewed, // ✅ NYT
     loading,
     saving,
     setSaving,

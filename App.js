@@ -210,6 +210,14 @@ export default function App() {
                     }
                   />
 
+                <Stack.Screen
+  name="JobStatus"
+  options={{ headerShown: false }}
+  getComponent={() =>
+    require("./components/shared/requests/JobStatus/JobStatusScreen").default
+  }
+/>
+
                   {/* ===== Shared ===== */}
                   <Stack.Screen
                     name="MapPicker"
@@ -440,6 +448,13 @@ export default function App() {
                       require("./components/shared/chat/ChatScreen").default
                     }
                   />
+                  <Stack.Screen
+  name="JobStatus"
+  options={{ headerShown: false }}
+  getComponent={() =>
+    require("./components/shared/requests/JobStatus/JobStatusScreen").default
+  }
+/>
                 </>
               )
             ) : (

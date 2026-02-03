@@ -51,6 +51,7 @@ function StarsInline({ rating }) {
 
 function StatusPill({ status }) {
   const s = String(status || "").toLowerCase();
+
   let label = s.replaceAll("_", " ");
   let pillStyle = styles.pillDefault;
   let textStyle = styles.pillDefaultText;
@@ -61,7 +62,7 @@ function StatusPill({ status }) {
     pillStyle = styles.pillOpen;
     textStyle = styles.pillOpenText;
     dotStyle = styles.pillDotOpen;
-  } else if (s === "assigned" || s === "accepted" || s === "booked") {
+  } else if (s === "assigned") {
     label = "Tildelt";
     pillStyle = styles.pillAssigned;
     textStyle = styles.pillAssignedText;
@@ -76,6 +77,16 @@ function StatusPill({ status }) {
     pillStyle = styles.pillCompleted;
     textStyle = styles.pillCompletedText;
     dotStyle = styles.pillDotCompleted;
+  } else if (s === "paid") {
+    label = "Betalt";
+    pillStyle = styles.pillCompleted;        // genbrug eller lav nye styles hvis du vil
+    textStyle = styles.pillCompletedText;
+    dotStyle = styles.pillDotCompleted;
+  } else if (s === "reviewed") {
+    label = "Anmeldt";
+    pillStyle = styles.pillDefault;          // lav evt. en lilla variant senere
+    textStyle = styles.pillDefaultText;
+    dotStyle = styles.pillDotDefault;
   }
 
   return (
@@ -451,7 +462,7 @@ export default function JobDetailView({
               )}
             </View>
 
-            <StatusPill status={job.status} />
+            <StatusPill status={P?.status || job.status} />
           </View>
 
           {/* Facts */}
@@ -719,6 +730,8 @@ export default function JobDetailView({
                   ? "play-outline"
                   : primaryCta?.action === "complete"
                   ? "checkmark-done-outline"
+                  : primaryCta?.action === "status"
+                  ? "time-outline"
                   : primaryCta?.action === "chat"
                   ? "chatbubble-ellipses-outline"
                   : primaryCta?.action === "route"

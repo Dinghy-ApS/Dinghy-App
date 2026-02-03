@@ -1,0 +1,478 @@
+import React, { useCallback, useMemo } from "react";
+import { View, Text, TouchableOpacity, ActivityIndicator, Alert, ScrollView, StatusBar } from "react-native";
+import { useNavigation, useRoute } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
+
+import useJobStatusData from "./useJobStatusData";
+import styles from "../../../../styles/shared/requests/jobStatusStyles";
+
+import { normalizeServiceRequest, formatDateTimeDa, moneyOrNull, DKK } from "../../../../services/requestsService";
+
+/* ---------- helpers ---------- */
+
+function getProviderId(job) {
+  return job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
+}
+
+function normalizeStatus(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (["open", "åben", "aben", "aaben"].includes(s)) return "open";
+  if (["assigned", "accepted", "booked", "tildelt"].includes(s)) return "assigned";
+  if (["in_progress", "in-progress", "i_gang", "i-gang", "igang"].includes(s)) return "in_progress";
+  if (["completed", "afsluttet"].includes(s)) return "completed";
+  if (["paid", "betalt"].includes(s)) return "paid";
+  if (["reviewed", "anmeldt"].includes(s)) return "reviewed";
+  if (["deleted", "slettet"].includes(s)) return "deleted";
+  return "open";
+}
+
+function pickTsLabel(v) {
+  if (!v) return "";
+  try {
+    return formatDateTimeDa(v);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * ✅ Robust status-derivation:
+ * - Bruger jobRaw *eller* job (normaliseret) som fallback
+ * - Timestamps kan overrule status hvis den er out-of-sync
+ * - Hvis status står til "paid", så er den paid selv om paidAt mangler
+ */
+function deriveStatusSlug({
+  rawStatus,
+  reviewed,
+  paidAt,
+  paymentSucceededAt,
+  completedAt,
+  startedAt,
+  acceptedAt,
+  providerId,
+}) {
+  const base = normalizeStatus(rawStatus);
+
+  // reviewed "vinder" altid
+  if (reviewed || base === "reviewed") return "reviewed";
+
+  // paid kan komme enten fra timestamp ELLER status-string
+  if (paidAt || paymentSucceededAt || base === "paid") return "paid";
+
+  if (completedAt || base === "completed") return "completed";
+  if (startedAt || base === "in_progress") return "in_progress";
+  if (acceptedAt || providerId || base === "assigned") return "assigned";
+
+  return base || "open";
+}
+
+function StatusPill({ statusSlug }) {
+  const s = normalizeStatus(statusSlug);
+
+  let label = "Åben";
+  let tone = "open";
+
+  if (s === "reviewed") {
+    label = "Anmeldt";
+    tone = "reviewed";
+  } else if (s === "paid") {
+    label = "Betalt";
+    tone = "paid";
+  } else if (s === "completed") {
+    label = "Afsluttet";
+    tone = "completed";
+  } else if (s === "in_progress") {
+    label = "I gang";
+    tone = "in_progress";
+  } else if (s === "assigned") {
+    label = "Tildelt";
+    tone = "assigned";
+  }
+
+  return (
+    <View style={[styles.pill, styles[`pill_${tone}`]]}>
+      <View style={[styles.pillDot, styles[`pillDot_${tone}`]]} />
+      <Text style={[styles.pillText, styles[`pillText_${tone}`]]}>{label}</Text>
+    </View>
+  );
+}
+
+export default function JobStatusScreen() {
+  const navigation = useNavigation();
+  const route = useRoute();
+
+  const jobId = route?.params?.jobId;
+  const viewAs = route?.params?.viewAs || "owner";
+
+  const { catalogMap, jobRaw, reviewed, loading } = useJobStatusData(jobId);
+
+  const job = useMemo(() => normalizeServiceRequest(jobRaw, catalogMap), [jobRaw, catalogMap]);
+
+  // ✅ SUPER VIGTIGT: brug jobRaw ELLER job som fallback (det var buggen)
+  const rawStatus = useMemo(() => jobRaw?.status ?? job?.status ?? null, [jobRaw?.status, job?.status]);
+
+  const providerId = useMemo(() => getProviderId(jobRaw) ?? getProviderId(job), [jobRaw, job]);
+
+  const acceptedAt = useMemo(
+    () => jobRaw?.accepted_at ?? jobRaw?.acceptedAt ?? job?.accepted_at ?? job?.acceptedAt ?? null,
+    [jobRaw, job]
+  );
+  const startedAt = useMemo(
+    () => jobRaw?.started_at ?? jobRaw?.startedAt ?? job?.started_at ?? job?.startedAt ?? null,
+    [jobRaw, job]
+  );
+  const completedAt = useMemo(
+    () => jobRaw?.completed_at ?? jobRaw?.completedAt ?? job?.completed_at ?? job?.completedAt ?? null,
+    [jobRaw, job]
+  );
+
+  const paidAt = useMemo(
+    () => jobRaw?.paid_at ?? jobRaw?.paidAt ?? job?.paid_at ?? job?.paidAt ?? null,
+    [jobRaw, job]
+  );
+
+  const paymentSucceededAt = useMemo(
+    () =>
+      jobRaw?.payment?.succeededAt ??
+      jobRaw?.payment?.succeeded_at ??
+      job?.payment?.succeededAt ??
+      job?.payment?.succeeded_at ??
+      null,
+    [jobRaw, job]
+  );
+
+  const statusSlug = useMemo(() => {
+    return deriveStatusSlug({
+      rawStatus,
+      reviewed,
+      paidAt,
+      paymentSucceededAt,
+      completedAt,
+      startedAt,
+      acceptedAt,
+      providerId,
+    });
+  }, [rawStatus, reviewed, paidAt, paymentSucceededAt, completedAt, startedAt, acceptedAt, providerId]);
+
+  const isPaid = useMemo(() => ["paid", "reviewed"].includes(statusSlug), [statusSlug]);
+  const isReviewed = useMemo(() => statusSlug === "reviewed", [statusSlug]);
+  const isCompleted = useMemo(() => ["completed", "paid", "reviewed"].includes(statusSlug), [statusSlug]);
+
+  const title = job?.service_name || job?.title || "Opgave";
+  const createdLabel = pickTsLabel(jobRaw?.created_at ?? job?.created_at);
+
+  const acceptedPrice = moneyOrNull(jobRaw?.accepted_price ?? job?.accepted_price);
+  const budget = moneyOrNull(jobRaw?.budget ?? job?.budget);
+  const amountToPay = acceptedPrice ?? budget ?? null;
+
+  const ownerId = jobRaw?.owner_id ?? job?.owner_id ?? null;
+
+  // ✅ Permissions for knapper i status
+  const canPay = useMemo(() => viewAs === "owner" && isCompleted && !isPaid, [viewAs, isCompleted, isPaid]);
+  const canReview = useMemo(() => viewAs === "owner" && isPaid && !isReviewed, [viewAs, isPaid, isReviewed]);
+  const canChat = useMemo(() => Boolean(providerId && ownerId) && !isReviewed, [providerId, ownerId, isReviewed]);
+
+  const onBack = useCallback(() => navigation.goBack(), [navigation]);
+
+  const openChat = useCallback(() => {
+    if (!canChat) {
+      return Alert.alert(
+        "Chat ikke tilgængelig",
+        isReviewed
+          ? "Opgaven er afsluttet og anmeldt, så chatten er lukket."
+          : "Chatten bliver tilgængelig når opgaven er tildelt."
+      );
+    }
+
+    const otherName = viewAs === "owner" ? "Mekaniker" : "Bådejer";
+    navigation.navigate("Chat", { jobId, ownerId, providerId, otherName });
+  }, [navigation, canChat, isReviewed, viewAs, jobId, ownerId, providerId]);
+
+  const openBids = useCallback(() => {
+    navigation.navigate("JobDetail", { jobId, viewAs, focus: "bids" });
+  }, [navigation, jobId, viewAs]);
+
+  const goToPayment = useCallback(() => {
+    if (isPaid) {
+      return Alert.alert("Allerede betalt", "Denne opgave er allerede betalt.");
+    }
+    if (!isCompleted) {
+      return Alert.alert("Ikke klar", "Opgaven skal afsluttes før du kan betale.");
+    }
+
+    if (!providerId || !Number.isFinite(Number(amountToPay)) || Number(amountToPay) <= 0) {
+      return Alert.alert("Manglende info", "Betaling kan ikke åbnes – mangler pris eller mekaniker.");
+    }
+
+    navigation.navigate("OwnerCheckout", {
+      jobId,
+      providerId,
+      amount: Number(amountToPay),
+      ownerId,
+    });
+  }, [navigation, isPaid, isCompleted, providerId, amountToPay, jobId, ownerId]);
+
+  const goToReview = useCallback(() => {
+    if (isReviewed) {
+      return Alert.alert("Allerede anmeldt", "Du har allerede anmeldt denne opgave.");
+    }
+    if (!isPaid) {
+      return Alert.alert("Ikke klar", "Du kan først anmelde efter betalingen er gennemført.");
+    }
+    if (!providerId || !ownerId) {
+      return Alert.alert("Manglende info", "Mangler mekaniker eller owner på opgaven.");
+    }
+
+    navigation.navigate("LeaveReview", { jobId, providerId, ownerId });
+  }, [navigation, isReviewed, isPaid, providerId, ownerId, jobId]);
+
+  const goToHistory = useCallback(() => navigation.navigate("OwnerHistory"), [navigation]);
+  const goToServiceBook = useCallback(() => navigation.navigate("OwnerServiceBookHome"), [navigation]);
+
+  const steps = useMemo(() => {
+    const isOpenPhase = statusSlug === "open";
+    const hasAssigned = ["assigned", "in_progress", "completed", "paid", "reviewed"].includes(statusSlug);
+    const hasStarted = ["in_progress", "completed", "paid", "reviewed"].includes(statusSlug);
+
+    const createdTs = pickTsLabel(jobRaw?.created_at ?? job?.created_at);
+    const acceptedTs = pickTsLabel(acceptedAt);
+    const startedTs = pickTsLabel(startedAt);
+    const completedTs = pickTsLabel(completedAt);
+    const paidTs = pickTsLabel(paidAt || paymentSucceededAt);
+
+    const openSubtitle = isOpenPhase
+      ? "Mekanikere kan nu byde. Du kan sammenligne bud og vælge den bedste."
+      : hasAssigned
+      ? "Budfasen er afsluttet – du har valgt en mekaniker."
+      : "Budfasen starter, når opgaven er åbnet for bud.";
+
+    return [
+      {
+        key: "created",
+        title: "Opgaven er oprettet",
+        subtitle: "Vi har modtaget din opgave og viser den til relevante mekanikere.",
+        ts: createdTs,
+        state: "done",
+        icon: "checkmark-circle-outline",
+      },
+      {
+        key: "open",
+        title: "Åben for bud",
+        subtitle: openSubtitle,
+        ts: isOpenPhase ? createdTs : "",
+        state: isOpenPhase ? "current" : "done",
+        icon: "pricetag-outline",
+        action:
+          viewAs === "owner" && isOpenPhase
+            ? { label: "Se bud", onPress: openBids, visible: true }
+            : { visible: false },
+      },
+      {
+        key: "assigned",
+        title: "Tildelt mekaniker",
+        subtitle: "Du har valgt en mekaniker – nu kan I koordinere detaljer i chatten.",
+        ts: acceptedTs,
+        state: hasAssigned ? (statusSlug === "assigned" ? "current" : "done") : "locked",
+        icon: "person-outline",
+        // ✅ Chat kun hvis ikke anmeldt
+        action: canChat ? { label: "Åbn chat", onPress: openChat, visible: true } : { visible: false },
+      },
+      {
+        key: "in_progress",
+        title: "I gang",
+        subtitle: "Mekanikeren har markeret, at arbejdet er startet.",
+        ts: startedTs,
+        state: hasStarted ? (statusSlug === "in_progress" ? "current" : "done") : "locked",
+        icon: "play-outline",
+      },
+      {
+        key: "completed",
+        title: "Afsluttet & dokumenteret",
+        subtitle: "Opgaven er afsluttet. Dokumentation bliver gemt i din digitale servicebog.",
+        ts: completedTs,
+        state: isCompleted ? (statusSlug === "completed" ? "current" : "done") : "locked",
+        icon: "checkmark-done-outline",
+        action: isCompleted ? { label: "Åbn digital servicebog", onPress: goToServiceBook, visible: true } : { visible: false },
+      },
+      {
+        key: "payment",
+        title: isPaid ? "Betalt" : "Klar til betaling",
+        subtitle: isPaid
+          ? "Betalingen er gennemført."
+          : "Når du betaler, låses dokumentation og næste service kan planlægges.",
+        ts: paidTs,
+        state: isPaid ? "done" : isCompleted ? "current" : "locked",
+        icon: "card-outline",
+        // ✅ FIX: Betal nu kun hvis det reelt kan betales (ikke når paid status findes)
+        action:
+          canPay
+            ? { label: `Betal nu (${amountToPay != null ? DKK(amountToPay) : "—"})`, onPress: goToPayment, visible: true }
+            : { visible: false },
+      },
+      {
+        key: "review",
+        title: isReviewed ? "Anmeldt" : "Klar til anmeldelse",
+        subtitle: isReviewed
+          ? "Tak! Din anmeldelse hjælper andre bådejere."
+          : "Giv en kort anmeldelse af mekanikeren – det tager under et minut.",
+        ts: "",
+        state: isReviewed ? "done" : isPaid ? "current" : "locked",
+        icon: "star-outline",
+        // ✅ FIX: Review bliver tilgængelig når isPaid=true (og ikke anmeldt)
+        action: canReview ? { label: "Giv anmeldelse", onPress: goToReview, visible: true } : { visible: false },
+      },
+      {
+        key: "history",
+        title: "Afsluttede opgaver",
+        subtitle: "Du kan finde denne opgave under Profil → Afsluttede opgaver.",
+        ts: "",
+        state: isCompleted ? "done" : "locked",
+        icon: "list-outline",
+        action: isCompleted ? { label: "Se afsluttede opgaver", onPress: goToHistory, visible: true } : { visible: false },
+      },
+    ];
+  }, [
+    statusSlug,
+    jobRaw,
+    job,
+    acceptedAt,
+    startedAt,
+    completedAt,
+    paidAt,
+    paymentSucceededAt,
+    isPaid,
+    isReviewed,
+    isCompleted,
+    amountToPay,
+    viewAs,
+    canChat,
+    canPay,
+    canReview,
+    openBids,
+    openChat,
+    goToPayment,
+    goToReview,
+    goToHistory,
+    goToServiceBook,
+  ]);
+
+  if (loading) {
+    return (
+      <View style={styles.loader}>
+        <ActivityIndicator />
+        <Text style={styles.loaderText}>Henter status…</Text>
+      </View>
+    );
+  }
+
+  if (!jobRaw && !job) {
+    return (
+      <View style={styles.notFound}>
+        <Text style={styles.notFoundTitle}>Ikke fundet</Text>
+        <Text style={styles.notFoundText}>Prøv at gå tilbage.</Text>
+        <TouchableOpacity onPress={onBack} style={[styles.primaryBtn, styles.mt14]}>
+          <Text style={styles.primaryBtnText}>Tilbage</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.root}>
+      <StatusBar translucent barStyle="dark-content" backgroundColor="transparent" />
+
+      <View style={styles.header}>
+        <TouchableOpacity onPress={onBack} style={styles.circleBtn} activeOpacity={0.9}>
+          <Ionicons name="arrow-back" size={18} color={styles._iconText.color} />
+        </TouchableOpacity>
+
+        <Text style={styles.headerTitle}>Status</Text>
+
+        <View style={styles.headerRight}>
+          <StatusPill statusSlug={statusSlug} />
+        </View>
+      </View>
+
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.cardTop}>
+          <Text style={styles.title} numberOfLines={2}>
+            {title}
+          </Text>
+          {!!createdLabel && <Text style={styles.subtle}>Oprettet: {createdLabel}</Text>}
+          <Text style={styles.progressText}>Følg din opgave fra “Åben” til “Betalt” og “Anmeldt”.</Text>
+        </View>
+
+        <View style={styles.timeline}>
+          {steps.map((s, idx) => {
+            const isLast = idx === steps.length - 1;
+
+            return (
+              <View key={s.key} style={styles.stepRow}>
+                <View style={styles.stepLeft}>
+                  <View
+                    style={[
+                      styles.stepDot,
+                      s.state === "done" && styles.stepDotDone,
+                      s.state === "current" && styles.stepDotCurrent,
+                      s.state === "locked" && styles.stepDotLocked,
+                    ]}
+                  >
+                    <Ionicons
+                      name={s.icon}
+                      size={16}
+                      color={
+                        s.state === "done"
+                          ? styles._iconOnSuccess.color
+                          : s.state === "current"
+                          ? styles._iconOnPrimary.color
+                          : styles._iconMuted.color
+                      }
+                    />
+                  </View>
+
+                  {!isLast ? (
+                    <View
+                      style={[
+                        styles.stepLine,
+                        s.state === "done" && styles.stepLineDone,
+                        s.state === "current" && styles.stepLineCurrent,
+                        s.state === "locked" && styles.stepLineLocked,
+                      ]}
+                    />
+                  ) : null}
+                </View>
+
+                <View
+                  style={[
+                    styles.stepCard,
+                    s.state === "current" && styles.stepCardCurrent,
+                    s.state === "locked" && styles.stepCardLocked,
+                  ]}
+                >
+                  <Text style={[styles.stepTitle, s.state === "locked" && styles.stepTitleLocked]}>{s.title}</Text>
+                  <Text style={[styles.stepSub, s.state === "locked" && styles.stepSubLocked]}>{s.subtitle}</Text>
+
+                  {!!s.ts && <Text style={[styles.stepTs, s.state === "locked" && styles.stepTsLocked]}>{s.ts}</Text>}
+
+                  {s.action?.visible ? (
+                    <TouchableOpacity style={styles.stepActionBtn} activeOpacity={0.9} onPress={s.action.onPress}>
+                      <Text style={styles.stepActionText}>{s.action.label}</Text>
+                      <Ionicons name="chevron-forward" size={16} color={styles._iconOnPrimary.color} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        <View style={styles.noteCard}>
+          <Ionicons name="shield-checkmark-outline" size={18} color={styles._iconPrimary.color} />
+          <Text style={styles.noteText}>
+            Status opdateres løbende af mekanikeren (start/afslut) og af dig (betaling/anmeldelse).
+          </Text>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
