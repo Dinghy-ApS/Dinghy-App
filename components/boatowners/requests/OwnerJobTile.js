@@ -82,10 +82,6 @@ export default function OwnerJobTile({
           </View>
         )}
 
-        {/* Heart placeholder */}
-        <View style={styles.tileHeart}>
-          <Text style={styles.tileHeartText}>♡</Text>
-        </View>
       </View>
 
       {/* Content */}

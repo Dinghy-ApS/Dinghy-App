@@ -28,10 +28,6 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
             placeholderText="HarborHub"
           />
 
-          <View style={styles.tileHeart}>
-            <Text style={styles.tileHeartText}>♡</Text>
-          </View>
-
           {showFlex && (
             <View style={styles.tileBadge}>
               <Text style={styles.tileBadgeText}>Fleksibel</Text>
