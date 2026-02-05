@@ -1,5 +1,5 @@
 // components/shared/profile/LoginScreen.js
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -12,7 +12,11 @@ import {
   KeyboardAvoidingView,
   ScrollView,
   useWindowDimensions,
+  Keyboard,
+  TouchableWithoutFeedback,
+  findNodeHandle,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { signIn } from "../../../services/authService";
 import { signInWithAppleNative } from "../../../services/auth/socialAuth";
@@ -37,6 +41,11 @@ try {
 
 export default function LoginScreen({ navigation }) {
   const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+
+  const scrollRef = useRef(null);
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -48,15 +57,23 @@ export default function LoginScreen({ navigation }) {
   // Rendér ikke Apple-knappen før modulet + native view er tilgængeligt
   const [appleAvailable, setAppleAvailable] = useState(false);
 
+  // ✅ Keyboard state (så vi kan undgå “alt for langt op”)
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
   // ✅ Lås hele skærmen mens en flow kører, så man ikke kan trykke på andet
   const anyLoading = isEmailSubmitting || isAppleSubmitting;
 
-const logoSize = useMemo(() => {
-  const s = Math.round(height * 0.28); // var 0.16
-  return Math.max(180, Math.min(260, s)); // var 110..160
-}, [height]);
+  const logoSize = useMemo(() => {
+    const s = Math.round(height * 0.28);
+    return Math.max(180, Math.min(260, s));
+  }, [height]);
 
-
+  // ✅ Bedre KAV offset: safe-area + lidt luft (header kan variere, men dette er stabilt)
+  const keyboardVerticalOffset = useMemo(() => {
+    // På iOS ligger navigation header typisk over content – men her er din side “ren”.
+    // Safe area + lidt luft er nok til ikke at overkompensere.
+    return insets.top + 12;
+  }, [insets.top]);
 
   useEffect(() => {
     let alive = true;
@@ -81,12 +98,38 @@ const logoSize = useMemo(() => {
     };
   }, []);
 
+  // ✅ Lyt på keyboard events, så vi kan skifte layout når keyboard er åbent
+  useEffect(() => {
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const s1 = Keyboard.addListener(showEvt, () => setKeyboardOpen(true));
+    const s2 = Keyboard.addListener(hideEvt, () => setKeyboardOpen(false));
+
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, []);
+
   const captureError = (err) => {
     try {
       const native = SentryMod?.Sentry?.Native || SentryMod?.Native;
       native?.captureException?.(err);
     } catch (_) {}
   };
+
+  // ✅ Scroll så input altid er synligt over keyboard
+  const scrollToInput = useCallback((inputRef) => {
+    const node = findNodeHandle(inputRef?.current);
+    if (!node) return;
+
+    const responder = scrollRef.current?.getScrollResponder?.();
+    if (!responder?.scrollResponderScrollNativeHandleToKeyboard) return;
+
+    // ekstra “luft” over keyboard
+    responder.scrollResponderScrollNativeHandleToKeyboard(node, 90, true);
+  }, []);
 
   const handleEmailLogin = async () => {
     const cleanEmail = (email || "").trim();
@@ -102,10 +145,7 @@ const logoSize = useMemo(() => {
       const { session } = await signIn(cleanEmail, password);
 
       if (!session) {
-        Alert.alert(
-          "Login fejl",
-          "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen."
-        );
+        Alert.alert("Login fejl", "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen.");
         return;
       }
 
@@ -114,8 +154,7 @@ const logoSize = useMemo(() => {
       captureError(error);
       Alert.alert(
         "Login fejl",
-        error?.message ||
-          "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen."
+        error?.message || "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen."
       );
     } finally {
       setIsEmailSubmitting(false);
@@ -132,10 +171,7 @@ const logoSize = useMemo(() => {
       Alert.alert("Succes", "Du er logget ind!");
     } catch (error) {
       captureError(error);
-      Alert.alert(
-        "Apple login fejl",
-        error?.message || "Noget gik galt. Prøv igen."
-      );
+      Alert.alert("Apple login fejl", error?.message || "Noget gik galt. Prøv igen.");
     } finally {
       setIsAppleSubmitting(false);
     }
@@ -147,118 +183,137 @@ const logoSize = useMemo(() => {
     AppleAuthentication?.AppleAuthenticationButton;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+    <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={keyboardVerticalOffset}
       >
-        <View style={styles.card}>
-          <Image
-            source={require("../../../assets/logo.png")}
-            style={[styles.logoImage, { width: logoSize, height: logoSize }]}
-          />
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardOpen && styles.scrollContentKeyboard,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          showsVerticalScrollIndicator={false}
+          contentInsetAdjustmentBehavior="always"
+        >
+          <View style={styles.card}>
+            <Image
+              source={require("../../../assets/logo.png")}
+              style={[styles.logoImage, { width: logoSize, height: logoSize }]}
+            />
 
-          {/* ✅ Social login (kun Apple nu) */}
-          <View style={styles.socialContainer}>
-            {showAppleButton ? (
-              <View style={styles.appleWrap}>
-                <AppleAuthentication.AppleAuthenticationButton
-                  buttonType={
-                    AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN
-                  }
-                  buttonStyle={
-                    AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-                  }
-                  cornerRadius={styles.appleButton.borderRadius}
-                  style={[
-                    styles.appleButton,
-                    anyLoading && styles.buttonDisabledOpacity,
-                  ]}
-                  onPress={handleAppleLogin}
-                  disabled={anyLoading}
-                />
+            {/* ✅ Social login (kun Apple nu) */}
+            <View style={styles.socialContainer}>
+              {showAppleButton ? (
+                <View style={styles.appleWrap}>
+                  <AppleAuthentication.AppleAuthenticationButton
+                    buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                    buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                    cornerRadius={styles.appleButton.borderRadius}
+                    style={[
+                      styles.appleButton,
+                      anyLoading && styles.buttonDisabledOpacity,
+                    ]}
+                    onPress={handleAppleLogin}
+                    disabled={anyLoading}
+                  />
 
-                {/* ✅ Apple loader overlay (så Apple “viser loading” tydeligt) */}
-                {isAppleSubmitting ? (
-                  <View style={styles.appleLoadingOverlay} pointerEvents="none">
-                    <ActivityIndicator color="#fff" />
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
+                  {/* ✅ Apple loader overlay */}
+                  {isAppleSubmitting ? (
+                    <View style={styles.appleLoadingOverlay} pointerEvents="none">
+                      <ActivityIndicator color="#fff" />
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+
+            {/* Divider */}
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>eller</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            {/* ✅ Email/password */}
+            <TextInput
+              ref={emailRef}
+              style={styles.input}
+              placeholder="E-mail"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!anyLoading}
+              returnKeyType="next"
+              textContentType="emailAddress"
+              autoComplete="email"
+              onFocus={() => scrollToInput(emailRef)}
+              blurOnSubmit={false}
+              onSubmitEditing={() => passwordRef.current?.focus()}
+            />
+
+            <TextInput
+              ref={passwordRef}
+              style={styles.input}
+              placeholder="Adgangskode"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              editable={!anyLoading}
+              returnKeyType="go"
+              textContentType="password"
+              autoComplete="password"
+              onFocus={() => scrollToInput(passwordRef)}
+              onSubmitEditing={handleEmailLogin}
+            />
+
+            <TouchableOpacity
+              style={[
+                styles.primaryButton,
+                anyLoading && styles.buttonDisabledOpacity,
+              ]}
+              onPress={handleEmailLogin}
+              disabled={anyLoading}
+              activeOpacity={0.85}
+            >
+              {isEmailSubmitting ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.primaryButtonText}>Log ind</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => navigation.navigate("PasswordReset")}
+              disabled={anyLoading}
+              activeOpacity={0.85}
+              style={styles.linkButton}
+            >
+              <Text style={styles.linkText}>Glemt adgangskode?</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => navigation.navigate("SignUp")}
+              disabled={anyLoading}
+              activeOpacity={0.85}
+              style={styles.linkButton}
+            >
+              <Text style={styles.footerText}>
+                Ingen konto? <Text style={styles.footerTextStrong}>Tilmeld</Text>
+              </Text>
+            </TouchableOpacity>
+
+            {/* Lidt ekstra bund-luft når keyboard er åbent */}
+            {keyboardOpen ? <View style={{ height: insets.bottom + 18 }} /> : null}
           </View>
-
-          {/* Divider */}
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>eller</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          {/* ✅ Email/password */}
-          <TextInput
-            style={styles.input}
-            placeholder="E-mail"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!anyLoading}
-            returnKeyType="next"
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Adgangskode"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            editable={!anyLoading}
-            returnKeyType="go"
-            onSubmitEditing={handleEmailLogin}
-          />
-
-          <TouchableOpacity
-            style={[
-              styles.primaryButton,
-              anyLoading && styles.buttonDisabledOpacity,
-            ]}
-            onPress={handleEmailLogin}
-            disabled={anyLoading}
-            activeOpacity={0.85}
-          >
-            {isEmailSubmitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryButtonText}>Log ind</Text>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => navigation.navigate("PasswordReset")}
-            disabled={anyLoading}
-            activeOpacity={0.85}
-            style={styles.linkButton}
-          >
-            <Text style={styles.linkText}>Glemt adgangskode?</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => navigation.navigate("SignUp")}
-            disabled={anyLoading}
-            activeOpacity={0.85}
-            style={styles.linkButton}
-          >
-            <Text style={styles.footerText}>
-              Ingen konto? <Text style={styles.footerTextStrong}>Tilmeld</Text>
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </TouchableWithoutFeedback>
   );
 }

@@ -16,6 +16,13 @@ export default StyleSheet.create({
     paddingVertical: 24,
   },
 
+  // ✅ når keyboard er åbent: undgå at content bliver skubbet ALT for langt op
+  scrollContentKeyboard: {
+    justifyContent: "flex-start",
+    paddingTop: 18,
+    paddingBottom: 24,
+  },
+
   card: {
     width: "100%",
     maxWidth: MAX_WIDTH,
@@ -53,7 +60,6 @@ export default StyleSheet.create({
     borderRadius: 14,
   },
 
-  // ✅ Overlay så Apple-knappen tydeligt “loader”
   appleLoadingOverlay: {
     position: "absolute",
     left: 0,
