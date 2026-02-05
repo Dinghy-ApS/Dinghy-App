@@ -29,6 +29,9 @@ import SignUpScreen from "./components/shared/profile/SignUpScreen";
 import PasswordResetScreen from "./components/shared/profile/PasswordResetScreen";
 import NewPasswordScreen from "./components/shared/profile/NewPasswordScreen";
 
+/* ✅ NEW: Complete profile (efter Apple signup når role/phone mangler) */
+import CompleteProfileScreen from "./components/shared/profile/CompleteProfileScreen";
+
 /* Owner payments */
 import PaymentPendingScreen from "./components/boatowners/payments/PaymentPendingScreen";
 
@@ -139,7 +142,19 @@ export default function App() {
               }}
             >
               {user ? (
-                user.role === "owner" ? (
+                // ✅ Hvis user er logget ind (fx via Apple) men mangler rolle => fuldfør profil først
+                !user.role ? (
+                  <>
+                    <Stack.Screen
+                      name="CompleteProfile"
+                      component={CompleteProfileScreen}
+                      options={{
+                        title: "Fuldfør profil",
+                        headerBackVisible: false, // undgå “tilbage” til login i dette flow
+                      }}
+                    />
+                  </>
+                ) : user.role === "owner" ? (
                   <>
                     {/* ===== Owner root tabs ===== */}
                     <Stack.Screen
