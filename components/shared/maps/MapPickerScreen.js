@@ -2,26 +2,21 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
 import * as Location from "expo-location";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/shared/maps/mapPickerStyles";
 
 function buildAddressLabel(a) {
   if (!a) return "";
-  return [
-    a.name,
-    a.street,
-    a.streetNumber,
-    a.postalCode,
-    a.city,
-    a.region,
-    a.country,
-  ]
+  return [a.name, a.street, a.streetNumber, a.postalCode, a.city, a.region, a.country]
     .filter(Boolean)
     .join(", ");
 }
 
 export default function MapPickerScreen({ navigation, route }) {
+  const insets = useSafeAreaInsets();
   const start = route?.params?.start;
 
   const [region, setRegion] = useState({
@@ -38,7 +33,7 @@ export default function MapPickerScreen({ navigation, route }) {
   const [reverseLoading, setReverseLoading] = useState(false);
   const [addr, setAddr] = useState(start?.label ?? "");
 
-  // ✅ Hint overlay (vises indtil pin er sat / eller auto-hide)
+  // ✅ Hint overlay (vises kun når der ikke er pin)
   const [showHint, setShowHint] = useState(!pin);
 
   useEffect(() => {
@@ -47,13 +42,11 @@ export default function MapPickerScreen({ navigation, route }) {
       return;
     }
     setShowHint(true);
-
-    // Auto-hide efter 7 sek (valgfrit)
     const t = setTimeout(() => setShowHint(false), 7000);
     return () => clearTimeout(t);
   }, [pin]);
 
-  // ✅ Supabase: hvis der IKKE er start, prøv at centrere på providerens gemte geo (best-effort)
+  // ✅ Best-effort: centrér på providerens gemte geo hvis ingen start
   useEffect(() => {
     let alive = true;
 
@@ -74,20 +67,13 @@ export default function MapPickerScreen({ navigation, route }) {
         if (error || !prov) return;
 
         const g = prov.geo;
-        const lat =
-          Number.isFinite(g?.lat) ? g.lat : Number.isFinite(g?.latitude) ? g.latitude : null;
-        const lng =
-          Number.isFinite(g?.lng) ? g.lng : Number.isFinite(g?.longitude) ? g.longitude : null;
+        const lat = Number.isFinite(g?.lat) ? g.lat : Number.isFinite(g?.latitude) ? g.latitude : null;
+        const lng = Number.isFinite(g?.lng) ? g.lng : Number.isFinite(g?.longitude) ? g.longitude : null;
 
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
         if (!alive) return;
 
-        setRegion((r) => ({
-          ...r,
-          latitude: lat,
-          longitude: lng,
-        }));
-
+        setRegion((r) => ({ ...r, latitude: lat, longitude: lng }));
         setPin({ latitude: lat, longitude: lng });
 
         const label = String(prov.base_address || prov.baseAddress || "").trim();
@@ -127,19 +113,17 @@ export default function MapPickerScreen({ navigation, route }) {
     [reverse]
   );
 
-  // ✅ Tap-to-place (mere intuitivt end long-press)
+  // ✅ Tap-to-place (primær)
   const onPress = useCallback(
     async (e) => {
-      // Undgå at et marker-tap flytter pin utilsigtet
       if (e?.nativeEvent?.action === "marker-press") return;
-
       const { latitude, longitude } = e.nativeEvent.coordinate;
       await setPinAndReverse(latitude, longitude);
     },
     [setPinAndReverse]
   );
 
-  // ✅ Long-press understøttes stadig (valgfrit)
+  // ✅ Long-press fallback (sekundær)
   const onLongPress = useCallback(
     async (e) => {
       const { latitude, longitude } = e.nativeEvent.coordinate;
@@ -160,10 +144,7 @@ export default function MapPickerScreen({ navigation, route }) {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        return Alert.alert(
-          "Ingen tilladelse",
-          "Giv adgang til placering for at bruge denne funktion."
-        );
+        return Alert.alert("Ingen tilladelse", "Giv adgang til placering for at bruge denne funktion.");
       }
 
       const pos = await Location.getCurrentPositionAsync({
@@ -171,7 +152,6 @@ export default function MapPickerScreen({ navigation, route }) {
       });
 
       const { latitude, longitude } = pos.coords;
-
       setRegion((r) => ({ ...r, latitude, longitude }));
       await setPinAndReverse(latitude, longitude);
     } catch {
@@ -192,7 +172,6 @@ export default function MapPickerScreen({ navigation, route }) {
 
       if (target && typeof target === "object" && typeof target.name === "string") {
         const tParams = target.params || {};
-
         if (tParams.screen) {
           navigation.navigate(target.name, {
             ...tParams,
@@ -211,18 +190,18 @@ export default function MapPickerScreen({ navigation, route }) {
 
   const onConfirm = useCallback(() => {
     if (!pin) {
-      Alert.alert("Vælg et punkt", "Tryk på kortet for at sætte en pin.");
+      Alert.alert("Vælg et punkt", "Tryk på kortet for at placere en pin.");
       return;
     }
 
-    const pickedLocation = {
+    navigateBackWithPick({
       lat: pin.latitude,
       lng: pin.longitude,
       label: addr || "",
-    };
-
-    navigateBackWithPick(pickedLocation);
+    });
   }, [pin, addr, navigateBackWithPick]);
+
+  const HINT_TOP_OFFSET = 5;
 
   return (
     <View style={{ flex: 1 }}>
@@ -231,52 +210,56 @@ export default function MapPickerScreen({ navigation, route }) {
         provider={PROVIDER_DEFAULT}
         region={region}
         onRegionChangeComplete={setRegion}
-        onPress={onPress}          // ✅ tap-to-place
-        onLongPress={onLongPress}  // ✅ stadig muligt
+        onPress={onPress}
+        onLongPress={onLongPress}
       >
-        {pin && (
-          <Marker
-            coordinate={pin}
-            draggable
-            onDragEnd={onMarkerDragEnd}
-          />
-        )}
+        {pin && <Marker coordinate={pin} draggable onDragEnd={onMarkerDragEnd} />}
       </MapView>
 
-      {/* Hint overlay */}
-      {showHint && !pin && (
-        <View pointerEvents="none" style={styles.hintWrap}>
-          <View style={styles.hintPill}>
-            <Text style={styles.hintText}>Tryk på kortet for at placere en pin</Text>
-            <Text style={styles.hintSubText}>Du kan også holde fingeren nede</Text>
-          </View>
-        </View>
-      )}
-
       {/* Top-right floating button */}
-      <View style={styles.fabWrap}>
+      <View style={[styles.fabWrap, { top: -40 + insets.top }]}>
         <TouchableOpacity onPress={useMyLocation} style={styles.fab} activeOpacity={0.85}>
+          <Ionicons name="locate-outline" size={18} color={styles.fabText.color} />
           <Text style={styles.fabText}>Min position</Text>
         </TouchableOpacity>
       </View>
 
+      {/* ✅ Hint toast (flyttet ud af panel) */}
+      {showHint && !pin && (
+        <View
+          pointerEvents="none"
+          style={[styles.hintToastWrap, { top: insets.top + HINT_TOP_OFFSET }]}
+        >
+          <View style={styles.hintToast}>
+            <Ionicons name="hand-left-outline" size={18} color={styles.hintToastTitle.color} />
+            <Text style={styles.hintToastTitle}>Tryk på kortet for at placere en pin</Text>
+          </View>
+          <Text style={styles.hintToastSub}>
+          </Text>
+        </View>
+      )}
+
       {/* Bottom panel */}
-      <View style={styles.panel}>
+      <View style={[styles.panel, { bottom: 12 + insets.bottom }]}>
         {reverseLoading ? (
           <View style={styles.row}>
             <ActivityIndicator />
             <Text style={styles.addr}> Finder adresse...</Text>
           </View>
+        ) : !pin ? (
+          <Text style={styles.addr} numberOfLines={2}>
+            Tryk på kortet for at placere en pin
+          </Text>
         ) : (
           <Text style={styles.addr} numberOfLines={2}>
-            {addr || "Tryk på kortet for at sætte en pin"}
+            {addr || "Ukendt adresse"}
           </Text>
         )}
 
         <TouchableOpacity
           onPress={onConfirm}
           disabled={!confirmEnabled}
-          style={[styles.btn, { opacity: confirmEnabled ? 1 : 0.5 }]}
+          style={[styles.btn, !confirmEnabled && styles.btnDisabled]}
           activeOpacity={0.85}
         >
           <Text style={styles.btnText}>Bekræft placering</Text>

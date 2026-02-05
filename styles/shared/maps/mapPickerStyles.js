@@ -8,7 +8,6 @@ export default StyleSheet.create({
     position: "absolute",
     left: 12,
     right: 12,
-    bottom: 12,
     backgroundColor: PANEL_BG,
     borderRadius: 16,
     padding: 12,
@@ -24,7 +23,6 @@ export default StyleSheet.create({
   },
 
   row: { flexDirection: "row", alignItems: "center" },
-
   addr: { flex: 1, color: "#0F172A", fontSize: 14, marginLeft: 8 },
 
   btn: {
@@ -34,15 +32,15 @@ export default StyleSheet.create({
     alignItems: "center",
     paddingVertical: 12,
   },
+  btnDisabled: { opacity: 0.5 },
   btnText: { color: "#fff", fontWeight: "800", fontSize: 15 },
 
   // Floating action button (øverst til højre)
-  fabWrap: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-  },
+  fabWrap: { position: "absolute", right: 12 },
   fab: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
     backgroundColor: PANEL_BG,
     borderRadius: 12,
     paddingVertical: 8,
@@ -61,17 +59,19 @@ export default StyleSheet.create({
   },
   fabText: { color: PRIMARY, fontWeight: "800" },
 
-  // ✅ Hint overlay (tydeliggør hvordan man sætter pin)
-  hintWrap: {
+  /* ✅ Hint toast (kan placeres med top i komponenten) */
+  hintToastWrap: {
     position: "absolute",
-    top: 12,
     left: 12,
     right: 12,
     alignItems: "center",
   },
-  hintPill: {
-    backgroundColor: "rgba(255,255,255,0.95)",
-    borderRadius: 14,
+  hintToast: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(255,255,255,0.96)",
+    borderRadius: 16,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderWidth: 1,
@@ -86,17 +86,18 @@ export default StyleSheet.create({
       android: { elevation: 3 },
     }),
   },
-  hintText: {
+  hintToastTitle: {
     color: "#0F172A",
     fontWeight: "900",
     fontSize: 13,
-    textAlign: "center",
   },
-  hintSubText: {
-    marginTop: 2,
+  hintToastSub: {
+    marginTop: 6,
+    maxWidth: 320,
+    textAlign: "center",
     color: "#64748B",
     fontWeight: "700",
     fontSize: 12,
-    textAlign: "center",
+    paddingHorizontal: 10,
   },
 });
