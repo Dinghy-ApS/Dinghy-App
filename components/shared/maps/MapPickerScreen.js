@@ -5,6 +5,7 @@ import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
 import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { CommonActions } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/shared/maps/mapPickerStyles";
@@ -183,73 +184,95 @@ export default function MapPickerScreen({ navigation, route }) {
 
   const confirmEnabled = useMemo(() => !!pin, [pin]);
 
-  // ✅ Robust return: find navigator i parent-kæden der kender returnTo-route og merge params
+  const closeSelf = useCallback(() => {
+    let nav = navigation;
+    for (let i = 0; i < 6 && nav; i++) {
+      if (nav.canGoBack?.()) {
+        nav.goBack();
+        return true;
+      }
+      nav = nav.getParent?.();
+    }
+    return false;
+  }, [navigation]);
+
+  // ✅ FIX: Returnér til præcis route-instansen via returnKey (route.key fra caller)
   const navigateBackWithPick = useCallback(
     (pickedLocation) => {
+      const returnKey = route?.params?.returnKey; // <-- NY (men valgfri)
       const target = route?.params?.returnTo;
 
-      const targetName =
-        typeof target === "string"
-          ? target
-          : target && typeof target === "object" && typeof target.name === "string"
-          ? target.name
-          : null;
+      const payloadParams = { pickedLocation, _pickedTs: Date.now() };
 
-      // hvis der er returnTo: prøv at navigere til den route (merge params), også via parents
-      if (targetName) {
-        const payloadParams = {
-          pickedLocation,
-          _pickedTs: Date.now(), // ✅ force re-render/effect
-          ...(target && typeof target === "object" ? target.params : null),
-        };
-
+      // 1) Hvis vi fik returnKey: find navigator i parent-kæden der ejer den key og setParams dér.
+      if (returnKey) {
         let nav = navigation;
-        let delivered = false;
-
-        for (let i = 0; i < 6 && nav && !delivered; i++) {
-          const st = nav.getState?.();
-          const routeNames = st?.routeNames || [];
-          if (routeNames.includes(targetName)) {
-            nav.navigate({ name: targetName, params: payloadParams, merge: true });
-            delivered = true;
-            break;
+        for (let i = 0; i < 6 && nav; i++) {
+          try {
+            const st = nav.getState?.();
+            const routes = st?.routes || [];
+            if (routes.some((r) => r?.key === returnKey)) {
+              nav.dispatch({
+                ...CommonActions.setParams(payloadParams),
+                source: returnKey,
+              });
+              closeSelf();
+              return;
+            }
+          } catch {
+            // ignore
           }
           nav = nav.getParent?.();
         }
 
-        // fallback hvis vi ikke fandt routeNames (stadig værd at prøve)
-        if (!delivered) {
+        // fallback: prøv på current navigation alligevel
+        try {
+          navigation.dispatch({
+            ...CommonActions.setParams(payloadParams),
+            source: returnKey,
+          });
+        } catch {
+          // ignore
+        }
+        closeSelf();
+        return;
+      }
+
+      // 2) Fallback: behold “returnTo” flow (string/object) for andre steder MapPicker bruges
+      const fallbackTarget = target ?? null;
+
+      if (typeof fallbackTarget === "string") {
+        try {
+          navigation.navigate({ name: fallbackTarget, params: payloadParams, merge: true });
+        } catch {
           try {
-            navigation.navigate({ name: targetName, params: payloadParams, merge: true });
-            delivered = true;
+            navigation.navigate(fallbackTarget, payloadParams);
           } catch {
             // ignore
           }
         }
-
-        navigation.goBack();
+        closeSelf();
         return;
       }
 
-      // ingen returnTo: send til forrige hvis muligt
-      const state = navigation.getState();
-      const routes = state?.routes || [];
-      const prev = routes.length >= 2 ? routes[routes.length - 2] : null;
-
-      if (prev?.key) {
-        // set params på forrige route via key
-        navigation.dispatch({
-          type: "SET_PARAMS",
-          payload: { params: { pickedLocation, _pickedTs: Date.now() } },
-          source: prev.key,
-        });
-        navigation.goBack();
+      if (fallbackTarget && typeof fallbackTarget === "object" && typeof fallbackTarget.name === "string") {
+        const tParams = fallbackTarget.params || {};
+        if (tParams.screen) {
+          navigation.navigate(fallbackTarget.name, {
+            ...tParams,
+            params: { ...(tParams.params || {}), ...payloadParams },
+          });
+        } else {
+          navigation.navigate(fallbackTarget.name, { ...tParams, ...payloadParams });
+        }
+        closeSelf();
         return;
       }
 
-      navigation.goBack();
+      // 3) Sidste fallback: bare luk
+      closeSelf();
     },
-    [navigation, route?.params?.returnTo]
+    [navigation, route?.params?.returnKey, route?.params?.returnTo, closeSelf]
   );
 
   const onConfirm = useCallback(() => {

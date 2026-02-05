@@ -467,19 +467,6 @@ export default function ProviderProfileScreen({ navigation }) {
   const subtitle =
     reviewCount > 0 ? `★ ${avgRating ? avgRating.toFixed(1) : "—"}` : userEmail || "—";
 
-  const MitIDBadge = () =>
-    mitidVerified ? (
-      <View style={styles.badgeGood}>
-        <Feather name="shield" size={14} color={COLORS.badgeGoodText} />
-        <Text style={styles.badgeGoodText}>MitID verificeret</Text>
-      </View>
-    ) : (
-      <View style={styles.badgeBad}>
-        <Feather name="shield-off" size={14} color={COLORS.badgeBadText} />
-        <Text style={styles.badgeBadText}>Ikke verificeret</Text>
-      </View>
-    );
-
   const onOpenAccountSettings = () => {
     if (blockCardPressRef.current) return;
     if (uploading) return;
@@ -549,7 +536,6 @@ export default function ProviderProfileScreen({ navigation }) {
         </View>
 
         <View style={styles.profileRightBadge}>
-          <MitIDBadge />
           <Feather name="chevron-right" size={18} color={COLORS.muted} />
         </View>
       </Pressable>

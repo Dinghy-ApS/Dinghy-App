@@ -129,13 +129,14 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
     const pl = pickedLocation;
     if (pl?.lat && pl?.lng) {
       setPicked({ lat: pl.lat, lng: pl.lng, label: pl.label || "" });
-      setAddress(String(pl.label || "")); // UI opdateres straks
+      setAddress(String(pl.label || "")); // altid opdater UI
 
       // ryd params så næste ændring ikke “overses”
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
   }, [pickedTs, pickedLocation, navigation]);
 
+  // ✅ Åbn map med label + returnKey (route.key) => MapPicker kan altid sende tilbage
   const openMap = useCallback(() => {
     const label = String(picked?.label || address || "").trim();
     const start =
@@ -143,9 +144,10 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
 
     navigation.navigate("MapPicker", {
       start,
-      returnTo: "ProviderLocationRadius",
+      returnTo: route?.name,   // valgfri fallback
+      returnKey: route?.key,   // ✅ VIGTIG: robust return
     });
-  }, [navigation, picked, address]);
+  }, [navigation, picked, address, route?.name, route?.key]);
 
   const onSave = useCallback(async () => {
     Keyboard.dismiss();
@@ -206,7 +208,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomBarH + bottomOffset + 18 }]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomBarH + (tabBarHeight || 0) + 18 }]}
       >
         <View style={styles.header}>
           <Text style={styles.stepLabel}>Sted</Text>
@@ -280,7 +282,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
         onLayout={(e) => setBottomBarH(e.nativeEvent.layout.height)}
         style={[
           styles.bottomBar,
-          { bottom: bottomOffset, paddingBottom: bottomInnerPad },
+          { bottom: tabBarHeight || 0, paddingBottom: (tabBarHeight || 0) > 0 ? 12 : (insets.bottom || 0) + 12 },
         ]}
       >
         <TouchableOpacity
