@@ -1,4 +1,3 @@
-// components/mechanics/profile/ProviderProfileScreen.js
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   View,
@@ -21,7 +20,6 @@ import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfil
 import MenuRow from "../../shared/profile/MenuRow";
 import ToastBanner from "../../shared/profile/ToastBanner";
 
-import { logout } from "../../../services/authService";
 import {
   getProviderProfile,
   getProviderPayouts,
@@ -82,7 +80,7 @@ function withCacheBust(url, v) {
 
 /**
  * ✅ Gem avatar på providers (din tabel bruger PK = profile_id)
- * Kræver: providers.avatar_path, providers.avatar_url, providers.avatar_updated_at (du har tilføjet URL + updated_at)
+ * Kræver: providers.avatar_path, providers.avatar_url, providers.avatar_updated_at
  */
 async function persistProviderAvatar({ uid, avatar_path, avatar_url, avatar_updated_at }) {
   if (!uid) throw new Error("Mangler uid.");
@@ -91,7 +89,7 @@ async function persistProviderAvatar({ uid, avatar_path, avatar_url, avatar_upda
   const now = new Date().toISOString();
 
   const payload = {
-    profile_id: uid, // ✅ PK i din tabel
+    profile_id: uid,
     avatar_path: avatar_path || null,
     avatar_url: avatar_url || null,
     avatar_updated_at: avatar_updated_at || now,
@@ -320,23 +318,6 @@ export default function ProviderProfileScreen({ navigation }) {
   const mitidVerified = !!(prov?.mitid_verified || prov?.mitidVerified);
   const hasStripe = !!(prov?.stripe_account_id || prov?.stripeAccountId);
 
-  const handleLogout = useCallback(() => {
-    Alert.alert("Log ud", "Er du sikker på, at du vil logge ud?", [
-      { text: "Annuller", style: "cancel" },
-      {
-        text: "Log ud",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await logout();
-          } catch (e) {
-            Alert.alert("Fejl", e?.message || "Kunne ikke logge ud.");
-          }
-        },
-      },
-    ]);
-  }, []);
-
   // -------- Avatar helpers --------
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -534,7 +515,6 @@ export default function ProviderProfileScreen({ navigation }) {
                 source={{ uri: photoURL }}
                 style={[styles.avatar, { overflow: "hidden" }]}
                 onError={() => {
-                  // hvis URL fejler, så falder vi pænt tilbage
                   if (!uploading) setPhotoURL(null);
                 }}
               />
@@ -616,14 +596,6 @@ export default function ProviderProfileScreen({ navigation }) {
         onPress={() => navigation.navigate("ProviderPayouts")}
         right={hasStripe ? "" : "Kræver"}
       />
-      <MenuRow
-        icon="shield"
-        title="Identitet"
-        subtitle={mitidVerified ? "Du er verificeret" : "Bekræft med MitID"}
-        onPress={() => navigation.navigate("ProviderIdentity")}
-        right={mitidVerified ? "OK" : "Kræver"}
-      />
-
       {/* Historik */}
       <Text style={styles.sectionTitle}>Historik</Text>
       <MenuRow
@@ -661,14 +633,6 @@ export default function ProviderProfileScreen({ navigation }) {
           })
         }
       />
-
-      {/* Log ud */}
-      <View style={styles.logoutCard}>
-        <Pressable onPress={handleLogout} style={styles.logoutGhost}>
-          <Feather name="log-out" size={18} color={COLORS.danger} />
-          <Text style={styles.logoutGhostText}>Log ud</Text>
-        </Pressable>
-      </View>
     </ScrollView>
   );
 }
