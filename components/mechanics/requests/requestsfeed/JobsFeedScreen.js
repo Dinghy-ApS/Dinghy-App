@@ -92,12 +92,16 @@ function applyAllFilters({ items, provider, filters }) {
   const q = String(filters?.where || "").trim().toLowerCase();
   const dateFilter = parseYmd(filters?.deadlineYmd);
 
-  const hasRadius =
-    provider?.geo &&
-    Number.isFinite(Number(provider.geo.lat)) &&
-    Number.isFinite(Number(provider.geo.lng)) &&
-    Number.isFinite(Number(provider.km)) &&
-    Number(provider.km) > 0;
+  const providerLat = Number(provider?.geo?.lat);
+  const providerLng = Number(provider?.geo?.lng);
+  const providerKm = Number(provider?.km);
+
+const hasRadius =
+  Number.isFinite(providerLat) &&
+  Number.isFinite(providerLng) &&
+  Number.isFinite(providerKm) &&
+  providerKm >= 0; // ✅ 0 km betyder "0 km radius"
+
 
   const providerServices =
     Array.isArray(provider?.services) && provider.services.length > 0
@@ -110,8 +114,17 @@ function applyAllFilters({ items, provider, filters }) {
       : null;
 
   return (items || []).filter((j) => {
-    if (providerServices && j?.service_type) {
-      if (!providerServices.has(String(j.service_type))) return false;
+    // ✅ mere robust service-type match (hvis schema varierer)
+    const serviceKey =
+      j?.service_type ??
+      j?.serviceType ??
+      j?.service_id ??
+      j?.serviceId ??
+      j?.service ??
+      null;
+
+    if (providerServices && serviceKey != null) {
+      if (!providerServices.has(String(serviceKey))) return false;
     }
 
     if (rootSet) {
@@ -122,12 +135,12 @@ function applyAllFilters({ items, provider, filters }) {
       const loc = j.locationParsed;
       if (!loc) return false;
       const dist = haversineKm(
-        Number(provider.geo.lat),
-        Number(provider.geo.lng),
+        providerLat,
+        providerLng,
         Number(loc.lat),
         Number(loc.lng)
       );
-      if (!Number.isFinite(dist) || dist > Number(provider.km)) return false;
+      if (!Number.isFinite(dist) || dist > providerKm) return false;
     }
 
     if (filters?.flexOnly) {
@@ -191,12 +204,12 @@ export default function JobsFeedScreen({ navigation }) {
 
   // realtime debounce
   const rtTimerRef = useRef(null);
+  const providerTimerRef = useRef(null);
 
   const refreshOpenJobs = useCallback(
     async ({ silent = true } = {}) => {
       try {
         const rows = await listOpenJobs();
-        // (valgfrit) hvis du ikke vil vise egne opgaver til provider:
         const cleaned = uid ? (rows || []).filter((r) => String(r.owner_id) !== String(uid)) : rows;
         setJobs(Array.isArray(cleaned) ? cleaned : []);
       } catch (e) {
@@ -207,12 +220,52 @@ export default function JobsFeedScreen({ navigation }) {
     [uid]
   );
 
+  const refreshProviderProfile = useCallback(async (id) => {
+    if (!id) {
+      setProvider({ km: null, geo: null, services: null });
+      return;
+    }
+
+    try {
+      const p = await getProviderProfile(id);
+
+      const kmRaw =
+        p?.willing_to_travel_km ??
+        p?.willingToTravelKm ??
+        p?.willing_to_travel ??
+        null;
+
+      const km = Number.isFinite(Number(kmRaw)) ? Number(kmRaw) : null;
+
+      const geo =
+        p?.geo && typeof p.geo === "object" && p.geo.lat != null && p.geo.lng != null
+          ? p.geo
+          : null;
+
+      const services = Array.isArray(p?.services) ? p.services.map(String) : null;
+
+      setProvider({ km, geo, services });
+    } catch {
+      setProvider({ km: null, geo: null, services: null });
+    }
+  }, []);
+
   const scheduleRealtimeRefresh = useCallback(() => {
     if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
     rtTimerRef.current = setTimeout(() => {
       refreshOpenJobs({ silent: true });
     }, 350);
   }, [refreshOpenJobs]);
+
+  const scheduleProviderRefresh = useCallback(
+    (id) => {
+      if (providerTimerRef.current) clearTimeout(providerTimerRef.current);
+      providerTimerRef.current = setTimeout(() => {
+        refreshProviderProfile(id);
+      }, 250);
+    },
+    [refreshProviderProfile]
+  );
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
@@ -224,84 +277,84 @@ export default function JobsFeedScreen({ navigation }) {
       const map = await getServiceCatalogMap();
       setCatalogMap(map || {});
 
-      if (id) {
-        try {
-          const p = await getProviderProfile(id);
-          const kmRaw = p?.willing_to_travel_km ?? p?.willingToTravelKm ?? null;
-          const km = Number.isFinite(Number(kmRaw)) ? Number(kmRaw) : null;
-
-          const geo = p?.geo && typeof p.geo === "object" ? p.geo : null;
-          const services = Array.isArray(p?.services) ? p.services.map(String) : null;
-
-          setProvider({ km, geo, services });
-        } catch {
-          setProvider({ km: null, geo: null, services: null });
-        }
-      } else {
-        setProvider({ km: null, geo: null, services: null });
-      }
-
+      await refreshProviderProfile(id);
       await refreshOpenJobs({ silent: true });
     } catch (e) {
       console.warn("JobsFeed load error:", e?.message);
       Alert.alert("Fejl", e?.message || "Kunne ikke hente jobs.");
       setJobs([]);
+      setProvider({ km: null, geo: null, services: null });
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [refreshOpenJobs]);
+  }, [refreshOpenJobs, refreshProviderProfile]);
 
-  // initial load
   useEffect(() => {
     load();
     return () => {
       if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
+      if (providerTimerRef.current) clearTimeout(providerTimerRef.current);
     };
   }, [load]);
 
-  // ✅ LIVE + refresh on focus (så du ikke skal “refreshe appen”)
+  // ✅ FOCUS: refresh jobs + provider (så filters slår igennem med det samme)
   useFocusEffect(
     useCallback(() => {
       let alive = true;
 
-      // Når man kommer tilbage fra JobDetail -> hent åbne jobs igen
-      refreshOpenJobs({ silent: true });
+      (async () => {
+        const id = uid || (await getCurrentUserId().catch(() => null));
+        if (!alive) return;
+        if (id && !uid) setUid(id);
 
-      // Realtime: lyt på alle ændringer i service_requests og refresh åbne jobs (debounced)
-      const channel = supabase
+        // refresh provider først (så filtering matcher)
+        await refreshProviderProfile(id);
+        await refreshOpenJobs({ silent: true });
+      })();
+
+      const jobsChannel = supabase
         .channel(`sr_open_feed_live_${uid || "anon"}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "service_requests" },
-          () => {
-            if (!alive) return;
-            scheduleRealtimeRefresh();
-          }
-        )
-        .subscribe((status) => {
+        .on("postgres_changes", { event: "*", schema: "public", table: "service_requests" }, () => {
           if (!alive) return;
-          if (status === "CHANNEL_ERROR") {
-            // Ikke fatal – du har stadig focus-refresh + pull-to-refresh
-            console.warn("Realtime channel fejl (JobsFeed).");
-          }
-        });
+          scheduleRealtimeRefresh();
+        })
+        .subscribe();
+
+      // ✅ lyt på providers ændringer (services/geo/km) og refresh provider
+      const providersChannel =
+        uid
+          ? supabase
+              .channel(`providers_live_${uid}`)
+              .on(
+                "postgres_changes",
+                { event: "*", schema: "public", table: "providers", filter: `profile_id=eq.${uid}` },
+                () => {
+                  if (!alive) return;
+                  scheduleProviderRefresh(uid);
+                }
+              )
+              .subscribe()
+          : null;
 
       return () => {
         alive = false;
         if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
-        supabase.removeChannel(channel);
+        if (providerTimerRef.current) clearTimeout(providerTimerRef.current);
+        supabase.removeChannel(jobsChannel);
+        if (providersChannel) supabase.removeChannel(providersChannel);
       };
-    }, [uid, refreshOpenJobs, scheduleRealtimeRefresh])
+    }, [uid, refreshOpenJobs, refreshProviderProfile, scheduleRealtimeRefresh, scheduleProviderRefresh])
   );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
+      await refreshProviderProfile(uid);
       await refreshOpenJobs({ silent: true });
     } finally {
       setRefreshing(false);
     }
-  }, [refreshOpenJobs]);
+  }, [refreshOpenJobs, refreshProviderProfile, uid]);
 
   const goTab = useCallback(
     (nextTab) => {
@@ -342,12 +395,16 @@ export default function JobsFeedScreen({ navigation }) {
         const priceLabel =
           accepted !== null ? DKK(accepted) : budget !== null ? DKK(budget) : "—";
 
+        const serviceKey =
+          j?.service_type ?? j?.serviceType ?? j?.service_id ?? j?.serviceId ?? null;
+
         return {
           ...j,
+          service_type: serviceKey ?? j.service_type, // keep consistent
           priceLabel,
           meta: metaBits.filter(Boolean).join(" • "),
           desc: j.description || "",
-          rootId: rootIdFromServiceType(j.service_type),
+          rootId: rootIdFromServiceType(serviceKey ?? j.service_type),
         };
       });
   }, [jobs, catalogMap]);
@@ -467,7 +524,6 @@ export default function JobsFeedScreen({ navigation }) {
             <View style={styles.topRowSpacer} />
           </View>
 
-          {/* Search trigger */}
           <TouchableOpacity
             style={styles.searchTrigger}
             activeOpacity={0.9}
@@ -487,7 +543,6 @@ export default function JobsFeedScreen({ navigation }) {
             <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
           </TouchableOpacity>
 
-          {/* Tabs */}
           <View style={styles.segment}>
             <TouchableOpacity
               onPress={() => goTab("list")}
@@ -532,7 +587,6 @@ export default function JobsFeedScreen({ navigation }) {
           )}
         </View>
 
-        {/* Swipe between List / Map */}
         <ScrollView
           ref={pagerRef}
           horizontal
@@ -541,7 +595,6 @@ export default function JobsFeedScreen({ navigation }) {
           onMomentumScrollEnd={onSwipeEnd}
           keyboardShouldPersistTaps="handled"
         >
-          {/* LIST PAGE */}
           <View style={{ width }}>
             {groups.length === 0 ? (
               <View style={styles.emptyWrap}>
@@ -584,7 +637,6 @@ export default function JobsFeedScreen({ navigation }) {
             )}
           </View>
 
-          {/* MAP PAGE */}
           <View style={{ width }}>
             <View style={styles.mapWrap}>
               <MapView style={styles.map} initialRegion={initialRegion}>
@@ -614,7 +666,6 @@ export default function JobsFeedScreen({ navigation }) {
           </View>
         </ScrollView>
 
-        {/* Search Modal */}
         <JobsSearchModal
           visible={searchOpen}
           value={filters}

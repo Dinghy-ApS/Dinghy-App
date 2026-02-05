@@ -10,25 +10,24 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
   const meta = job.meta || "";
   const price = job.priceLabel || "—";
 
-  // Simple badge (fx Fleksibel)
   const showFlex =
     String(job?.deadline_type || "").toLowerCase().includes("fleks") ||
     String(job?.deadlineLabel || "").toLowerCase().includes("fleks") ||
     String(job?.deadline_type || "").toLowerCase() === "flexible";
 
+  const imgValue = job?.image_url ?? job?.imageUrl ?? null;
+
   if (variant === "tile") {
     return (
       <TouchableOpacity style={styles.tileCard} onPress={onPress} activeOpacity={0.9}>
         <View style={styles.tileImageWrap}>
-          {/* ✅ Bruger RequestImage der resolver storage path -> signed URL */}
           <RequestImage
-  value={job.image_url}
-  imageStyle={styles.tileImage}
-  placeholderStyle={styles.tileImagePlaceholder}
-  placeholderText="HarborHub"
-/>
+            value={imgValue}
+            imageStyle={styles.tileImage}
+            placeholderStyle={styles.tileImagePlaceholder}
+            placeholderText="HarborHub"
+          />
 
-          {/* Heart (placeholder – kan kobles til “favorit” senere) */}
           <View style={styles.tileHeart}>
             <Text style={styles.tileHeartText}>♡</Text>
           </View>
@@ -55,7 +54,6 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
     );
   }
 
-  // fallback (hvis I senere vil have row/list variant)
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.9}>
       <Text style={styles.cardTitle}>{title}</Text>

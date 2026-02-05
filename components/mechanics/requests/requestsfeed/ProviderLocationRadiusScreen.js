@@ -17,13 +17,15 @@ import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 
 import { supabase } from "../../../../supabase";
-import styles, { sliderColors } from "../../../../styles/mechanics/requests/startTakingJobsStyles";
+import styles, { sliderColors } from "../../../../styles/mechanics/requests/requestsfeed/providerLocationRadiusStyles";
 import { getProviderProfile, saveProviderProfile } from "../../../../services/providersService";
 
 export default function ProviderLocationRadiusScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useBottomTabBarHeight();
 
   const [uid, setUid] = useState(null);
   const [km, setKm] = useState(30);
@@ -32,9 +34,13 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
   const [geocoding, setGeocoding] = useState(false);
   const [picked, setPicked] = useState(null); // {lat,lng,label}
 
+  const [bottomBarH, setBottomBarH] = useState(0);
+  const bottomOffset = tabBarHeight || 0;
+  const bottomInnerPad = bottomOffset > 0 ? 12 : (insets.bottom || 0) + 12;
+
   const kmLabel = useMemo(() => `${Math.round(km)} km`, [km]);
 
-  // Hent current user id fra Supabase
+  // auth -> uid
   useEffect(() => {
     let alive = true;
 
@@ -63,7 +69,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
     };
   }, []);
 
-  // preload fra Supabase provider-profil
+  // preload provider
   useEffect(() => {
     let alive = true;
 
@@ -115,19 +121,31 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
     }
   }, []);
 
-  // Modtag valgt placering fra MapPicker
+  // ✅ Modtag valgt placering fra MapPicker (brug _pickedTs så den altid trigger)
+  const pickedLocation = route?.params?.pickedLocation;
+  const pickedTs = route?.params?._pickedTs;
+
   useEffect(() => {
-    const pl = route?.params?.pickedLocation;
+    const pl = pickedLocation;
     if (pl?.lat && pl?.lng) {
       setPicked({ lat: pl.lat, lng: pl.lng, label: pl.label || "" });
-      if (pl.label) setAddress(pl.label);
+      setAddress(String(pl.label || "")); // UI opdateres straks
+
+      // ryd params så næste ændring ikke “overses”
+      navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
-  }, [route?.params?.pickedLocation]);
+  }, [pickedTs, pickedLocation, navigation]);
 
   const openMap = useCallback(() => {
-    const start = picked ? { lat: picked.lat, lng: picked.lng } : undefined;
-    navigation.navigate("MapPicker", { start, returnTo: "ProviderLocationRadius" });
-  }, [navigation, picked]);
+    const label = String(picked?.label || address || "").trim();
+    const start =
+      picked?.lat && picked?.lng ? { lat: picked.lat, lng: picked.lng, label } : undefined;
+
+    navigation.navigate("MapPicker", {
+      start,
+      returnTo: "ProviderLocationRadius",
+    });
+  }, [navigation, picked, address]);
 
   const onSave = useCallback(async () => {
     Keyboard.dismiss();
@@ -185,25 +203,17 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
   }, [uid, km, address, picked, geocodeAddress, navigation, openMap]);
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: (insets.bottom || 0) + 110 }, // ✅ altid plads til CTA
-        ]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomBarH + bottomOffset + 18 }]}
       >
-        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.stepLabel}>Sted</Text>
           <Text style={styles.headerTitle}>Hvor kan du udføre opgaver?</Text>
           <Text style={styles.subheader}>Jeg er villig til at rejse op til {kmLabel}</Text>
         </View>
 
-        {/* Card */}
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardTitle}>Maks afstand</Text>
@@ -222,7 +232,6 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
             maximumTrackTintColor={sliderColors.maximumTrack}
             thumbTintColor={sliderColors.thumb}
             disabled={saving}
-            accessibilityLabel="Maksimal afstand i kilometer"
           />
         </View>
 
@@ -244,16 +253,9 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
             />
           </View>
 
-          <TouchableOpacity
-            onPress={openMap}
-            style={styles.mapBtn}
-            activeOpacity={0.85}
-            disabled={saving}
-          >
+          <TouchableOpacity onPress={openMap} style={styles.mapBtn} activeOpacity={0.85} disabled={saving}>
             <Ionicons name="map-outline" size={18} color="#fff" />
-            <Text style={styles.mapBtnText}>
-              {picked ? "Redigér placering på kort" : "Vælg på kort"}
-            </Text>
+            <Text style={styles.mapBtnText}>{picked ? "Redigér placering på kort" : "Vælg på kort"}</Text>
           </TouchableOpacity>
 
           {picked?.label ? (
@@ -274,8 +276,13 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Sticky bottom actions */}
-      <View style={[styles.bottomBar, { paddingBottom: (insets.bottom || 0) + 12 }]}>
+      <View
+        onLayout={(e) => setBottomBarH(e.nativeEvent.layout.height)}
+        style={[
+          styles.bottomBar,
+          { bottom: bottomOffset, paddingBottom: bottomInnerPad },
+        ]}
+      >
         <TouchableOpacity
           onPress={onSave}
           disabled={saving}
@@ -285,12 +292,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
           {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.nextBtnText}>Gem</Text>}
         </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.skipBtn}
-          disabled={saving}
-          activeOpacity={0.85}
-        >
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.skipBtn} disabled={saving} activeOpacity={0.85}>
           <Text style={styles.skipBtnText}>Annuller</Text>
         </TouchableOpacity>
       </View>

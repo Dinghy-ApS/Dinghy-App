@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+// MapPickerScreen.js
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
 import * as Location from "expo-location";
@@ -33,8 +34,9 @@ export default function MapPickerScreen({ navigation, route }) {
   const [reverseLoading, setReverseLoading] = useState(false);
   const [addr, setAddr] = useState(start?.label ?? "");
 
-  // ✅ Hint overlay (vises kun når der ikke er pin)
   const [showHint, setShowHint] = useState(!pin);
+
+  const didAutoReverseRef = useRef(false);
 
   useEffect(() => {
     if (pin) {
@@ -46,7 +48,17 @@ export default function MapPickerScreen({ navigation, route }) {
     return () => clearTimeout(t);
   }, [pin]);
 
-  // ✅ Best-effort: centrér på providerens gemte geo hvis ingen start
+  // Sync hvis MapPicker åbnes igen med nyt start
+  useEffect(() => {
+    if (!(start?.lat && start?.lng)) return;
+
+    setRegion((r) => ({ ...r, latitude: start.lat, longitude: start.lng }));
+    setPin({ latitude: start.lat, longitude: start.lng });
+    setAddr(String(start?.label || ""));
+    didAutoReverseRef.current = false;
+  }, [start?.lat, start?.lng, start?.label]);
+
+  // Best-effort: centrér på providerens gemte geo hvis ingen start
   useEffect(() => {
     let alive = true;
 
@@ -78,6 +90,8 @@ export default function MapPickerScreen({ navigation, route }) {
 
         const label = String(prov.base_address || prov.baseAddress || "").trim();
         if (label) setAddr(label);
+
+        didAutoReverseRef.current = false;
       } catch {
         // ignore
       }
@@ -105,15 +119,26 @@ export default function MapPickerScreen({ navigation, route }) {
     }
   }, []);
 
+  // Auto reverse hvis vi har pin men ingen label
+  useEffect(() => {
+    if (!pin) return;
+    if (reverseLoading) return;
+    if (String(addr || "").trim().length > 0) return;
+    if (didAutoReverseRef.current) return;
+
+    didAutoReverseRef.current = true;
+    reverse(pin.latitude, pin.longitude);
+  }, [pin?.latitude, pin?.longitude, addr, reverseLoading, reverse]);
+
   const setPinAndReverse = useCallback(
     async (latitude, longitude) => {
       setPin({ latitude, longitude });
+      didAutoReverseRef.current = true;
       await reverse(latitude, longitude);
     },
     [reverse]
   );
 
-  // ✅ Tap-to-place (primær)
   const onPress = useCallback(
     async (e) => {
       if (e?.nativeEvent?.action === "marker-press") return;
@@ -123,7 +148,6 @@ export default function MapPickerScreen({ navigation, route }) {
     [setPinAndReverse]
   );
 
-  // ✅ Long-press fallback (sekundær)
   const onLongPress = useCallback(
     async (e) => {
       const { latitude, longitude } = e.nativeEvent.coordinate;
@@ -147,11 +171,9 @@ export default function MapPickerScreen({ navigation, route }) {
         return Alert.alert("Ingen tilladelse", "Giv adgang til placering for at bruge denne funktion.");
       }
 
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = pos.coords;
+
       setRegion((r) => ({ ...r, latitude, longitude }));
       await setPinAndReverse(latitude, longitude);
     } catch {
@@ -161,29 +183,71 @@ export default function MapPickerScreen({ navigation, route }) {
 
   const confirmEnabled = useMemo(() => !!pin, [pin]);
 
+  // ✅ Robust return: find navigator i parent-kæden der kender returnTo-route og merge params
   const navigateBackWithPick = useCallback(
     (pickedLocation) => {
-      const target = route?.params?.returnTo ?? "StartTakingJobs";
+      const target = route?.params?.returnTo;
 
-      if (typeof target === "string") {
-        navigation.navigate(target, { pickedLocation });
-        return;
-      }
+      const targetName =
+        typeof target === "string"
+          ? target
+          : target && typeof target === "object" && typeof target.name === "string"
+          ? target.name
+          : null;
 
-      if (target && typeof target === "object" && typeof target.name === "string") {
-        const tParams = target.params || {};
-        if (tParams.screen) {
-          navigation.navigate(target.name, {
-            ...tParams,
-            params: { ...(tParams.params || {}), pickedLocation },
-          });
-        } else {
-          navigation.navigate(target.name, { ...tParams, pickedLocation });
+      // hvis der er returnTo: prøv at navigere til den route (merge params), også via parents
+      if (targetName) {
+        const payloadParams = {
+          pickedLocation,
+          _pickedTs: Date.now(), // ✅ force re-render/effect
+          ...(target && typeof target === "object" ? target.params : null),
+        };
+
+        let nav = navigation;
+        let delivered = false;
+
+        for (let i = 0; i < 6 && nav && !delivered; i++) {
+          const st = nav.getState?.();
+          const routeNames = st?.routeNames || [];
+          if (routeNames.includes(targetName)) {
+            nav.navigate({ name: targetName, params: payloadParams, merge: true });
+            delivered = true;
+            break;
+          }
+          nav = nav.getParent?.();
         }
+
+        // fallback hvis vi ikke fandt routeNames (stadig værd at prøve)
+        if (!delivered) {
+          try {
+            navigation.navigate({ name: targetName, params: payloadParams, merge: true });
+            delivered = true;
+          } catch {
+            // ignore
+          }
+        }
+
+        navigation.goBack();
         return;
       }
 
-      navigation.navigate("StartTakingJobs", { pickedLocation });
+      // ingen returnTo: send til forrige hvis muligt
+      const state = navigation.getState();
+      const routes = state?.routes || [];
+      const prev = routes.length >= 2 ? routes[routes.length - 2] : null;
+
+      if (prev?.key) {
+        // set params på forrige route via key
+        navigation.dispatch({
+          type: "SET_PARAMS",
+          payload: { params: { pickedLocation, _pickedTs: Date.now() } },
+          source: prev.key,
+        });
+        navigation.goBack();
+        return;
+      }
+
+      navigation.goBack();
     },
     [navigation, route?.params?.returnTo]
   );
@@ -216,7 +280,6 @@ export default function MapPickerScreen({ navigation, route }) {
         {pin && <Marker coordinate={pin} draggable onDragEnd={onMarkerDragEnd} />}
       </MapView>
 
-      {/* Top-right floating button */}
       <View style={[styles.fabWrap, { top: -40 + insets.top }]}>
         <TouchableOpacity onPress={useMyLocation} style={styles.fab} activeOpacity={0.85}>
           <Ionicons name="locate-outline" size={18} color={styles.fabText.color} />
@@ -224,22 +287,16 @@ export default function MapPickerScreen({ navigation, route }) {
         </TouchableOpacity>
       </View>
 
-      {/* ✅ Hint toast (flyttet ud af panel) */}
       {showHint && !pin && (
-        <View
-          pointerEvents="none"
-          style={[styles.hintToastWrap, { top: insets.top + HINT_TOP_OFFSET }]}
-        >
+        <View pointerEvents="none" style={[styles.hintToastWrap, { top: insets.top + HINT_TOP_OFFSET }]}>
           <View style={styles.hintToast}>
             <Ionicons name="hand-left-outline" size={18} color={styles.hintToastTitle.color} />
             <Text style={styles.hintToastTitle}>Tryk på kortet for at placere en pin</Text>
           </View>
-          <Text style={styles.hintToastSub}>
-          </Text>
+          <Text style={styles.hintToastSub}></Text>
         </View>
       )}
 
-      {/* Bottom panel */}
       <View style={[styles.panel, { bottom: 12 + insets.bottom }]}>
         {reverseLoading ? (
           <View style={styles.row}>

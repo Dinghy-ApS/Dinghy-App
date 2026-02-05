@@ -1,5 +1,5 @@
 // components/mechanics/requests/requestsfeed/ProviderJobTypesScreen.js
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -16,9 +16,10 @@ import {
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 
 import { supabase } from "../../../../supabase";
-import styles from "../../../../styles/mechanics/requests/chooseWorkStyles";
+import styles from "../../../../styles/mechanics/requests/requestsfeed/providerJobTypesStyles";
 import {
   getAvailableServices,
   saveProviderServices,
@@ -88,7 +89,6 @@ function normalizeCatalogShape(data) {
   const hasAnyChildren = data.some((x) => Array.isArray(x?.children));
   if (hasAnyChildren) return data;
 
-  // flad liste -> wrap som én kategori
   return [
     {
       id: "all_services",
@@ -103,6 +103,7 @@ function normalizeCatalogShape(data) {
 
 export default function ProviderJobTypesScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useBottomTabBarHeight();
 
   const [uid, setUid] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -112,6 +113,11 @@ export default function ProviderJobTypesScreen({ navigation }) {
   const [selected, setSelected] = useState({});
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
+
+  // ✅ dynamisk padding så intet ligger bag bottom bar
+  const [bottomBarH, setBottomBarH] = useState(0);
+  const bottomOffset = tabBarHeight || 0;
+  const bottomInnerPad = bottomOffset > 0 ? 12 : (insets.bottom || 0) + 12;
 
   // 1) Hent Supabase user id
   useEffect(() => {
@@ -142,7 +148,7 @@ export default function ProviderJobTypesScreen({ navigation }) {
     };
   }, []);
 
-  // 2) Hent katalog + preload valgte services fra provider-profil
+  // 2) Hent katalog + preload valgte services
   useEffect(() => {
     let cancelled = false;
 
@@ -213,6 +219,8 @@ export default function ProviderJobTypesScreen({ navigation }) {
     try {
       setSaving(true);
       await saveProviderServices(uid, chosen);
+
+      // ✅ goBack er fint — JobsFeed refresher nu provider-profil på focus
       navigation.goBack();
     } catch (e) {
       Alert.alert("Fejl ved gem", e?.message ?? "Noget gik galt.");
@@ -235,7 +243,6 @@ export default function ProviderJobTypesScreen({ navigation }) {
       >
         <Text style={styles.leafText}>{leaf.name}</Text>
 
-        {/* ✅ Ionicon i stedet for ✓/＋ */}
         <View style={[styles.checkPill, on ? styles.checkPillOn : styles.checkPillOff]}>
           <Ionicons
             name={on ? "checkmark" : "add"}
@@ -342,7 +349,6 @@ export default function ProviderJobTypesScreen({ navigation }) {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.subtitle}>Arbejde</Text>
         <Text style={styles.title}>Typer af opgaver</Text>
@@ -376,14 +382,22 @@ export default function ProviderJobTypesScreen({ navigation }) {
         renderItem={renderCategory}
         contentContainerStyle={[
           styles.listContent,
-          { paddingBottom: (insets.bottom || 0) + 120 }, // ✅ plads til sticky bottom bar
+          { paddingBottom: bottomBarH + bottomOffset + 18 },
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={Keyboard.dismiss}
       />
 
-      {/* Sticky bottom actions */}
-      <View style={[styles.bottomBar, { paddingBottom: (insets.bottom || 0) + 12 }]}>
+      <View
+        onLayout={(e) => setBottomBarH(e.nativeEvent.layout.height)}
+        style={[
+          styles.bottomBar,
+          {
+            bottom: bottomOffset,
+            paddingBottom: bottomInnerPad,
+          },
+        ]}
+      >
         <Text style={styles.selectedInfo}>
           {selectedCount === 0 ? "Ingen valgt" : `${selectedCount} valgt`}
         </Text>
@@ -397,11 +411,7 @@ export default function ProviderJobTypesScreen({ navigation }) {
           ]}
           activeOpacity={0.85}
         >
-          {saving ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.doneButtonText}>Gem</Text>
-          )}
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.doneButtonText}>Gem</Text>}
         </TouchableOpacity>
 
         <TouchableOpacity
