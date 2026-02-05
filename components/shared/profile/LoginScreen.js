@@ -51,10 +51,12 @@ export default function LoginScreen({ navigation }) {
   // ✅ Lås hele skærmen mens en flow kører, så man ikke kan trykke på andet
   const anyLoading = isEmailSubmitting || isAppleSubmitting;
 
-  const logoSize = useMemo(() => {
-    const s = Math.round(height * 0.16);
-    return Math.max(110, Math.min(160, s));
-  }, [height]);
+const logoSize = useMemo(() => {
+  const s = Math.round(height * 0.28); // var 0.16
+  return Math.max(180, Math.min(260, s)); // var 110..160
+}, [height]);
+
+
 
   useEffect(() => {
     let alive = true;
