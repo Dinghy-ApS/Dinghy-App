@@ -1,4 +1,3 @@
-// styles/shared/mapPickerStyles.js
 import { StyleSheet, Platform } from "react-native";
 
 const PRIMARY = "#0B5FA5";
@@ -23,8 +22,11 @@ export default StyleSheet.create({
       android: { elevation: 3 },
     }),
   },
+
   row: { flexDirection: "row", alignItems: "center" },
+
   addr: { flex: 1, color: "#0F172A", fontSize: 14, marginLeft: 8 },
+
   btn: {
     marginTop: 10,
     backgroundColor: PRIMARY,
@@ -58,4 +60,43 @@ export default StyleSheet.create({
     }),
   },
   fabText: { color: PRIMARY, fontWeight: "800" },
+
+  // ✅ Hint overlay (tydeliggør hvordan man sætter pin)
+  hintWrap: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    right: 12,
+    alignItems: "center",
+  },
+  hintPill: {
+    backgroundColor: "rgba(255,255,255,0.95)",
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: "#E6EEF3",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.12,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 5 },
+      },
+      android: { elevation: 3 },
+    }),
+  },
+  hintText: {
+    color: "#0F172A",
+    fontWeight: "900",
+    fontSize: 13,
+    textAlign: "center",
+  },
+  hintSubText: {
+    marginTop: 2,
+    color: "#64748B",
+    fontWeight: "700",
+    fontSize: 12,
+    textAlign: "center",
+  },
 });

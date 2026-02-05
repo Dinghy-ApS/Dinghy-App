@@ -1,12 +1,5 @@
-// /components/shared/MapPickerScreen.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-} from "react-native";
+import { View, Text, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
 import * as Location from "expo-location";
 
@@ -15,7 +8,6 @@ import styles from "../../../styles/shared/maps/mapPickerStyles";
 
 function buildAddressLabel(a) {
   if (!a) return "";
-  // Expo reverse geocode kan variere lidt i feltnavne på tværs af platforme
   return [
     a.name,
     a.street,
@@ -46,18 +38,33 @@ export default function MapPickerScreen({ navigation, route }) {
   const [reverseLoading, setReverseLoading] = useState(false);
   const [addr, setAddr] = useState(start?.label ?? "");
 
+  // ✅ Hint overlay (vises indtil pin er sat / eller auto-hide)
+  const [showHint, setShowHint] = useState(!pin);
+
+  useEffect(() => {
+    if (pin) {
+      setShowHint(false);
+      return;
+    }
+    setShowHint(true);
+
+    // Auto-hide efter 7 sek (valgfrit)
+    const t = setTimeout(() => setShowHint(false), 7000);
+    return () => clearTimeout(t);
+  }, [pin]);
+
   // ✅ Supabase: hvis der IKKE er start, prøv at centrere på providerens gemte geo (best-effort)
   useEffect(() => {
     let alive = true;
 
     (async () => {
       try {
-        if (start?.lat && start?.lng) return; // start er givet → brug den
+        if (start?.lat && start?.lng) return;
+
         const { data: sData } = await supabase.auth.getSession();
         const uid = sData?.session?.user?.id;
         if (!uid) return;
 
-        // Prøv både profile_id og id (alt efter jeres schema)
         const { data: prov, error } = await supabase
           .from("providers")
           .select("geo, base_address, baseAddress")
@@ -73,7 +80,6 @@ export default function MapPickerScreen({ navigation, route }) {
           Number.isFinite(g?.lng) ? g.lng : Number.isFinite(g?.longitude) ? g.longitude : null;
 
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-
         if (!alive) return;
 
         setRegion((r) => ({
@@ -81,6 +87,7 @@ export default function MapPickerScreen({ navigation, route }) {
           latitude: lat,
           longitude: lng,
         }));
+
         setPin({ latitude: lat, longitude: lng });
 
         const label = String(prov.base_address || prov.baseAddress || "").trim();
@@ -112,13 +119,41 @@ export default function MapPickerScreen({ navigation, route }) {
     }
   }, []);
 
-  const onLongPress = useCallback(
-    async (e) => {
-      const { latitude, longitude } = e.nativeEvent.coordinate;
+  const setPinAndReverse = useCallback(
+    async (latitude, longitude) => {
       setPin({ latitude, longitude });
       await reverse(latitude, longitude);
     },
     [reverse]
+  );
+
+  // ✅ Tap-to-place (mere intuitivt end long-press)
+  const onPress = useCallback(
+    async (e) => {
+      // Undgå at et marker-tap flytter pin utilsigtet
+      if (e?.nativeEvent?.action === "marker-press") return;
+
+      const { latitude, longitude } = e.nativeEvent.coordinate;
+      await setPinAndReverse(latitude, longitude);
+    },
+    [setPinAndReverse]
+  );
+
+  // ✅ Long-press understøttes stadig (valgfrit)
+  const onLongPress = useCallback(
+    async (e) => {
+      const { latitude, longitude } = e.nativeEvent.coordinate;
+      await setPinAndReverse(latitude, longitude);
+    },
+    [setPinAndReverse]
+  );
+
+  const onMarkerDragEnd = useCallback(
+    async (e) => {
+      const { latitude, longitude } = e.nativeEvent.coordinate;
+      await setPinAndReverse(latitude, longitude);
+    },
+    [setPinAndReverse]
   );
 
   const useMyLocation = useCallback(async () => {
@@ -136,13 +171,13 @@ export default function MapPickerScreen({ navigation, route }) {
       });
 
       const { latitude, longitude } = pos.coords;
+
       setRegion((r) => ({ ...r, latitude, longitude }));
-      setPin({ latitude, longitude });
-      await reverse(latitude, longitude);
+      await setPinAndReverse(latitude, longitude);
     } catch {
       Alert.alert("Fejl", "Kunne ikke hente din position.");
     }
-  }, [reverse]);
+  }, [setPinAndReverse]);
 
   const confirmEnabled = useMemo(() => !!pin, [pin]);
 
@@ -150,17 +185,14 @@ export default function MapPickerScreen({ navigation, route }) {
     (pickedLocation) => {
       const target = route?.params?.returnTo ?? "StartTakingJobs";
 
-      // 1) string route name
       if (typeof target === "string") {
         navigation.navigate(target, { pickedLocation });
         return;
       }
 
-      // 2) object route: { name, params }
       if (target && typeof target === "object" && typeof target.name === "string") {
         const tParams = target.params || {};
 
-        // Hvis target.params.screen findes (nested nav), læg pickedLocation ind i params
         if (tParams.screen) {
           navigation.navigate(target.name, {
             ...tParams,
@@ -172,7 +204,6 @@ export default function MapPickerScreen({ navigation, route }) {
         return;
       }
 
-      // fallback
       navigation.navigate("StartTakingJobs", { pickedLocation });
     },
     [navigation, route?.params?.returnTo]
@@ -180,7 +211,7 @@ export default function MapPickerScreen({ navigation, route }) {
 
   const onConfirm = useCallback(() => {
     if (!pin) {
-      Alert.alert("Vælg et punkt", "Hold fingeren nede på kortet for at sætte en pin.");
+      Alert.alert("Vælg et punkt", "Tryk på kortet for at sætte en pin.");
       return;
     }
 
@@ -198,12 +229,29 @@ export default function MapPickerScreen({ navigation, route }) {
       <MapView
         style={{ flex: 1 }}
         provider={PROVIDER_DEFAULT}
-        region={region}                 // ✅ brug region (ikke initialRegion) så den opdaterer live
+        region={region}
         onRegionChangeComplete={setRegion}
-        onLongPress={onLongPress}
+        onPress={onPress}          // ✅ tap-to-place
+        onLongPress={onLongPress}  // ✅ stadig muligt
       >
-        {pin && <Marker coordinate={pin} />}
+        {pin && (
+          <Marker
+            coordinate={pin}
+            draggable
+            onDragEnd={onMarkerDragEnd}
+          />
+        )}
       </MapView>
+
+      {/* Hint overlay */}
+      {showHint && !pin && (
+        <View pointerEvents="none" style={styles.hintWrap}>
+          <View style={styles.hintPill}>
+            <Text style={styles.hintText}>Tryk på kortet for at placere en pin</Text>
+            <Text style={styles.hintSubText}>Du kan også holde fingeren nede</Text>
+          </View>
+        </View>
+      )}
 
       {/* Top-right floating button */}
       <View style={styles.fabWrap}>
@@ -212,6 +260,7 @@ export default function MapPickerScreen({ navigation, route }) {
         </TouchableOpacity>
       </View>
 
+      {/* Bottom panel */}
       <View style={styles.panel}>
         {reverseLoading ? (
           <View style={styles.row}>
@@ -220,7 +269,7 @@ export default function MapPickerScreen({ navigation, route }) {
           </View>
         ) : (
           <Text style={styles.addr} numberOfLines={2}>
-            {addr || "Long-press på kortet for at sætte en pin"}
+            {addr || "Tryk på kortet for at sætte en pin"}
           </Text>
         )}
 
