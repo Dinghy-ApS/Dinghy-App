@@ -8,6 +8,9 @@ import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import Constants from "expo-constants";
 
+/* ✅ React Native Paper Provider (NØDVENDIG for PhoneNumberInput/Portal) */
+import { Provider as PaperProvider } from "react-native-paper";
+
 /* Auth */
 import { getSession, onAuthStateChange, getUserRole } from "./services/authService";
 
@@ -121,408 +124,405 @@ export default function App() {
   }
 
   return (
-    <CriiptoVerifyProvider domain={CRIIPTO_DOMAIN} clientID={CRIIPTO_CLIENT_ID}>
-      <StripeProvider
-        publishableKey={STRIPE_PUBLISHABLE_KEY}
-        merchantIdentifier="merchant.com.harborhub.test"
-      >
-        <NavigationContainer linking={linkingConfig}>
-          <Stack.Navigator
-            screenOptions={{
-              headerShadowVisible: false,
-              headerBackTitleVisible: false,
-              headerTitleAlign: "center",
-            }}
-          >
-            {user ? (
-              user.role === "owner" ? (
-                <>
-                  {/* ===== Owner root tabs ===== */}
-                  <Stack.Screen
-                    name="OwnerRoot"
-                    options={{ headerShown: false }}
-                    getComponent={() =>
-                      require("./components/boatowners/navigation/OwnerTabs").default
-                    }
-                  />
+    <PaperProvider>
+      <CriiptoVerifyProvider domain={CRIIPTO_DOMAIN} clientID={CRIIPTO_CLIENT_ID}>
+        <StripeProvider
+          publishableKey={STRIPE_PUBLISHABLE_KEY}
+          merchantIdentifier="merchant.com.harborhub.test"
+        >
+          <NavigationContainer linking={linkingConfig}>
+            <Stack.Navigator
+              screenOptions={{
+                headerShadowVisible: false,
+                headerBackTitleVisible: false,
+                headerTitleAlign: "center",
+              }}
+            >
+              {user ? (
+                user.role === "owner" ? (
+                  <>
+                    {/* ===== Owner root tabs ===== */}
+                    <Stack.Screen
+                      name="OwnerRoot"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/boatowners/navigation/OwnerTabs").default
+                      }
+                    />
 
-                  {/* ===== Owner: profile (stack push) ===== */}
-                  <Stack.Screen
-                    name="OwnerBoatForm"
-                    options={{ title: "Tilføj båd" }}
-                    getComponent={() =>
-                      require("./components/boatowners/profile/OwnerBoatFormScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="OwnerBoats"
-                    options={{ title: "Mine både" }}
-                    getComponent={() =>
-                      require("./components/boatowners/profile/OwnerBoatsScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="OwnerPersonalDetails"
-                    options={{ title: "Personlige detaljer" }}
-                    getComponent={() =>
-                      require("./components/boatowners/profile/OwnerPersonalDetailsScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="OwnerHistory"
-                    options={{ title: "Afsluttede opgaver" }}
-                    getComponent={() =>
-                      require("./components/boatowners/profile/OwnerHistoryScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="OwnerChatBot"
-                    options={{ title: "Chatbot" }}
-                    getComponent={() =>
-                      require("./components/boatowners/profile/OwnerChatBotScreen").default
-                    }
-                  />
+                    {/* ===== Owner: profile (stack push) ===== */}
+                    <Stack.Screen
+                      name="OwnerBoatForm"
+                      options={{ title: "Tilføj båd" }}
+                      getComponent={() =>
+                        require("./components/boatowners/profile/OwnerBoatFormScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="OwnerBoats"
+                      options={{ title: "Mine både" }}
+                      getComponent={() =>
+                        require("./components/boatowners/profile/OwnerBoatsScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="OwnerPersonalDetails"
+                      options={{ title: "Personlige detaljer" }}
+                      getComponent={() =>
+                        require("./components/boatowners/profile/OwnerPersonalDetailsScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="OwnerHistory"
+                      options={{ title: "Afsluttede opgaver" }}
+                      getComponent={() =>
+                        require("./components/boatowners/profile/OwnerHistoryScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="OwnerChatBot"
+                      options={{ title: "Chatbot" }}
+                      getComponent={() =>
+                        require("./components/boatowners/profile/OwnerChatBotScreen").default
+                      }
+                    />
 
-                  {/* ✅ Reuse samme JobDetail for owner viewAs */}
-                  <Stack.Screen
-                    name="JobDetail"
-                    options={{ headerShown: false }}
-                    getComponent={() =>
-                      require("./components/shared/requests/JobDetails/JobDetailScreen").default
-                    }
-                  />
+                    {/* ✅ Reuse samme JobDetail for owner viewAs */}
+                    <Stack.Screen
+                      name="JobDetail"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/shared/requests/JobDetails/JobDetailScreen").default
+                      }
+                    />
 
-                  {/* ✅ NEW: EditRequest (owner redigér opgave) */}
-                  <Stack.Screen
-                    name="EditRequest"
-                    options={{ headerShown: false }}
-                    getComponent={() =>
-                      require("./components/boatowners/requests/EditRequestScreen").default
-                    }
-                  />
+                    {/* ✅ NEW: EditRequest (owner redigér opgave) */}
+                    <Stack.Screen
+                      name="EditRequest"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/boatowners/requests/EditRequestScreen").default
+                      }
+                    />
 
-                  {/* ✅ BidDetail (owner klikker på bud) */}
-                  <Stack.Screen
-                    name="BidDetail"
-                    options={{ headerShown: false }}
-                    getComponent={() =>
-                      require("./components/shared/requests/JobDetails/BidDetailScreen").default
-                    }
-                  />
+                    {/* ✅ BidDetail (owner klikker på bud) */}
+                    <Stack.Screen
+                      name="BidDetail"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/shared/requests/JobDetails/BidDetailScreen").default
+                      }
+                    />
 
-                <Stack.Screen
-  name="JobStatus"
-  options={{ headerShown: false }}
-  getComponent={() =>
-    require("./components/shared/requests/JobStatus/JobStatusScreen").default
-  }
-/>
+                    <Stack.Screen
+                      name="JobStatus"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/shared/requests/JobStatus/JobStatusScreen").default
+                      }
+                    />
 
-                  {/* ===== Shared ===== */}
-                  <Stack.Screen
-                    name="MapPicker"
-                    options={{ title: "Vælg placering" }}
-                    getComponent={() =>
-                      require("./components/shared/maps/MapPickerScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="Chat"
-                    options={{ title: "Chat" }}
-                    getComponent={() =>
-                      require("./components/shared/chat/ChatScreen").default
-                    }
-                  />
+                    {/* ===== Shared ===== */}
+                    <Stack.Screen
+                      name="MapPicker"
+                      options={{ title: "Vælg placering" }}
+                      getComponent={() =>
+                        require("./components/shared/maps/MapPickerScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="Chat"
+                      options={{ title: "Chat" }}
+                      getComponent={() =>
+                        require("./components/shared/chat/ChatScreen").default
+                      }
+                    />
 
-                  {/* ===== Payments ===== */}
-                  <Stack.Screen
-                    name="OwnerCheckout"
-                    options={{ title: "Betaling (TEST)" }}
-                    getComponent={() =>
-                      require("./components/boatowners/payments/OwnerCheckoutScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="PaymentPending"
-                    component={PaymentPendingScreen}
-                    options={{ title: "Betaling afventer" }}
-                  />
+                    {/* ===== Payments ===== */}
+                    <Stack.Screen
+                      name="OwnerCheckout"
+                      options={{ title: "Betaling (TEST)" }}
+                      getComponent={() =>
+                        require("./components/boatowners/payments/OwnerCheckoutScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="PaymentPending"
+                      component={PaymentPendingScreen}
+                      options={{ title: "Betaling afventer" }}
+                    />
 
-                  {/* ===== Reviews ===== */}
-                  <Stack.Screen
-                    name="LeaveReview"
-                    options={{ title: "Giv anmeldelse" }}
-                    getComponent={() =>
-                      require("./components/boatowners/reviews/LeaveReviewScreen").default
-                    }
-                  />
+                    {/* ===== Reviews ===== */}
+                    <Stack.Screen
+                      name="LeaveReview"
+                      options={{ title: "Giv anmeldelse" }}
+                      getComponent={() =>
+                        require("./components/boatowners/reviews/LeaveReviewScreen").default
+                      }
+                    />
 
-                  {/* ===== Owner: settings/help ===== */}
-                  <Stack.Screen
-                    name="OwnerHelpLegal"
-                    options={{ title: "Hjælp & juridisk" }}
-                    getComponent={() =>
-                      require("./components/boatowners/profile/OwnerHelpLegalScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="OwnerAccountSettings"
-                    options={{ title: "Kontoindstillinger" }}
-                    getComponent={() =>
-                      require("./components/boatowners/profile/OwnerAccountSettingsScreen").default
-                    }
-                  />
+                    {/* ===== Owner: settings/help ===== */}
+                    <Stack.Screen
+                      name="OwnerHelpLegal"
+                      options={{ title: "Hjælp & juridisk" }}
+                      getComponent={() =>
+                        require("./components/boatowners/profile/OwnerHelpLegalScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="OwnerAccountSettings"
+                      options={{ title: "Kontoindstillinger" }}
+                      getComponent={() =>
+                        require("./components/boatowners/profile/OwnerAccountSettingsScreen").default
+                      }
+                    />
 
-                  {/* ===== Owner: servicebook ===== */}
-                  <Stack.Screen
-                    name="OwnerServiceBookHome"
-                    options={{ title: "Digital servicebog" }}
-                    getComponent={() =>
-                      require("./components/boatowners/servicebook/OwnerServiceBookHomeScreen")
-                        .default
-                    }
-                  />
-                  <Stack.Screen
-                    name="OwnerServiceBookTimeline"
-                    options={{ title: "Servicebog" }}
-                    getComponent={() =>
-                      require("./components/boatowners/servicebook/OwnerServiceBookTimelineScreen")
-                        .default
-                    }
-                  />
-                  <Stack.Screen
-                    name="OwnerServiceBookEntry"
-                    options={{ title: "Service log" }}
-                    getComponent={() =>
-                      require("./components/boatowners/servicebook/OwnerServiceBookEntryScreen")
-                        .default
-                    }
-                  />
+                    {/* ===== Owner: servicebook ===== */}
+                    <Stack.Screen
+                      name="OwnerServiceBookHome"
+                      options={{ title: "Digital servicebog" }}
+                      getComponent={() =>
+                        require("./components/boatowners/servicebook/OwnerServiceBookHomeScreen")
+                          .default
+                      }
+                    />
+                    <Stack.Screen
+                      name="OwnerServiceBookTimeline"
+                      options={{ title: "Servicebog" }}
+                      getComponent={() =>
+                        require("./components/boatowners/servicebook/OwnerServiceBookTimelineScreen")
+                          .default
+                      }
+                    />
+                    <Stack.Screen
+                      name="OwnerServiceBookEntry"
+                      options={{ title: "Service log" }}
+                      getComponent={() =>
+                        require("./components/boatowners/servicebook/OwnerServiceBookEntryScreen")
+                          .default
+                      }
+                    />
 
-                  {/* ✅ Globalt tilgængelig i owner-flow også (så onboarding/help kan åbnes fra hvor som helst) */}
-                  <Stack.Screen
-                    name="OnboardingHelp"
-                    component={OnboardingHelpScreen}
-                    options={{ headerShown: false }}
-                  />
-                </>
+                    {/* ✅ Globalt tilgængelig i owner-flow også */}
+                    <Stack.Screen
+                      name="OnboardingHelp"
+                      component={OnboardingHelpScreen}
+                      options={{ headerShown: false }}
+                    />
+                  </>
+                ) : (
+                  <>
+                    {/* ===== Provider root tabs ===== */}
+                    <Stack.Screen
+                      name="ProviderRoot"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/mechanics/navigation/ProviderTabs").default
+                      }
+                    />
+
+                    {/* ===== Provider filters (stack push) ===== */}
+                    <Stack.Screen
+                      name="ProviderFiltersHome"
+                      options={{ title: "Filtre" }}
+                      getComponent={() =>
+                        require("./components/mechanics/requests/requestsfeed/ProviderFiltersHomeScreen")
+                          .default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderLocationRadius"
+                      options={{ title: "Sted & radius" }}
+                      getComponent={() =>
+                        require("./components/mechanics/requests/requestsfeed/ProviderLocationRadiusScreen")
+                          .default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderJobTypes"
+                      options={{ title: "Typer af opgaver" }}
+                      getComponent={() =>
+                        require("./components/mechanics/requests/requestsfeed/ProviderJobTypesScreen")
+                          .default
+                      }
+                    />
+
+                    {/* ===== Provider: requests/profile (stack push) ===== */}
+                    <Stack.Screen
+                      name="JobDetail"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/shared/requests/JobDetails/JobDetailScreen").default
+                      }
+                    />
+
+                    <Stack.Screen
+                      name="BidDetail"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/shared/requests/JobDetails/BidDetailScreen").default
+                      }
+                    />
+
+                    <Stack.Screen
+                      name="FinishJob"
+                      options={{ title: "Dokumentér & afslut" }}
+                      getComponent={() =>
+                        require("./components/mechanics/requests/FinishJobScreen").default
+                      }
+                    />
+
+                    <Stack.Screen
+                      name="ProviderCalendar"
+                      options={{ title: "Kalender" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderCalendarScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderPayouts"
+                      options={{ title: "Udbetalinger" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderPayoutsScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderReviews"
+                      options={{ title: "Anmeldelser" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderReviewsScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderCompletedJobs"
+                      options={{ title: "Færdige jobs" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderCompletedJobsScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderIdentity"
+                      options={{ title: "Identitet" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderIdentityScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderAccountSettings"
+                      options={{ title: "Kontoinstillinger" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderAccountSettingsScreen")
+                          .default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderHelpLegal"
+                      options={{ title: "Hjælp & juridisk" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderHelpLegalScreen").default
+                      }
+                    />
+
+                    {/* ===== Shared ===== */}
+                    <Stack.Screen
+                      name="MapPicker"
+                      options={{ title: "Vælg placering" }}
+                      getComponent={() =>
+                        require("./components/shared/maps/MapPickerScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ChooseWork"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/mechanics/requests/ChooseWorkScreen").default
+                      }
+                    />
+
+                    <Stack.Screen
+                      name="OnboardingHelp"
+                      component={OnboardingHelpScreen}
+                      options={{ headerShown: false }}
+                    />
+
+                    <Stack.Screen
+                      name="Chat"
+                      options={{ title: "Chat" }}
+                      getComponent={() =>
+                        require("./components/shared/chat/ChatScreen").default
+                      }
+                    />
+
+                    <Stack.Screen
+                      name="JobStatus"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/shared/requests/JobStatus/JobStatusScreen").default
+                      }
+                    />
+                  </>
+                )
               ) : (
                 <>
-                  {/* ===== Provider root tabs ===== */}
                   <Stack.Screen
-                    name="ProviderRoot"
-                    options={{ headerShown: false }}
-                    getComponent={() =>
-                      require("./components/mechanics/navigation/ProviderTabs").default
-                    }
-                  />
-
-                  {/* ===== Provider filters (stack push) ===== */}
-                  <Stack.Screen
-                    name="ProviderFiltersHome"
-                    options={{ title: "Filtre" }}
-                    getComponent={() =>
-                      require("./components/mechanics/requests/requestsfeed/ProviderFiltersHomeScreen")
-                        .default
-                    }
+                    name="LoginScreen"
+                    component={LoginScreen}
+                    options={{ title: "Log ind" }}
                   />
                   <Stack.Screen
-                    name="ProviderLocationRadius"
-                    options={{ title: "Sted & radius" }}
-                    getComponent={() =>
-                      require("./components/mechanics/requests/requestsfeed/ProviderLocationRadiusScreen")
-                        .default
-                    }
+                    name="SignUp"
+                    component={SignUpScreen}
+                    options={{ title: "Opret konto" }}
                   />
                   <Stack.Screen
-                    name="ProviderJobTypes"
-                    options={{ title: "Typer af opgaver" }}
-                    getComponent={() =>
-                      require("./components/mechanics/requests/requestsfeed/ProviderJobTypesScreen")
-                        .default
-                    }
-                  />
-
-                  {/* ===== Provider: requests/profile (stack push) ===== */}
-                  <Stack.Screen
-                    name="JobDetail"
-                    options={{ headerShown: false }}
-                    getComponent={() =>
-                      require("./components/shared/requests/JobDetails/JobDetailScreen").default
-                    }
-                  />
-
-                  {/* (Provider bruger typisk ikke BidDetail, men det gør intet at have den) */}
-                  <Stack.Screen
-                    name="BidDetail"
-                    options={{ headerShown: false }}
-                    getComponent={() =>
-                      require("./components/shared/requests/JobDetails/BidDetailScreen").default
-                    }
-                  />
-
-                  <Stack.Screen
-                    name="FinishJob"
-                    options={{ title: "Dokumentér & afslut" }}
-                    getComponent={() =>
-                      require("./components/mechanics/requests/FinishJobScreen").default
-                    }
-                  />
-
-                  <Stack.Screen
-                    name="ProviderCalendar"
-                    options={{ title: "Kalender" }}
-                    getComponent={() =>
-                      require("./components/mechanics/profile/ProviderCalendarScreen").default
-                    }
+                    name="PasswordReset"
+                    component={PasswordResetScreen}
+                    options={{ title: "Nulstil kodeord" }}
                   />
                   <Stack.Screen
-                    name="ProviderPayouts"
-                    options={{ title: "Udbetalinger" }}
-                    getComponent={() =>
-                      require("./components/mechanics/profile/ProviderPayoutsScreen").default
-                    }
+                    name="NewPassword"
+                    component={NewPasswordScreen}
+                    options={{ title: "Ny adgangskode" }}
                   />
-                  <Stack.Screen
-                    name="ProviderReviews"
-                    options={{ title: "Anmeldelser" }}
-                    getComponent={() =>
-                      require("./components/mechanics/profile/ProviderReviewsScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="ProviderCompletedJobs"
-                    options={{ title: "Færdige jobs" }}
-                    getComponent={() =>
-                      require("./components/mechanics/profile/ProviderCompletedJobsScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="ProviderIdentity"
-                    options={{ title: "Identitet" }}
-                    getComponent={() =>
-                      require("./components/mechanics/profile/ProviderIdentityScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="ProviderAccountSettings"
-                    options={{ title: "Kontoinstillinger" }}
-                    getComponent={() =>
-                      require("./components/mechanics/profile/ProviderAccountSettingsScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="ProviderHelpLegal"
-                    options={{ title: "Hjælp & juridisk" }}
-                    getComponent={() =>
-                      require("./components/mechanics/profile/ProviderHelpLegalScreen").default
-                    }
-                  />
-
-                  {/* ===== Shared ===== */}
-                  <Stack.Screen
-                    name="MapPicker"
-                    options={{ title: "Vælg placering" }}
-                    getComponent={() =>
-                      require("./components/shared/maps/MapPickerScreen").default
-                    }
-                  />
-                  <Stack.Screen
-                    name="ChooseWork"
-                    options={{ headerShown: false }}
-                    getComponent={() =>
-                      require("./components/mechanics/requests/ChooseWorkScreen").default
-                    }
-                  />
-
-                  <Stack.Screen
-                    name="OnboardingHelp"
-                    component={OnboardingHelpScreen}
-                    options={{ headerShown: false }}
-                  />
-
-                  <Stack.Screen
-                    name="Chat"
-                    options={{ title: "Chat" }}
-                    getComponent={() =>
-                      require("./components/shared/chat/ChatScreen").default
-                    }
-                  />
-                  <Stack.Screen
-  name="JobStatus"
-  options={{ headerShown: false }}
-  getComponent={() =>
-    require("./components/shared/requests/JobStatus/JobStatusScreen").default
-  }
-/>
                 </>
-              )
-            ) : (
-              <>
-                <Stack.Screen
-                  name="LoginScreen"
-                  component={LoginScreen}
-                  options={{ title: "Log ind" }}
-                />
-                <Stack.Screen
-                  name="SignUp"
-                  component={SignUpScreen}
-                  options={{ title: "Opret konto" }}
-                />
-                <Stack.Screen
-                  name="PasswordReset"
-                  component={PasswordResetScreen}
-                  options={{ title: "Nulstil kodeord" }}
-                />
+              )}
 
-                {/* VIGTIGT: Altid tilgængelig for deep links */}
+              {/* ✅ GLOBALE SCREENS (virker for owner + provider) */}
+              <Stack.Screen
+                name="BoatDetails"
+                options={{ headerShown: false }}
+                getComponent={() =>
+                  require("./components/shared/boats/BoatDetails/BoatDetailsScreen").default
+                }
+              />
+
+              <Stack.Screen
+                name="RequestMediaViewer"
+                options={{ headerShown: false, presentation: "modal" }}
+                getComponent={() =>
+                  require("./components/mechanics/requests/RequestMediaViewerScreen").default
+                }
+              />
+              <Stack.Screen
+                name="RequestVideoViewer"
+                options={{ headerShown: false, presentation: "modal" }}
+                getComponent={() =>
+                  require("./components/mechanics/requests/RequestMediaViewerScreen")
+                    .RequestVideoViewerScreen
+                }
+              />
+
+              {user ? (
                 <Stack.Screen
                   name="NewPassword"
                   component={NewPasswordScreen}
                   options={{ title: "Ny adgangskode" }}
                 />
-              </>
-            )}
-
-            {/* ✅ GLOBALE SCREENS (virker for owner + provider) */}
-
-            {/* ✅ NEW: BoatDetails */}
-            <Stack.Screen
-              name="BoatDetails"
-              options={{ headerShown: false }}
-              getComponent={() =>
-                require("./components/shared/boats/BoatDetails/BoatDetailsScreen").default
-              }
-            />
-
-            {/* ✅ VIEWERS: Globale screens */}
-            <Stack.Screen
-              name="RequestMediaViewer"
-              options={{ headerShown: false, presentation: "modal" }}
-              getComponent={() =>
-                require("./components/mechanics/requests/RequestMediaViewerScreen").default
-              }
-            />
-            <Stack.Screen
-              name="RequestVideoViewer"
-              options={{ headerShown: false, presentation: "modal" }}
-              getComponent={() =>
-                require("./components/mechanics/requests/RequestMediaViewerScreen")
-                  .RequestVideoViewerScreen
-              }
-            />
-
-            {/* VIGTIGT: Altid tilgængelig for deep links (også når logget ind) */}
-            {user ? (
-              <Stack.Screen
-                name="NewPassword"
-                component={NewPasswordScreen}
-                options={{ title: "Ny adgangskode" }}
-              />
-            ) : null}
-          </Stack.Navigator>
-        </NavigationContainer>
-      </StripeProvider>
-    </CriiptoVerifyProvider>
+              ) : null}
+            </Stack.Navigator>
+          </NavigationContainer>
+        </StripeProvider>
+      </CriiptoVerifyProvider>
+    </PaperProvider>
   );
 }

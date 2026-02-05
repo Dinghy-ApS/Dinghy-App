@@ -20,24 +20,29 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { signUpUser } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/signUpStyles";
 
+// ✅ RIGTIG import (named export)
+import { PhoneNumberInput } from "react-native-paper-phone-number-input";
+
 export default function SignUpScreen({ navigation }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [role, setRole] = useState("owner"); // 'owner' | 'provider'
+  const [role, setRole] = useState("owner");
   const [phone, setPhone] = useState("");
+  const [countryCode, setCountryCode] = useState("DK");
   const [loading, setLoading] = useState(false);
 
-  // Refs så "Næste" på tastaturet hopper korrekt mellem felter
   const nameRef = useRef(null);
   const emailRef = useRef(null);
   const passRef = useRef(null);
-  const phoneRef = useRef(null);
 
+  const phoneRef = useRef(null);
   const scrollRef = useRef(null);
 
-  // iOS phone-pad mangler ofte en “Done/Return” -> vi tilføjer toolbar
-  const accessoryId = useMemo(() => (Platform.OS === "ios" ? "signupPhoneDone" : undefined), []);
+  const accessoryId = useMemo(
+    () => (Platform.OS === "ios" ? "signupPhoneDone" : undefined),
+    []
+  );
 
   const validate = useCallback(() => {
     const cleanName = (name || "").trim();
@@ -79,7 +84,6 @@ export default function SignUpScreen({ navigation }) {
   }, [validate, email, password, name, role, phone, navigation]);
 
   const scrollToBottomSoon = useCallback(() => {
-    // lille delay så keyboard/layout når at opdatere
     requestAnimationFrame(() => {
       scrollRef.current?.scrollToEnd?.({ animated: true });
     });
@@ -92,7 +96,6 @@ export default function SignUpScreen({ navigation }) {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
-        {/* Tryk udenfor = luk keyboard */}
         <Pressable style={styles.safe} onPress={Keyboard.dismiss}>
           <ScrollView
             ref={scrollRef}
@@ -141,35 +144,42 @@ export default function SignUpScreen({ navigation }) {
               editable={!loading}
               returnKeyType="next"
               blurOnSubmit={false}
-              onSubmitEditing={() => phoneRef.current?.focus?.()}
-            />
-
-            <TextInput
-              ref={phoneRef}
-              style={styles.input}
-              placeholder="Telefonnummer"
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              textContentType="telephoneNumber"
-              editable={!loading}
-              returnKeyType="done"
-              inputAccessoryViewID={accessoryId}
-              onFocus={scrollToBottomSoon}
               onSubmitEditing={() => {
-                Keyboard.dismiss();
-                handleSignUp();
+                phoneRef.current?.focus?.();
+                scrollToBottomSoon();
               }}
             />
 
-            {/* iOS “Færdig” bar over keyboard, så man kan lukke phone-pad */}
+            {/* ✅ Telefon: flag + landekode + max længde pr. land */}
+            <View style={{ width: "100%" }}>
+              <PhoneNumberInput
+                ref={phoneRef}
+                code={countryCode}
+                setCode={setCountryCode}
+                phoneNumber={phone}
+                setPhoneNumber={setPhone}
+                limitMaxLength
+                mode="outlined"
+                label="Telefonnummer"
+                placeholder="Telefonnummer"
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                editable={!loading}
+                returnKeyType="done"
+                inputAccessoryViewID={accessoryId}
+                onFocus={scrollToBottomSoon}
+                onSubmitEditing={() => {
+                  Keyboard.dismiss();
+                  handleSignUp();
+                }}
+              />
+            </View>
+
             {Platform.OS === "ios" && accessoryId ? (
               <InputAccessoryView nativeID={accessoryId}>
                 <View style={styles.accessory}>
                   <TouchableOpacity
-                    onPress={() => {
-                      Keyboard.dismiss();
-                    }}
+                    onPress={Keyboard.dismiss}
                     style={styles.accessoryBtn}
                     activeOpacity={0.85}
                   >
@@ -210,7 +220,11 @@ export default function SignUpScreen({ navigation }) {
               disabled={loading}
               activeOpacity={0.9}
             >
-              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Opret konto</Text>}
+              {loading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.buttonText}>Opret konto</Text>
+              )}
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -221,7 +235,6 @@ export default function SignUpScreen({ navigation }) {
               <Text style={styles.link}>Har du allerede en konto? Log ind</Text>
             </TouchableOpacity>
 
-            {/* ekstra luft så sidste felt + knapper kan scrolles fri af keyboard */}
             <View style={{ height: 24 }} />
           </ScrollView>
         </Pressable>
