@@ -66,21 +66,6 @@ export default StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.18)",
   },
 
-  facebookButton: {
-    width: "100%",
-    height: 52,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#1877F2",
-  },
-
-  facebookText: {
-    color: "#fff",
-    fontWeight: "800",
-    fontSize: 15,
-  },
-
   buttonDisabledOpacity: {
     opacity: 0.7,
   },

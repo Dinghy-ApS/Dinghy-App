@@ -1,18 +1,11 @@
 // services/auth/socialAuth.js
 import { Platform } from "react-native";
-import * as Linking from "expo-linking";
-import * as WebBrowser from "expo-web-browser";
 import * as Random from "expo-random";
 import * as Crypto from "expo-crypto";
 
 import { supabase } from "../../supabase";
 import { ensureProfileRow } from "./profiles";
 import { cleanStr, throwIfError } from "./helpers";
-
-// Expo anbefaler dette når man bruger openAuthSessionAsync (Facebook-flow)
-WebBrowser.maybeCompleteAuthSession();
-
-const APP_SCHEME = "harborhub";
 
 // Optional: expo-device (kun for bedre fejlbeskeder)
 let ExpoDevice = null;
@@ -28,11 +21,6 @@ try {
   AppleAuthentication = require("expo-apple-authentication");
 } catch (_) {
   AppleAuthentication = null;
-}
-
-function getDeepLinkRedirect(path = "auth/callback") {
-  // harborhub://auth/callback
-  return Linking.createURL(path, { scheme: APP_SCHEME });
 }
 
 // Uint8Array -> hex string (0-9a-f)
@@ -177,49 +165,4 @@ export async function signInWithAppleNative({ fullName, role, phone } = {}) {
 
     throw e;
   }
-}
-
-/**
- * ✅ Facebook (OAuth via Supabase) -> WebBrowser -> exchangeCodeForSession
- */
-export async function signInWithFacebookOAuth({ fullName, role, phone } = {}) {
-  const redirectTo = getDeepLinkRedirect("auth/callback");
-
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "facebook",
-    options: {
-      redirectTo,
-      // hvis supabase-js ikke kender den: ignoreres typisk bare
-      skipBrowserRedirect: true,
-    },
-  });
-  throwIfError(error);
-
-  const authUrl = data?.url;
-  if (!authUrl) throw new Error("Mangler OAuth URL fra Supabase.");
-
-  const res = await WebBrowser.openAuthSessionAsync(authUrl, redirectTo);
-
-  if (res.type !== "success" || !res.url) {
-    // cancelled / dismissed
-    return false;
-  }
-
-  const parsed = Linking.parse(res.url);
-  const code = parsed?.queryParams?.code;
-
-  if (!code) {
-    const errMsg =
-      parsed?.queryParams?.error_description ||
-      parsed?.queryParams?.error ||
-      "Facebook login fejlede (mangler code).";
-    throw new Error(String(errMsg));
-  }
-
-  const { error: exchErr } = await supabase.auth.exchangeCodeForSession(String(code));
-  throwIfError(exchErr);
-
-  await applyPostAuthProfilePatch({ fullName, role, phone });
-
-  return true;
 }

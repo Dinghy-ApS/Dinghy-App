@@ -44,13 +44,12 @@ export default function LoginScreen({ navigation }) {
   // ✅ Split loading states (så loader sidder på korrekt knap)
   const [isEmailSubmitting, setIsEmailSubmitting] = useState(false);
   const [isAppleSubmitting, setIsAppleSubmitting] = useState(false);
-  const [isFacebookSubmitting, setIsFacebookSubmitting] = useState(false);
 
   // Rendér ikke Apple-knappen før modulet + native view er tilgængeligt
   const [appleAvailable, setAppleAvailable] = useState(false);
 
   // ✅ Lås hele skærmen mens en flow kører, så man ikke kan trykke på andet
-  const anyLoading = isEmailSubmitting || isAppleSubmitting || isFacebookSubmitting;
+  const anyLoading = isEmailSubmitting || isAppleSubmitting;
 
   const logoSize = useMemo(() => {
     const s = Math.round(height * 0.16);
@@ -140,22 +139,6 @@ export default function LoginScreen({ navigation }) {
     }
   };
 
-  // Hvis du stadig har Facebook-knappen i UI, men vil deaktivere login-flow lige nu,
-  // så kan du lade den være en placeholder:
-  const handleFacebookLogin = async () => {
-    try {
-      setIsFacebookSubmitting(true);
-
-      // TODO: implementér Facebook igen senere
-      Alert.alert("Kommer snart", "Facebook-login er ikke aktiveret endnu.");
-    } catch (error) {
-      captureError(error);
-      Alert.alert("Facebook login fejl", error?.message || "Noget gik galt.");
-    } finally {
-      setIsFacebookSubmitting(false);
-    }
-  };
-
   const showAppleButton =
     Platform.OS === "ios" &&
     appleAvailable &&
@@ -176,7 +159,7 @@ export default function LoginScreen({ navigation }) {
             style={[styles.logoImage, { width: logoSize, height: logoSize }]}
           />
 
-          {/* ✅ Social login */}
+          {/* ✅ Social login (kun Apple nu) */}
           <View style={styles.socialContainer}>
             {showAppleButton ? (
               <View style={styles.appleWrap}>
@@ -204,23 +187,6 @@ export default function LoginScreen({ navigation }) {
                 ) : null}
               </View>
             ) : null}
-
-            {/* ✅ Facebook: loader kun hvis Facebook er i gang */}
-            <TouchableOpacity
-              onPress={handleFacebookLogin}
-              disabled={anyLoading}
-              activeOpacity={0.85}
-              style={[
-                styles.facebookButton,
-                anyLoading && styles.buttonDisabledOpacity,
-              ]}
-            >
-              {isFacebookSubmitting ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.facebookText}>Fortsæt med Facebook</Text>
-              )}
-            </TouchableOpacity>
           </View>
 
           {/* Divider */}
