@@ -9,11 +9,10 @@ import {
   Alert,
   TouchableOpacity,
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
-
 import styles, { COLORS } from "../../../styles/boatowners/requests/ownerJobsStyles";
 
 import { listenOwnerRequestsSafe, getRequestsByOwner } from "../../../services/requestsService";
@@ -65,24 +64,15 @@ const DKK = (n) =>
 function normalizeStatus(raw) {
   const s = String(raw || "").trim().toLowerCase();
 
-  // english
-  if (["open"].includes(s)) return "open";
-  if (["assigned"].includes(s)) return "assigned";
-  if (["in_progress", "in-progress"].includes(s)) return "in_progress";
-  if (["completed"].includes(s)) return "completed";
-  if (["paid"].includes(s)) return "paid";
-  if (["reviewed"].includes(s)) return "reviewed";
-  if (["deleted"].includes(s)) return "deleted";
+  if (["open", "åben", "aben", "aaben"].includes(s)) return "open";
+  if (["assigned", "tildelt"].includes(s)) return "assigned";
+  if (["in_progress", "in-progress", "i_gang", "i-gang", "igang"].includes(s)) return "in_progress";
+  if (["completed", "afsluttet"].includes(s)) return "completed";
+  if (["paid", "betalt"].includes(s)) return "paid";
+  if (["reviewed", "anmeldt"].includes(s)) return "reviewed";
+  if (["deleted", "slettet"].includes(s)) return "deleted";
 
-  // danish
-  if (["åben", "aben", "aaben"].includes(s)) return "open";
-  if (["tildelt"].includes(s)) return "assigned";
-  if (["i_gang", "i-gang", "igang"].includes(s)) return "in_progress";
-  if (["afsluttet"].includes(s)) return "completed";
-  if (["betalt"].includes(s)) return "paid";
-  if (["anmeldt"].includes(s)) return "reviewed";
-  if (["slettet"].includes(s)) return "deleted";
-
+  // fallback: hvis status er null/ukendt -> behandl som åben
   return "open";
 }
 
@@ -99,6 +89,8 @@ function statusDisplayKey(raw) {
       return { label: "Afsluttet", key: "completed" };
     case "paid":
       return { label: "Betalt", key: "paid" };
+    case "reviewed":
+      return { label: "Anmeldt", key: "reviewed" };
     default:
       return { label: "Ukendt", key: "unknown" };
   }
@@ -114,19 +106,13 @@ function isReviewed(job) {
     job?.__hasReview === true;
 
   const joined = Array.isArray(job?.reviews) ? job.reviews.length > 0 : false;
-
   const statusReviewed = normalizeStatus(job?.status) === "reviewed";
+
   return !!(direct || joined || statusReviewed);
 }
 
 function serviceTitle(job) {
-  return (
-    job?.service_name ||
-    job?.serviceName ||
-    job?.service_type ||
-    job?.title ||
-    "Serviceopgave"
-  );
+  return job?.service_name || job?.serviceName || job?.service_type || job?.title || "Serviceopgave";
 }
 
 function deadlineLabel(job) {
@@ -172,35 +158,70 @@ export default function OwnerJobsScreen() {
 
   const unsubRef = useRef(null);
 
-  // 1) load ownerId
+  // ✅ fælles loader (kan bruges fra realtime + focus + pull-to-refresh)
+  const reload = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!ownerId) {
+        setRows([]);
+        return;
+      }
+
+      if (!silent) setRows(null);
+
+      try {
+        const list = await getRequestsByOwner(ownerId).catch(() => []);
+        const arr = Array.isArray(list) ? list : [];
+        const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
+        setRows(cleaned);
+      } catch (e) {
+        // behold eksisterende rows hvis vi allerede har noget
+        setRows((prev) => (Array.isArray(prev) ? prev : []));
+      }
+    },
+    [ownerId]
+  );
+
+  // 1) load ownerId (+ mere robust via session + auth change)
   useEffect(() => {
     let alive = true;
 
-    (async () => {
+    const boot = async () => {
       try {
-        const { data, error } = await supabase.auth.getUser();
+        const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
         if (!alive) return;
-        setOwnerId(data?.user?.id ?? null);
+        setOwnerId(data?.session?.user?.id ?? null);
       } catch {
         if (!alive) return;
         setOwnerId(null);
       }
-    })();
+    };
+
+    boot();
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!alive) return;
+      setOwnerId(session?.user?.id ?? null);
+    });
 
     return () => {
       alive = false;
+      sub?.subscription?.unsubscribe?.();
     };
   }, []);
 
-  // 2) realtime listener
+  // 2) realtime listener (+ seed fetch)
   useEffect(() => {
+    // stop gammel listener hvis ownerId bliver null
     if (!ownerId) {
+      unsubRef.current?.();
+      unsubRef.current = null;
       setRows([]);
       return;
     }
 
-    setRows(null);
+    // seed fetch med det samme (så du ikke kun er afhængig af realtime)
+    reload({ silent: false });
 
     unsubRef.current?.();
     unsubRef.current = listenOwnerRequestsSafe(
@@ -210,39 +231,46 @@ export default function OwnerJobsScreen() {
         const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
         setRows(cleaned);
       },
-      () => setRows([])
+      (e) => {
+        // ✅ vigtig: ikke setRows([]) ved realtime fejl
+        console.warn("[OwnerJobs realtime]", e?.message || e);
+        reload({ silent: true });
+      }
     );
 
-    return () => unsubRef.current?.();
-  }, [ownerId]);
+    return () => {
+      unsubRef.current?.();
+      unsubRef.current = null;
+    };
+  }, [ownerId, reload]);
 
-  // 3) manual refresh
+  // ✅ 3) refresh hver gang skærmen får fokus (særligt efter “opret opgave”)
+  useFocusEffect(
+    useCallback(() => {
+      reload({ silent: true });
+    }, [reload])
+  );
+
+  // 4) manual refresh (pull)
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      if (ownerId) {
-        const list = await getRequestsByOwner(ownerId).catch(() => []);
-        const arr = Array.isArray(list) ? list : [];
-        const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
-        setRows(cleaned);
-      }
+      await reload({ silent: true });
     } finally {
       setTimeout(() => setRefreshing(false), 250);
     }
-  }, [ownerId]);
+  }, [reload]);
 
-  // 4) sort + filter (fjern reviewed + deleted)
+  // 5) sort + filter (fjern reviewed + deleted)
   const sorted = useMemo(() => {
     if (!Array.isArray(rows)) return null;
 
-    const keep = rows.filter(
-      (r) => normalizeStatus(r?.status) !== "deleted" && !isReviewed(r)
-    );
+    const keep = rows.filter((r) => normalizeStatus(r?.status) !== "deleted" && !isReviewed(r));
 
     keep.sort(
       (a, b) =>
-        Math.max(ts(b.updated_at), ts(b.acceptedAt), ts(b.created_at)) -
-        Math.max(ts(a.updated_at), ts(a.acceptedAt), ts(a.created_at))
+        Math.max(ts(b.updated_at), ts(b.accepted_at), ts(b.acceptedAt), ts(b.created_at)) -
+        Math.max(ts(a.updated_at), ts(a.accepted_at), ts(a.acceptedAt), ts(a.created_at))
     );
 
     return keep;
@@ -258,7 +286,7 @@ export default function OwnerJobsScreen() {
     [sorted]
   );
 
-  // 5) normalize til tiles
+  // 6) normalize til tiles
   const items = useMemo(() => {
     const list = tab === "open" ? openJobs : activeJobs;
 
@@ -272,11 +300,8 @@ export default function OwnerJobsScreen() {
 
         const budget = Number(job?.budget ?? NaN);
         const accepted = Number(job?.acceptedPrice ?? job?.accepted_price ?? NaN);
+        const priceLabel = Number.isFinite(accepted) && accepted > 0 ? DKK(accepted) : DKK(budget);
 
-        const priceLabel =
-          Number.isFinite(accepted) && accepted > 0 ? DKK(accepted) : DKK(budget);
-
-        // image (forsøg alle felt-navne)
         const imageUrl =
           job?.image_url ||
           job?.imageUrl ||
@@ -305,7 +330,7 @@ export default function OwnerJobsScreen() {
       .filter(Boolean);
   }, [tab, openJobs, activeJobs]);
 
-  // 6) grupper som mekaniker (kategori -> horizontal)
+  // 7) grupper
   const groups = useMemo(() => {
     const map = new Map();
 
@@ -334,12 +359,7 @@ export default function OwnerJobsScreen() {
 
   const goToPayment = useCallback(
     (job) => {
-      const providerId =
-        job?.acceptedProviderId ??
-        job?.accepted_provider_id ??
-        job?.provider_id ??
-        null;
-
+      const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
       const amount = Number(job?.acceptedPrice ?? job?.accepted_price ?? 0);
 
       if (!providerId || !Number.isFinite(amount) || amount <= 0) {
@@ -358,12 +378,7 @@ export default function OwnerJobsScreen() {
 
   const openReview = useCallback(
     (job) => {
-      const providerId =
-        job?.acceptedProviderId ??
-        job?.accepted_provider_id ??
-        job?.provider_id ??
-        null;
-
+      const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
       if (!providerId) return Alert.alert("Manglende info", "Mangler mekaniker på opgaven.");
 
       navigation.navigate("LeaveReview", {
