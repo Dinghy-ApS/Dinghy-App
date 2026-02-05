@@ -438,6 +438,14 @@ export default function App() {
                       }
                     />
 
+                    <Stack.Screen
+                      name="ProviderPersonalDetails"
+                      options={{ title: "Personlige detaljer" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderPersonalDetailsScreen").default
+                      }
+                    />
+
                     {/* ===== Shared ===== */}
                     <Stack.Screen
                       name="MapPicker"

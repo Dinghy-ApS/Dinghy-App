@@ -417,21 +417,6 @@ export default function JobDetailView({
                 </TouchableOpacity>
               ) : null}
 
-              <TouchableOpacity
-                onPress={() => Alert.alert("Del", "Del-knap kan kobles på senere.")}
-                style={styles.circleBtn}
-                activeOpacity={0.9}
-              >
-                <Ionicons name="share-outline" size={18} color={styles._iconText.color} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => Alert.alert("Favorit", "Favorit kan kobles på senere.")}
-                style={styles.circleBtn}
-                activeOpacity={0.9}
-              >
-                <Ionicons name="heart-outline" size={18} color={styles._iconText.color} />
-              </TouchableOpacity>
             </View>
           </View>
         </View>

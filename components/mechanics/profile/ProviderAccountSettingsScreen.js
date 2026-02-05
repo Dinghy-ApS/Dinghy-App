@@ -139,12 +139,10 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
         <MenuRow
           icon="user"
           title="Profiloplysninger"
-          subtitle="Navn og profilbillede"
-          onPress={() =>
-            Alert.alert("Kommer snart", "Her kan vi senere tilføje redigering af navn og profilbillede.")
-          }
-          disabled={loggingOut}
-        />
+          subtitle="Personlige detaljer"
+           onPress={() => navigation.navigate("ProviderPersonalDetails")}
+  disabled={loggingOut}
+/>
 
         <MenuRow
           icon="arrow-down-circle"
