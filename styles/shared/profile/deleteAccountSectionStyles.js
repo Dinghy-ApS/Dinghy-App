@@ -2,35 +2,35 @@
 import { StyleSheet } from "react-native";
 
 export default StyleSheet.create({
+  // Lille “farezone” wrapper uden tekst – bare så knappen ikke står helt nøgen
   container: {
     marginTop: 24,
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
   },
-  title: {
-    fontWeight: "800",
-    color: "#991B1B",
-    marginBottom: 6,
-  },
-  desc: {
-    color: "#7F1D1D",
-    marginBottom: 12,
-  },
+
   deleteBtn: {
-    backgroundColor: "#dc2626",
-    paddingVertical: 12,
-    borderRadius: 10,
+    backgroundColor: "#DC2626",
+    paddingVertical: 14,
+    borderRadius: 14,
     alignItems: "center",
+    justifyContent: "center",
+    minHeight: 52,
+    borderWidth: 1,
+    borderColor: "rgba(220,38,38,0.35)",
   },
-  deleteBtnLoading: {
-    backgroundColor: "#f87171",
+
+  deleteBtnPressed: {
     opacity: 0.9,
+    transform: [{ scale: 0.99 }],
   },
+
+  deleteBtnLoading: {
+    backgroundColor: "#F87171",
+    opacity: 0.95,
+  },
+
   deleteBtnText: {
     color: "#fff",
-    fontWeight: "800",
+    fontWeight: "900",
+    fontSize: 15,
   },
 });

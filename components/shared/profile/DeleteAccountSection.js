@@ -1,6 +1,6 @@
 // components/shared/DeleteAccountSection.js
 import React, { useCallback, useState } from "react";
-import { View, Text, Pressable, Alert, ActivityIndicator } from "react-native";
+import { View, Pressable, Alert, ActivityIndicator, Text } from "react-native";
 
 import styles from "../../../styles/shared/profile/deleteAccountSectionStyles";
 import { deleteAccountPermanently } from "../../../services/authService";
@@ -24,7 +24,8 @@ export default function DeleteAccountSection({ onDeleted, style }) {
       if (
         msg.toLowerCase().includes("jwt") ||
         msg.includes("401") ||
-        msg.toLowerCase().includes("not authorized")
+        msg.toLowerCase().includes("not authorized") ||
+        msg.toLowerCase().includes("unauthorized")
       ) {
         Alert.alert(
           "Log ind igen",
@@ -54,18 +55,17 @@ export default function DeleteAccountSection({ onDeleted, style }) {
 
   return (
     <View style={[styles.container, style]} accessibilityLabel="Farezone – slet konto">
-      <Text style={styles.title}>Faresone</Text>
-      <Text style={styles.desc}>
-        Sletning er permanent og kan ikke fortrydes. Alle dine data fjernes.
-      </Text>
-
       <Pressable
         onPress={confirmAndDelete}
         disabled={loading}
         accessibilityRole="button"
         accessibilityLabel="Slet konto permanent"
         testID="delete-account-button"
-        style={[styles.deleteBtn, loading && styles.deleteBtnLoading]}
+        style={({ pressed }) => [
+          styles.deleteBtn,
+          pressed && !loading && styles.deleteBtnPressed,
+          loading && styles.deleteBtnLoading,
+        ]}
       >
         {loading ? (
           <ActivityIndicator color="#fff" />

@@ -124,9 +124,6 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
         subtitle="Support, privatliv og vilkår"
         onPress={() => navigation.navigate("ProviderHelpLegal")}
       />
-
-      <Text style={styles.sectionTitle}>Faresone</Text>
-
       <DeleteAccountSection
         style={styles.deleteSectionSpacing}
         onDeleted={handleDeleted}
