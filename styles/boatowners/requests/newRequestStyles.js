@@ -247,27 +247,94 @@ export default StyleSheet.create({
   attachmentSub: { marginTop: 2, color: colors.muted, fontWeight: "700" },
   removeText: { color: "#EF4444", fontWeight: "900" },
 
-  /* Stepper */
-  progressWrap: { flexDirection: "row", alignItems: "center", marginBottom: 10, flexWrap: "wrap" },
-  progressItem: { flexDirection: "row", alignItems: "center", flexShrink: 1, marginRight: 8, marginBottom: 6 },
-  progressDot: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  progressDotActive: { borderColor: colors.primary },
-  progressDotDone: { backgroundColor: colors.primary, borderColor: colors.primary },
-  progressNumber: { color: colors.muted, fontWeight: "900" },
-  progressNumberActive: { color: colors.primary },
-  progressLabel: { marginHorizontal: 8, maxWidth: 140, color: colors.muted, fontWeight: "700" },
-  progressLabelActive: { color: colors.text, fontWeight: "900" },
-  progressLabelDone: { color: colors.text },
-  progressLine: { width: 18, height: 2, backgroundColor: colors.border },
+/* Stepper (pæn track + fill, stopper ved aktiv dot) */
+progressWrap: {
+  width: "100%",
+  marginBottom: 12,
+  paddingTop: 8,
+},
+
+// Track-linjen (grå) ligger bagved, fra center step1 -> center step4
+progressTrack: {
+  position: "absolute",
+  left: 16,              // = DOT_SIZE/2
+  right: 16,             // = DOT_SIZE/2
+  top: 22,               // justér så den rammer center af dot
+  height: 3,
+  borderRadius: 999,
+  backgroundColor: colors.border,
+},
+
+// Fill-linjen (blå) — width sættes dynamisk i JSX
+progressFill: {
+  position: "absolute",
+  left: 16,              // = DOT_SIZE/2
+  top: 22,
+  height: 3,
+  borderRadius: 999,
+  backgroundColor: colors.primary,
+},
+
+progressRow: {
+  flexDirection: "row",
+  alignItems: "flex-start",
+},
+
+progressItem: {
+  flex: 1,
+  minWidth: 0,
+  alignItems: "center",
+},
+
+progressDot: {
+  width: 32,             // DOT_SIZE
+  height: 32,
+  borderRadius: 16,
+  borderWidth: 2,
+  borderColor: colors.border,
+  backgroundColor: "#fff",
+  alignItems: "center",
+  justifyContent: "center",
+},
+
+progressDotActive: {
+  borderColor: colors.primary,
+  backgroundColor: "#fff",
+},
+
+progressDotDone: {
+  backgroundColor: colors.primary,
+  borderColor: colors.primary,
+},
+
+progressNumber: {
+  color: colors.muted,
+  fontWeight: "900",
+},
+
+progressNumberActive: {
+  color: colors.primary,
+},
+
+progressLabel: {
+  marginTop: 6,
+  textAlign: "center",
+  fontSize: 11,
+  lineHeight: 13,
+  color: colors.muted,
+  fontWeight: "800",
+  width: "100%",
+  paddingHorizontal: 2,
+},
+
+progressLabelActive: {
+  color: colors.text,
+  fontWeight: "900",
+},
+
+progressLabelDone: {
+  color: colors.text,
+},
 
   /* Summary */
   summaryItem: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginBottom: 8 },

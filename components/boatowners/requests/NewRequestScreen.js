@@ -151,6 +151,25 @@ export default function NewRequestScreen({ navigation, route }) {
   const steps = ["Placering & båd", "Service", "Budget & tid", "Detaljer"];
   const [step, setStep] = useState(0);
 
+    // -----------------------------
+  // Stepper (track + fill)
+  // -----------------------------
+  const DOT_SIZE = 32; // skal matche styles.progressDot width/height
+  const [stepperWidth, setStepperWidth] = useState(0);
+
+  const usableTrackWidth = useMemo(() => {
+    // Track går fra center af første dot til center af sidste dot
+    return Math.max(0, stepperWidth - DOT_SIZE);
+  }, [stepperWidth]);
+
+  const fillWidth = useMemo(() => {
+    if (steps.length <= 1) return 0;
+    const t = step / (steps.length - 1);
+    const w = usableTrackWidth * t;
+    return Math.min(usableTrackWidth, Math.max(0, w));
+  }, [step, steps.length, usableTrackWidth]);
+
+
   const scrollRef = useRef(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -628,18 +647,32 @@ export default function NewRequestScreen({ navigation, route }) {
           </View>
         </View>
 
-        {/* Stepper */}
-        <View style={styles.progressWrap}>
+      {/* Stepper */}
+      <View
+        style={styles.progressWrap}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w && w !== stepperWidth) setStepperWidth(w);
+        }}
+      >
+        {/* Track + fill bagved dots (pointerEvents så den ikke stjæler tryk) */}
+        <View pointerEvents="none" style={styles.progressTrack} />
+        <View pointerEvents="none" style={[styles.progressFill, { width: fillWidth }]} />
+
+        {/* Dots + labels */}
+        <View style={styles.progressRow}>
           {steps.map((title, idx) => {
             const done = idx < step;
             const active = idx === step;
+            const canJump = idx < step;
 
             return (
               <TouchableOpacity
                 key={title}
                 style={styles.progressItem}
-                activeOpacity={idx < step ? 0.7 : 1}
-                onPress={() => jumpBackTo(idx)}
+                activeOpacity={canJump ? 0.7 : 1}
+                onPress={() => canJump && jumpBackTo(idx)}
+                disabled={!canJump}
               >
                 <View
                   style={[
@@ -663,16 +696,15 @@ export default function NewRequestScreen({ navigation, route }) {
                     active && styles.progressLabelActive,
                     done && styles.progressLabelDone,
                   ]}
-                  numberOfLines={1}
+                  numberOfLines={2}
                 >
                   {title}
                 </Text>
-
-                {idx < steps.length - 1 && <View style={styles.progressLine} />}
               </TouchableOpacity>
             );
           })}
         </View>
+      </View>
 
         {/* STEP 1 */}
         {step === 0 && (
