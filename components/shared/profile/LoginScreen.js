@@ -161,21 +161,22 @@ export default function LoginScreen({ navigation }) {
     }
   };
 
-  const handleAppleLogin = async () => {
-    try {
-      setIsAppleSubmitting(true);
+const handleAppleLogin = async () => {
+  try {
+    setIsAppleSubmitting(true);
 
-      const ok = await signInWithAppleNative();
-      if (ok === false) return; // user cancelled
+    const ok = await signInWithAppleNative();
+    if (ok === false) return; // user cancelled
 
-      Alert.alert("Succes", "Du er logget ind!");
-    } catch (error) {
-      captureError(error);
-      Alert.alert("Apple login fejl", error?.message || "Noget gik galt. Prøv igen.");
-    } finally {
-      setIsAppleSubmitting(false);
-    }
-  };
+    // Ingen alert her – App.js router til CompleteProfile/Owner/Provider automatisk
+  } catch (error) {
+    captureError(error);
+    Alert.alert("Apple login fejl", error?.message || "Noget gik galt. Prøv igen.");
+  } finally {
+    setIsAppleSubmitting(false);
+  }
+};
+
 
   const showAppleButton =
     Platform.OS === "ios" &&

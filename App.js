@@ -65,13 +65,15 @@ export default function App() {
     // Kun den seneste må opdatere state.
     let runId = 0;
 
-    const buildUser = async (session) => {
-      if (!session?.user) return null;
+ const normalizeRole = (r) => (r === "owner" || r === "provider" ? r : null);
 
-      const u = session.user;
-      const role = await getUserRole(u.id);
-      return { ...u, role: role || null };
-    };
+const buildUser = async (session) => {
+  if (!session?.user) return null;
+
+  const u = session.user;
+  const role = normalizeRole(await getUserRole(u.id));
+  return { ...u, role };
+};
 
     const handleSession = async (session) => {
       const myRun = ++runId;
