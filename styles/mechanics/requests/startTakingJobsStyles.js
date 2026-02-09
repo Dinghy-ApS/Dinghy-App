@@ -1,3 +1,4 @@
+// styles/mechanics/requests/startTakingJobsStyles.js
 import { StyleSheet, Platform } from "react-native";
 
 const C = {
@@ -80,18 +81,21 @@ export default StyleSheet.create({
   stepTitle: { color: C.text, fontWeight: "900", fontSize: 15, marginBottom: 2 },
   stepDesc: { color: C.sub, fontWeight: "700", lineHeight: 18 },
 
-  stepEmoji: { fontSize: 22 },
+  // ✅ Feather icon container (erstatter emojis)
+  stepIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: C.blueSoft,
+    borderWidth: 1,
+    borderColor: C.blueSoftBorder,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
   stepDivider: {
     height: 1,
     backgroundColor: "#F3F4F6",
-  },
-
-  smallNote: {
-    textAlign: "center",
-    color: C.sub,
-    fontWeight: "700",
-    marginTop: 10,
   },
 
   /* Form layout */
@@ -206,4 +210,7 @@ export default StyleSheet.create({
 
   secondaryBtn: { alignItems: "center", paddingVertical: 12 },
   secondaryBtnText: { color: C.primary, fontWeight: "900" },
+
+  // ✅ token så vi kan bruge farven i component uden at importere C
+  _primary: { color: C.primary },
 });

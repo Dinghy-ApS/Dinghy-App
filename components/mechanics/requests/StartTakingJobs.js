@@ -15,6 +15,7 @@ import {
 import Slider from "@react-native-community/slider";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
+import { Feather } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import styles, { sliderColors } from "../../../styles/mechanics/requests/startTakingJobsStyles";
@@ -127,7 +128,6 @@ export default function StartTakingJobs({ navigation, route }) {
   /**
    * ✅ Kun på INTRO-siden:
    * X eller "Ikke nu" -> vis popup med Log ud
-   * (ingen ekstra popup bagefter)
    */
   const confirmExitIntro = useCallback(() => {
     if (saving) return;
@@ -158,7 +158,6 @@ export default function StartTakingJobs({ navigation, route }) {
       {
         cancelable: true,
         onDismiss: () => {
-          // Android back/outside dismiss
           exitAlertOpenRef.current = false;
         },
       }
@@ -248,7 +247,7 @@ export default function StartTakingJobs({ navigation, route }) {
           total={TOTAL_STEPS}
           title="Kom i gang som mekaniker"
           subtitle="Det tager under 2 minutter. Du kan altid ændre det senere."
-          onClose={confirmExitIntro} // ✅ popup med log ud (kun her)
+          onClose={confirmExitIntro}
           helpText="Har du spørgsmål?"
           onHelp={openHelp}
         />
@@ -257,51 +256,71 @@ export default function StartTakingJobs({ navigation, route }) {
           <View style={styles.introStepsCard}>
             <Text style={styles.introBigTitle}>Sådan starter du</Text>
 
+            {/* STEP 1 */}
             <View style={styles.stepRow}>
               <View style={styles.stepNum}>
                 <Text style={styles.stepNumText}>1</Text>
               </View>
+
               <View style={styles.stepTextWrap}>
                 <Text style={styles.stepTitle}>Vælg dit område</Text>
-                <Text style={styles.stepDesc}>Fortæl hvor du arbejder fra og hvor langt du vil køre.</Text>
+                <Text style={styles.stepDesc}>
+                  Fortæl hvor du arbejder fra og hvor langt du vil køre.
+                </Text>
               </View>
-              <Text style={styles.stepEmoji}>📍</Text>
+
+              <View style={styles.stepIcon}>
+                <Feather name="map-pin" size={18} color={styles._primary.color} />
+              </View>
             </View>
 
             <View style={styles.stepDivider} />
 
+            {/* STEP 2 */}
             <View style={styles.stepRow}>
               <View style={styles.stepNum}>
                 <Text style={styles.stepNumText}>2</Text>
               </View>
+
               <View style={styles.stepTextWrap}>
                 <Text style={styles.stepTitle}>Vælg dine ydelser</Text>
                 <Text style={styles.stepDesc}>Gør det nemt for kunder at finde dig.</Text>
               </View>
-              <Text style={styles.stepEmoji}>🧰</Text>
+
+              <View style={styles.stepIcon}>
+                <Feather name="tool" size={18} color={styles._primary.color} />
+              </View>
             </View>
 
             <View style={styles.stepDivider} />
 
+            {/* STEP 3 */}
             <View style={styles.stepRow}>
               <View style={styles.stepNum}>
                 <Text style={styles.stepNumText}>3</Text>
               </View>
+
               <View style={styles.stepTextWrap}>
                 <Text style={styles.stepTitle}>Gå live</Text>
                 <Text style={styles.stepDesc}>Når du er klar, kan du begynde at tage opgaver.</Text>
               </View>
-              <Text style={styles.stepEmoji}>✅</Text>
+
+              <View style={styles.stepIcon}>
+                <Feather name="check-circle" size={18} color={styles._primary.color} />
+              </View>
             </View>
           </View>
 
           <View style={{ height: 14 }} />
 
           <TouchableOpacity onPress={onStart} style={styles.primaryBtn} disabled={saving}>
-            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Kom i gang</Text>}
+            {saving ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.primaryBtnText}>Kom i gang</Text>
+            )}
           </TouchableOpacity>
 
-          {/* ✅ Samme popup her */}
           <TouchableOpacity onPress={confirmExitIntro} style={styles.secondaryBtn} disabled={saving}>
             <Text style={styles.secondaryBtnText}>Ikke nu</Text>
           </TouchableOpacity>
@@ -315,13 +334,16 @@ export default function StartTakingJobs({ navigation, route }) {
   ========================= */
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         <OnboardingHeader
           step={1}
           total={TOTAL_STEPS}
           title="Hvor kan du udføre opgaver?"
           subtitle="Vælg din base og rejseafstand."
-          onClose={closeFlow} // ❌ ingen logout popup her
+          onClose={closeFlow}
           helpText="Har du spørgsmål?"
           onHelp={openHelp}
         />
@@ -354,7 +376,9 @@ export default function StartTakingJobs({ navigation, route }) {
             </View>
 
             <TouchableOpacity onPress={openMap} style={styles.mapBtn} disabled={saving}>
-              <Text style={styles.mapBtnText}>{picked ? "Redigér placering på kort" : "Vælg på kort"}</Text>
+              <Text style={styles.mapBtnText}>
+                {picked ? "Redigér placering på kort" : "Vælg på kort"}
+              </Text>
             </TouchableOpacity>
 
             {(picked?.label || address) ? (
@@ -410,7 +434,9 @@ export default function StartTakingJobs({ navigation, route }) {
                     disabled={saving}
                     activeOpacity={0.85}
                   >
-                    <Text style={[styles.presetPillText, on && styles.presetPillTextOn]}>{v} km</Text>
+                    <Text style={[styles.presetPillText, on && styles.presetPillTextOn]}>
+                      {v} km
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
@@ -419,7 +445,11 @@ export default function StartTakingJobs({ navigation, route }) {
 
           <View style={{ height: 16 }} />
 
-          <TouchableOpacity onPress={onNext} disabled={saving} style={[styles.primaryBtn, saving && { opacity: 0.7 }]}>
+          <TouchableOpacity
+            onPress={onNext}
+            disabled={saving}
+            style={[styles.primaryBtn, saving && { opacity: 0.7 }]}
+          >
             {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Næste</Text>}
           </TouchableOpacity>
 

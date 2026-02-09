@@ -1,111 +1,315 @@
-// /styles/mechanics/onboarding/onboardingHelpStyles.js
+// styles/mechanics/requests/chooseWorkStyles.js
 import { StyleSheet, Platform } from "react-native";
 
 const C = {
   bg: "#F3F4F6",
-  card: "#FFFFFF",
-  text: "#111827",
-  muted: "#6B7280",
-  border: "#E5E7EB",
+  surface: "#FFFFFF",
+  border: "rgba(15, 23, 42, 0.08)",
+  text: "#0F172A",
+  muted: "#64748B",
+  sub: "#334155",
+
   primary: "#0A84FF",
-  blueSoft: "#EEF6FF",
-  blueSoftBorder: "#D7E9FF",
+  primarySoft: "#EEF6FF",
+  primarySoftBorder: "#D7E9FF",
 };
 
-const S = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
+export default StyleSheet.create({
+  container: { flex: 1, backgroundColor: C.bg },
 
-  content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18 },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 10,
+  },
 
-  card: {
-    backgroundColor: C.card,
+  /* Loading */
+  loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loadingText: { color: C.muted, marginTop: 8, fontWeight: "700" },
+
+  /* Search */
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: C.surface,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === "ios" ? 11 : 9,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 22,
-    padding: 16,
+    gap: 10,
+  },
+
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: C.text,
+    paddingVertical: 0,
+    fontWeight: "700",
+  },
+
+  clearBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(15, 23, 42, 0.04)",
+  },
+
+  /* Toolbar row */
+  toolbarRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 10,
+  },
+
+  toolbarPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+
+  toolbarPillPrimary: {
+    backgroundColor: C.primarySoft,
+    borderColor: C.primarySoftBorder,
+  },
+
+  toolbarPillText: {
+    fontWeight: "900",
+    color: C.sub,
+  },
+
+  toolbarPillTextPrimary: {
+    color: C.primary,
+  },
+
+  /* List */
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 160,
+  },
+
+  /* Category card */
+  categoryCard: {
+    backgroundColor: C.surface,
+    borderRadius: 18,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: C.border,
     ...Platform.select({
       ios: {
         shadowColor: "#000",
         shadowOpacity: 0.06,
         shadowRadius: 14,
-        shadowOffset: { width: 0, height: 8 },
+        shadowOffset: { width: 0, height: 6 },
       },
       android: { elevation: 2 },
       default: {},
     }),
   },
 
-  cardTitle: { fontSize: 16, fontWeight: "900", color: C.text, marginBottom: 6 },
-  cardSub: { color: C.muted, fontWeight: "700", lineHeight: 18 },
+  categoryHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
 
-  divider: { height: 1, backgroundColor: "#F3F4F6", marginVertical: 14 },
+  categoryLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flex: 1,
+    paddingRight: 10,
+  },
 
-  row: {
+  iconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: C.primarySoft,
+    borderWidth: 1,
+    borderColor: C.primarySoftBorder,
+  },
+
+  categoryTitle: { fontSize: 15, fontWeight: "900", color: C.text },
+  categorySub: { marginTop: 2, color: C.muted, fontWeight: "700", fontSize: 12 },
+
+  categoryRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+  categoryCount: { color: C.muted, fontWeight: "900" },
+
+  categoryActions: { marginTop: 10, marginBottom: 6, flexDirection: "row" },
+
+  smallBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: "rgba(15, 23, 42, 0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.06)",
+  },
+  smallBtnOn: {
+    backgroundColor: C.primarySoft,
+    borderColor: C.primarySoftBorder,
+  },
+  smallBtnText: { color: C.sub, fontWeight: "900" },
+  smallBtnTextOn: { color: C.primary },
+
+  subCategoryBlock: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(15, 23, 42, 0.06)",
+  },
+  subHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  subHeader: { fontWeight: "900", color: C.text },
+  subSmallBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(15, 23, 42, 0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.06)",
+  },
+  subSmallBtnText: { color: C.sub, fontWeight: "900", fontSize: 12 },
+
+  /* Leaf rows */
+  leafRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 12,
-    marginBottom: 6,
-  },
-
-  rowLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1, paddingRight: 10 },
-
-  iconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 18,
-    backgroundColor: C.blueSoft,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: C.blueSoftBorder,
+  },
+  leafRowOn: {
+    backgroundColor: "rgba(10, 132, 255, 0.06)",
+    borderColor: "rgba(10, 132, 255, 0.18)",
+  },
+  leafRowOff: { backgroundColor: "#FFFFFF", borderColor: "rgba(15, 23, 42, 0.08)" },
+  leafText: { color: C.text, fontWeight: "700" },
+
+  checkPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
+  },
+  checkPillOn: {
+    backgroundColor: C.primarySoft,
+    borderColor: C.primarySoftBorder,
+  },
+  checkPillOff: {
+    backgroundColor: "rgba(15, 23, 42, 0.03)",
+    borderColor: "rgba(15, 23, 42, 0.08)",
   },
 
-  rowTitle: { fontSize: 15, fontWeight: "900", color: C.text },
-  rowSub: { marginTop: 2, color: C.muted, fontWeight: "700", lineHeight: 18 },
+  /* Bottom bar */
+  bottomBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: Platform.OS === "ios" ? 24 : 14,
+    backgroundColor: "rgba(243, 244, 246, 0.96)",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(15, 23, 42, 0.08)",
+  },
 
-  tipCard: {
-    marginTop: 12,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 22,
-    padding: 14,
+  bottomLeft: { alignItems: "center", marginBottom: 10 },
+  selectedInfo: { textAlign: "center", color: C.muted, fontWeight: "900" },
+
+  doneButton: {
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
+    paddingVertical: 14,
+    borderRadius: 16,
     alignItems: "center",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.04,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 6 },
-      },
-      android: { elevation: 1 },
-      default: {},
-    }),
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  doneButtonEnabled: { backgroundColor: C.primary },
+  doneButtonDisabled: { backgroundColor: "rgba(148, 163, 184, 1)" },
+  doneButtonText: { color: "white", fontWeight: "900", fontSize: 16 },
+
+  cancelButton: { alignItems: "center", paddingVertical: 10, marginBottom: 8 },
+  cancelButtonText: { color: C.sub, fontWeight: "800" },
+
+  /* Success overlay */
+  successOverlay: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(15, 23, 42, 0.35)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
   },
 
-  tipIcon: {
+  successCard: {
+    width: "100%",
+    maxWidth: 440,
+    backgroundColor: "#fff",
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.10)",
+  },
+
+  successIcon: {
     width: 44,
     height: 44,
     borderRadius: 18,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: C.primarySoft,
     borderWidth: 1,
-    borderColor: C.border,
+    borderColor: C.primarySoftBorder,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 10,
+    alignSelf: "center",
   },
-  tipEmoji: { fontSize: 18 },
 
-  tipTitle: { fontWeight: "900", color: C.text, marginBottom: 2 },
-  tipText: { color: C.muted, fontWeight: "700", lineHeight: 18 },
+  successTitle: { textAlign: "center", fontWeight: "900", fontSize: 18, color: C.text },
+  successSub: {
+    textAlign: "center",
+    marginTop: 6,
+    color: C.muted,
+    fontWeight: "700",
+    lineHeight: 18,
+    marginBottom: 14,
+  },
 
-  secondaryBtn: { alignItems: "center", paddingVertical: 14, marginTop: 10 },
-  secondaryBtnText: { color: C.primary, fontWeight: "900" },
+  successBtn: {
+    backgroundColor: C.primary,
+    paddingVertical: 14,
+    borderRadius: 16,
+    alignItems: "center",
+  },
+  successBtnText: { color: "#fff", fontWeight: "900", fontSize: 15 },
 
-  // Small “exports” for the screen to use colors without re-importing C
-  __C: C,
+  successSecondary: { alignItems: "center", paddingVertical: 12 },
+  successSecondaryText: { color: C.primary, fontWeight: "900" },
 });
-
-export default S;

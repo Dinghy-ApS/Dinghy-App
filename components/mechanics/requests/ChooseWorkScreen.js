@@ -1,3 +1,4 @@
+// components/mechanics/requests/ChooseWorkScreen.js
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   View,
@@ -13,17 +14,24 @@ import {
   SafeAreaView,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Feather } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/mechanics/requests/chooseWorkStyles";
 import { getAvailableServices, saveProviderServices } from "../../../services/providersService";
-import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
+
+// ✅ KORREKT STI (du ligger i components/mechanics/requests)
+import OnboardingHeader from "../onboarding/OnboardingHeader";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
 const STORAGE_KEY = "hh.servicesSelection";
+
+// Feather-farver (undgår styles._primary/_muted crash)
+const COLOR_PRIMARY = "#0A84FF";
+const COLOR_MUTED = "#64748B";
 
 /* =========================
    Helpers
@@ -99,15 +107,16 @@ function normalizeCatalogShape(data) {
   ];
 }
 
-function iconForCategory(name) {
+/** ✅ Feather ikon pr. kategori (ingen emojis) */
+function iconForCategoryFeather(name) {
   const n = String(name || "").toLowerCase();
-  if (n.includes("motor")) return "⚙️";
-  if (n.includes("skrog")) return "🛟";
-  if (n.includes("el")) return "🔌";
-  if (n.includes("rig") || n.includes("sejl")) return "⛵️";
-  if (n.includes("vinter")) return "❄️";
-  if (n.includes("vand") || n.includes("gas")) return "🚿";
-  return "🧰";
+  if (n.includes("motor")) return "settings";
+  if (n.includes("skrog")) return "shield";
+  if (n.includes("el")) return "zap";
+  if (n.includes("rig") || n.includes("sejl")) return "wind";
+  if (n.includes("vinter")) return "cloud-snow";
+  if (n.includes("vand") || n.includes("gas")) return "droplet";
+  return "tool";
 }
 
 /* =========================
@@ -175,10 +184,7 @@ export default function ChooseWorkScreen({ navigation }) {
     };
   }, []);
 
-  const leaves = useMemo(() => flattenLeaves(catalog), [catalog]); // eslint-disable-line no-unused-vars
-
   const selectedCount = useMemo(() => Object.values(selected).filter(Boolean).length, [selected]);
-
   const anyExpanded = useMemo(() => Object.values(expanded).some(Boolean), [expanded]);
 
   const onToggleLeaf = useCallback((leafId) => {
@@ -213,7 +219,6 @@ export default function ChooseWorkScreen({ navigation }) {
   const toggleExpandAll = useCallback(() => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
-    // Hvis noget er udfoldet -> fold alle, ellers udfold alle
     const next = {};
     const open = !anyExpanded;
 
@@ -273,13 +278,12 @@ export default function ChooseWorkScreen({ navigation }) {
         onPress={() => onToggleLeaf(leaf.id)}
         style={[styles.leafRow, on ? styles.leafRowOn : styles.leafRowOff]}
         activeOpacity={0.85}
+        disabled={saving}
       >
         <Text style={styles.leafText}>{leaf.name}</Text>
 
         <View style={[styles.checkPill, on ? styles.checkPillOn : styles.checkPillOff]}>
-          <Text style={[styles.checkIcon, on ? styles.checkIconOn : styles.checkIconOff]}>
-            {on ? "✓" : "+"}
-          </Text>
+          <Feather name={on ? "check" : "plus"} size={16} color={on ? COLOR_PRIMARY : COLOR_MUTED} />
         </View>
       </TouchableOpacity>
     );
@@ -290,20 +294,28 @@ export default function ChooseWorkScreen({ navigation }) {
     const chosenInCat = leafIds.filter((id) => selected[id]).length;
     const allOn = leafIds.length > 0 && chosenInCat === leafIds.length;
 
+    const iconName = iconForCategoryFeather(cat.name);
+
     return (
       <View style={styles.categoryCard}>
         <TouchableOpacity
           onPress={() => onToggleCategory(cat)}
           style={styles.categoryHeader}
           activeOpacity={0.85}
+          disabled={saving}
         >
           <View style={styles.categoryLeft}>
             <View style={styles.iconBox}>
-              <Text style={styles.iconEmoji}>{iconForCategory(cat.name)}</Text>
+              <Feather name={iconName} size={18} color={COLOR_PRIMARY} />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.categoryTitle}>{cat.name}</Text>
-              <Text style={styles.categorySub}>Vælg det du kan hjælpe med</Text>
+
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.categoryTitle} numberOfLines={1}>
+                {cat.name}
+              </Text>
+              <Text style={styles.categorySub} numberOfLines={1}>
+                Vælg det du kan hjælpe med
+              </Text>
             </View>
           </View>
 
@@ -311,7 +323,12 @@ export default function ChooseWorkScreen({ navigation }) {
             <Text style={styles.categoryCount}>
               {chosenInCat}/{leafIds.length}
             </Text>
-            <Text style={styles.chevron}>{expanded[cat.id] ? "▾" : "▸"}</Text>
+
+            <Feather
+              name={expanded[cat.id] ? "chevron-down" : "chevron-right"}
+              size={18}
+              color={COLOR_MUTED}
+            />
           </View>
         </TouchableOpacity>
 
@@ -320,6 +337,7 @@ export default function ChooseWorkScreen({ navigation }) {
             onPress={() => onSelectCategoryAll(cat)}
             style={[styles.smallBtn, allOn && styles.smallBtnOn]}
             activeOpacity={0.85}
+            disabled={saving}
           >
             <Text style={[styles.smallBtnText, allOn && styles.smallBtnTextOn]}>
               {allOn ? "Fravælg alle" : "Vælg alle"}
@@ -337,6 +355,7 @@ export default function ChooseWorkScreen({ navigation }) {
                     onPress={() => onSelectCategoryAll(node)}
                     style={styles.subSmallBtn}
                     activeOpacity={0.85}
+                    disabled={saving}
                   >
                     <Text style={styles.subSmallBtnText}>Vælg alle</Text>
                   </TouchableOpacity>
@@ -361,35 +380,38 @@ export default function ChooseWorkScreen({ navigation }) {
         onClose={() => navigation.navigate("StartTakingJobs")}
         helpText="Har du spørgsmål?"
         onHelp={() =>
-  navigation.navigate("OnboardingHelp", {
-    supportEmail: "support@harborhub.me",
-    guideUrl: "https://www.harborhub.me/",
-  })
-}
-
+          navigation.navigate("OnboardingHelp", {
+            supportEmail: "support@harborhub.me",
+            guideUrl: "https://www.harborhub.me/",
+          })
+        }
       />
 
       <View style={styles.header}>
         <View style={styles.searchRow}>
+          <Feather name="search" size={18} color={COLOR_MUTED} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Søg fx 'motor', 'polering'…"
+            placeholderTextColor="rgba(15,23,42,0.45)"
             style={styles.searchInput}
             returnKeyType="search"
+            editable={!saving}
           />
+
           {!!query && (
             <TouchableOpacity
               onPress={() => setQuery("")}
               style={styles.clearBtn}
               activeOpacity={0.85}
+              disabled={saving}
             >
-              <Text style={styles.clearBtnText}>✕</Text>
+              <Feather name="x" size={18} color={COLOR_MUTED} />
             </TouchableOpacity>
           )}
         </View>
 
-        {/* 👇 Ny “toolbar”-row: Udfold/Fold + Ryd alle (så Ryd alle ikke står alene) */}
         <View style={styles.toolbarRow}>
           <TouchableOpacity
             onPress={toggleExpandAll}
@@ -397,6 +419,7 @@ export default function ChooseWorkScreen({ navigation }) {
             disabled={saving}
             activeOpacity={0.85}
           >
+            <Feather name={anyExpanded ? "minimize-2" : "maximize-2"} size={16} color={COLOR_PRIMARY} />
             <Text style={[styles.toolbarPillText, styles.toolbarPillTextPrimary]}>
               {anyExpanded ? "Fold alle" : "Udfold alle"}
             </Text>
@@ -408,6 +431,7 @@ export default function ChooseWorkScreen({ navigation }) {
             disabled={saving}
             activeOpacity={0.85}
           >
+            <Feather name="trash-2" size={16} color={COLOR_MUTED} />
             <Text style={styles.toolbarPillText}>Ryd alle</Text>
           </TouchableOpacity>
         </View>
@@ -419,27 +443,32 @@ export default function ChooseWorkScreen({ navigation }) {
         renderItem={renderCategory}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       />
 
       <View style={styles.bottomBar}>
-        <Text style={styles.selectedInfo}>
-          {selectedCount === 0 ? "Ingen valgt" : `${selectedCount} valgt`}
-        </Text>
+        <View style={styles.bottomLeft}>
+          <Text style={styles.selectedInfo}>
+            {selectedCount === 0 ? "Ingen valgt" : `${selectedCount} valgt`}
+          </Text>
+        </View>
 
         <TouchableOpacity
           onPress={onDone}
           disabled={selectedCount === 0 || saving}
           style={[
             styles.doneButton,
-            selectedCount === 0 || saving
-              ? styles.doneButtonDisabled
-              : styles.doneButtonEnabled,
+            selectedCount === 0 || saving ? styles.doneButtonDisabled : styles.doneButtonEnabled,
           ]}
+          activeOpacity={0.85}
         >
           {saving ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.doneButtonText}>Færdig</Text>
+            <>
+              <Feather name="check" size={18} color="#fff" />
+              <Text style={styles.doneButtonText}>Færdig</Text>
+            </>
           )}
         </TouchableOpacity>
 
@@ -447,6 +476,7 @@ export default function ChooseWorkScreen({ navigation }) {
           onPress={() => navigation.navigate("StartTakingJobs")}
           style={styles.cancelButton}
           disabled={saving}
+          activeOpacity={0.85}
         >
           <Text style={styles.cancelButtonText}>Tilbage</Text>
         </TouchableOpacity>
@@ -456,19 +486,13 @@ export default function ChooseWorkScreen({ navigation }) {
         <View style={styles.successOverlay}>
           <View style={styles.successCard}>
             <View style={styles.successIcon}>
-              <Text style={styles.successIconText}>✅</Text>
+              <Feather name="check-circle" size={22} color={COLOR_PRIMARY} />
             </View>
 
             <Text style={styles.successTitle}>Du er klar!</Text>
-            <Text style={styles.successSub}>
-              Din profil er sat op. Du kan nu begynde at tage opgaver.
-            </Text>
+            <Text style={styles.successSub}>Din profil er sat op. Du kan nu begynde at tage opgaver.</Text>
 
-            <TouchableOpacity
-              onPress={finishToProviderRoot}
-              style={styles.successBtn}
-              activeOpacity={0.9}
-            >
+            <TouchableOpacity onPress={finishToProviderRoot} style={styles.successBtn} activeOpacity={0.9}>
               <Text style={styles.successBtnText}>Se opgaver</Text>
             </TouchableOpacity>
 
