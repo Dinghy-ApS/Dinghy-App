@@ -179,9 +179,10 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
 
         <TextInput
           style={styles.input}
-          placeholder="Bådnavn"
-          value={name}
-          onChangeText={setName}
+          placeholder="Navn på båden"
+          placeholderTextColor="#9CA3AF"
+          value={(name ?? "").replace(/\s+/g, " ")} // eller bare (name ?? "")
+          onChangeText={(t) => setName(t)}          // behold som normalt
           editable={!saving}
         />
         <TextInput
@@ -192,7 +193,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
           editable={!saving}
         />
 
-        <View style={styles.row}>
+        <View style={styles.typeRow}>
           <TouchableOpacity
             style={[
               styles.typeBtn,
@@ -279,8 +280,8 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
           editable={!saving}
         />
 
-        <View style={styles.row}>
-          <Text style={{ flex: 1 }}>Frihavns mærke?</Text>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>Frihavns mærke?</Text>
           <Switch value={freeHarbor} onValueChange={setFreeHarbor} disabled={saving} />
         </View>
 
@@ -304,7 +305,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
       {/* ✅ Success modal */}
       <Modal visible={successVisible} transparent animationType="fade" onRequestClose={closeAndGoBack}>
         <Pressable style={styles.modalBackdrop} onPress={closeAndGoBack}>
-          <Pressable style={styles.modalCard} onPress={() => {}}>
+          <Pressable style={styles.modalCard} onPress={() => { }}>
             <View style={styles.modalBadge}>
               <Text style={styles.modalBadgeText}>✓</Text>
             </View>

@@ -1,220 +1,263 @@
-// styles/boatowners/boatFormStyles.js
-import { StyleSheet } from "react-native";
- 
-/* Rolig palet */
+// styles/boatowners/profile/boatFormStyles.js
+import { StyleSheet, Platform } from "react-native";
+
+/* Airbnb-ish palette */
 const C = {
-  primary: "#0a84ff",
-  primaryDark: "#0a84ff",
-  bg: "#F8FAFC",
+  bg: "#F6F7FB",
   surface: "#FFFFFF",
-  border: "#b4b5b8ff",
-  soft: "#F3F4F6",
-  text: "#0B1220",
-  muted: "#606776ff",
+  border: "rgba(15, 23, 42, 0.10)",
+  borderSoft: "rgba(15, 23, 42, 0.06)",
+
+  text: "#0F172A",
+  muted: "#64748B",
+  sub: "#334155",
+
+  primary: "#0A84FF",
+  primarySoft: "#EEF6FF",
+  primarySoftBorder: "#D7E9FF",
+
+  danger: "#EF4444",
 };
- 
-/* Spacing-skala (nem at tweake) */
+
+/* Spacing */
 const S = {
-  pagePadH: 20,
-  pagePadV: 20,
-  cardPad: 20,
-  fieldGap: 13,          // afstand mellem enkeltfelter
-  rowGap: 20,            // afstand mellem to felter i en række
-  sectionGap: 20,        // afstand før/efter sektioner
-  typeGap: 16,           // mellem Sejlbåd/Motorbåd
-  footerTop: 26,         // luft før knappen
+  pagePadH: 16,
+  pagePadV: 12,
+  cardPad: 14,
+  gap: 12,
 };
- 
+
 export default StyleSheet.create({
-  /* Skærm & container */
   screen: { flex: 1, backgroundColor: C.bg },
+
   container: {
     paddingHorizontal: S.pagePadH,
     paddingTop: S.pagePadV,
-    paddingBottom: S.pagePadV + 8,
+    paddingBottom: 28,
   },
- 
-  /* Card omkring formularen */
-  formCard: {
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 12,
-    padding: S.cardPad,
-  },
- 
-  /* Titel */
+
   title: {
-    fontSize: 26,
-    fontWeight: "800",
-    letterSpacing: -0.2,
+    fontSize: 28,
+    fontWeight: "900",
+    letterSpacing: -0.4,
     color: C.text,
-    marginBottom: S.sectionGap,
+    marginBottom: 12,
   },
- 
-  /* Felter */
-  field: { marginBottom: S.fieldGap }, // brug denne wrapper rundt om hvert input
- 
+
+  /* -------- Inputs -------- */
   input: {
+    backgroundColor: C.surface,
     borderWidth: 1,
     borderColor: C.border,
-    backgroundColor: C.surface,
-    paddingVertical: 12,
+    borderRadius: 16,
     paddingHorizontal: 14,
-    borderRadius: 12,
+    paddingVertical: Platform.OS === "ios" ? 14 : 12,
     fontSize: 16,
-    // fallback hvis du ikke bruger <View style={styles.field}>
-    marginBottom: S.fieldGap,
+    fontWeight: "700",
+    color: C.text,
+    marginBottom: S.gap,
+
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.04,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 6 },
+      },
+      android: { elevation: 1 },
+      default: {},
+    }),
   },
-  inputFocus: { borderColor: C.primary },
-  inputDisabled: { backgroundColor: C.soft, color: "#9CA3AF" },
- 
-  /* Række til to felter */
+
+  /* -------- 2 columns row (optional) -------- */
   row: {
     flexDirection: "row",
-    gap: S.rowGap,
-    marginBottom: S.fieldGap, // ekstra luft efter rækker
+    gap: 12,
+    marginBottom: S.gap,
   },
   col: { flex: 1 },
- 
-  /* Bådtype: mere luft og klassisk */
+
+  /* -------- Type selector -------- */
   typeRow: {
     flexDirection: "row",
-    gap: S.typeGap,           // 👉 tydelig afstand mellem knapperne
-    marginBottom: S.sectionGap,
-    marginTop: 4,
+    gap: 12,
+    marginBottom: S.gap,
+    marginTop: 2,
   },
+
   typeBtn: {
     flex: 1,
+    borderRadius: 16,
+    paddingVertical: 14,
     alignItems: "center",
-    paddingVertical: 12,
-    borderRadius: 10,
+    justifyContent: "center",
     borderWidth: 1,
   },
-  typeBtnActive: { backgroundColor: C.primary, borderColor: C.primary },
-  typeBtnInactive: { backgroundColor: C.soft, borderColor: C.border },
-  typeBtnText: { fontWeight: "700", fontSize: 15 },
+
+  typeBtnActive: {
+    backgroundColor: C.primary,
+    borderColor: C.primary,
+  },
+
+  typeBtnInactive: {
+    backgroundColor: C.surface,
+    borderColor: C.border,
+  },
+
+  typeBtnText: {
+    fontWeight: "900",
+    fontSize: 15,
+  },
+
   typeBtnTextActive: { color: "#FFFFFF" },
-  typeBtnTextInactive: { color: "#3c4553ff" },
- 
-  /* Switch-række */
+  typeBtnTextInactive: { color: C.text },
+
+  /* -------- Switch row -------- */
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: S.sectionGap - 6,
-    marginBottom: S.fieldGap - 6,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginTop: 2,
+    marginBottom: 16,
+
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.03,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 6 },
+      },
+      android: { elevation: 1 },
+      default: {},
+    }),
   },
-  switchLabel: { fontSize: 16, color: C.text, fontWeight: "600" },
- 
-  /* Divider (hvis du vil sektionere) */
-  divider: { height: 1, backgroundColor: C.border, marginVertical: S.sectionGap },
- 
-  /* Footer med ekstra luft før knappen */
-  footerBar: {
-    paddingHorizontal: S.pagePadH,
-    paddingTop: S.footerTop, // 👉 mere luft til knappen
-    paddingBottom: 14,
+
+  switchLabel: {
+    color: C.text,
+    fontWeight: "700",
+    fontSize: 15,
   },
- 
-  /* Gem-knap – klassisk og rolig */
+
+  /* -------- Save button -------- */
   saveBtn: {
     backgroundColor: C.primary,
+    borderRadius: 18,
     paddingVertical: 16,
-    borderRadius: 14,
     alignItems: "center",
+    justifyContent: "center",
+    marginTop: 6,
   },
-  saveBtnPressed: { backgroundColor: C.primaryDark },
-  saveBtnText: {
-    color: "#FFFFFF",
-    fontWeight: "800",
-    fontSize: 17,
-    letterSpacing: 0.2,
-  },
-saveBtnDisabled: { opacity: 0.75 },
+
+  saveBtnDisabled: { opacity: 0.75 },
+
   saveBtnInner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
 
+  saveBtnText: {
+    color: "#FFFFFF",
+    fontWeight: "900",
+    fontSize: 16,
+    letterSpacing: 0.2,
+  },
+
   /* ---------- Success modal ---------- */
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(11, 18, 32, 0.35)",
+    backgroundColor: "rgba(15, 23, 42, 0.35)",
     alignItems: "center",
     justifyContent: "center",
-    padding: 22,
+    padding: 20,
   },
+
   modalCard: {
     width: "100%",
     maxWidth: 420,
     backgroundColor: "#FFFFFF",
-    borderRadius: 18,
-    paddingVertical: 18,
-    paddingHorizontal: 18,
+    borderRadius: 22,
+    padding: 16,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: "rgba(15, 23, 42, 0.10)",
   },
+
   modalBadge: {
     width: 54,
     height: 54,
-    borderRadius: 16,
-    backgroundColor: "rgba(22, 94, 139, 0.10)",
+    borderRadius: 18,
+    backgroundColor: C.primarySoft,
+    borderWidth: 1,
+    borderColor: C.primarySoftBorder,
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "center",
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "rgba(22, 94, 139, 0.20)",
+    marginBottom: 10,
   },
+
   modalBadgeText: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: "900",
-    color: "#165E8B",
+    color: C.primary,
   },
+
   modalTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "900",
-    color: "#0B1220",
+    color: C.text,
     textAlign: "center",
     marginBottom: 6,
   },
+
   modalSubtitle: {
     fontSize: 14,
-    color: "#606776ff",
+    color: C.muted,
     textAlign: "center",
     lineHeight: 20,
+    fontWeight: "700",
     marginBottom: 14,
   },
+
   modalBtnRow: {
     flexDirection: "row",
     gap: 10,
-    marginTop: 6,
+    marginTop: 4,
   },
+
   modalPrimaryBtn: {
     flex: 1,
-    backgroundColor: "#165E8B",
+    backgroundColor: C.primary,
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: "center",
+    justifyContent: "center",
   },
+
   modalPrimaryText: {
     color: "#FFFFFF",
     fontWeight: "900",
     fontSize: 15,
   },
+
   modalSecondaryBtn: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: "center",
+    backgroundColor: "rgba(15, 23, 42, 0.04)",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: C.borderSoft,
+    paddingVertical: 12,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
   },
+
   modalSecondaryText: {
-    color: "#0B1220",
+    color: C.text,
     fontWeight: "900",
     fontSize: 15,
   },
