@@ -141,7 +141,7 @@ export default StyleSheet.create({
   switchLabel: {
     color: C.text,
     fontWeight: "700",
-    fontSize: 15,
+    fontSize: 16,
   },
 
   /* -------- Save button -------- */
