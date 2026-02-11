@@ -333,7 +333,17 @@ export default function NewRequestScreen({ navigation, route }) {
   }, [leaves, serviceQuery]);
 
   const onPickService = (leaf) => {
-    setServiceType(leaf.id);
+    const id = String(leaf.id);
+  
+    // Hvis man trykker på den samme igen -> fjern valg
+    if (serviceType === id) {
+      setServiceType("");
+      setServiceName("");
+      return;
+    }
+  
+    // Ellers vælg ny
+    setServiceType(id);
     setServiceName(leaf.name);
   };
 
