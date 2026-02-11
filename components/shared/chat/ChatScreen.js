@@ -20,11 +20,10 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRoute, useNavigation } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
-
 import { supabase } from "../../../supabase";
 import { listenMessages, sendMessage, startConversation } from "../../../services/chatService";
 import styles from "../../../styles/shared/chat/chatScreenStyles";
-
+import { useHeaderHeight } from "@react-navigation/elements";
 /* -----------------------------
    Helpers
 ------------------------------ */
@@ -295,6 +294,7 @@ export default function ChatScreen() {
   const route = useRoute();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
 
   const { chatId: chatIdFromRoute, jobId, ownerId, providerId, otherName } = route.params || {};
 
@@ -701,7 +701,7 @@ export default function ChatScreen() {
     (!text.trim() && mediaAssets.length === 0) || !myId || sending || uploading || !chatId;
 
   return (
-    <SafeAreaView style={styles.safe} edges={["bottom"]}>
+    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
         style={styles.flex1}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
