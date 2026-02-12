@@ -2,21 +2,36 @@
 import { supabase } from "../../supabase";
 import { throwIfError, cleanStr } from "./helpers";
 
-const PROFILE_SELECT =
-  "id,email,full_name,phone,role,created_at,updated_at";
+const PROFILE_SELECT = "id,email,full_name,phone,role,created_at,updated_at";
 
-export async function ensureProfileRow(userId, { fullName, role, phone, email } = {}) {
+// Small helpers (lokalt i filen)
+function cleanEmail(v) {
+  const s = cleanStr(v);
+  return s ? s.toLowerCase() : null;
+}
+
+function cleanPhone(v) {
+  // Behold + og tal, fjern spaces (og almindelige separators)
+  const s = cleanStr(v);
+  if (!s) return null;
+  return s.replace(/[\s\-().]/g, "");
+}
+
+export async function ensureProfileRow(
+  userId,
+  { fullName, role, phone, email } = {}
+) {
   if (!userId) return null;
 
   const now = new Date().toISOString();
 
-  // Normalisér input
-  const full_name = cleanStr(fullName);
-  const roleClean = cleanStr(role);
-  const phoneClean = cleanStr(phone);
-  const emailClean = cleanStr(email);
+  // ✅ Normalisér input (bevarer æ/ø/å via cleanStr)
+  const full_name = cleanStr(fullName) || null;
+  const roleClean = cleanStr(role) || null;
+  const phoneClean = cleanPhone(phone);
+  const emailClean = cleanEmail(email);
 
-  // 1) Find eksisterende profil (vigtigt for at undgå DB-defaults på insert)
+  // 1) Find eksisterende profil (undgå DB-defaults på insert)
   const { data: existing, error: selErr } = await supabase
     .from("profiles")
     .select(PROFILE_SELECT)
@@ -25,18 +40,15 @@ export async function ensureProfileRow(userId, { fullName, role, phone, email } 
 
   throwIfError(selErr);
 
-  // 2) Hvis ingen profil findes: INSERT med EXPLICIT role: null
-  //    (så en evt. DEFAULT 'owner' ikke sætter owner ved første login)
+  // 2) Hvis ingen profil findes: INSERT med eksplicitte værdier
   if (!existing) {
     const insertPayload = {
       id: userId,
       updated_at: now,
-
-      // Eksplicit null/values (ikke "udlad kolonnen")
-      full_name: full_name ?? null,
-      role: roleClean ?? null,      // 👈 vigtigste linje i hele fixet
-      phone: phoneClean ?? null,
-      email: emailClean ?? null,
+      full_name,            // null hvis tom
+      role: roleClean,      // null hvis tom (vigtigt ift defaults)
+      phone: phoneClean,    // null hvis tom
+      email: emailClean,    // null hvis tom
     };
 
     const { data, error } = await supabase
@@ -49,7 +61,7 @@ export async function ensureProfileRow(userId, { fullName, role, phone, email } 
     return data ?? null;
   }
 
-  // 3) Profil findes: UPDATE kun med felter der faktisk er sat
+  // 3) Profil findes: UPDATE kun de felter der faktisk har værdi
   const updatePayload = { updated_at: now };
 
   if (full_name) updatePayload.full_name = full_name;
@@ -58,9 +70,7 @@ export async function ensureProfileRow(userId, { fullName, role, phone, email } 
   if (emailClean) updatePayload.email = emailClean;
 
   // Ingen ændringer udover updated_at? returnér bare eksisterende
-  if (Object.keys(updatePayload).length === 1) {
-    return existing;
-  }
+  if (Object.keys(updatePayload).length === 1) return existing;
 
   const { data, error } = await supabase
     .from("profiles")
@@ -84,7 +94,6 @@ export async function getUserRole(userId) {
 
   if (error) return null;
 
-  // Kun accepter forventede roller – alt andet behandles som “mangler”
   const r = data?.role ?? null;
   if (r === "owner" || r === "provider") return r;
   return null;
