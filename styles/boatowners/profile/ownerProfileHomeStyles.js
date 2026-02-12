@@ -2,23 +2,15 @@
 import { StyleSheet, Platform } from "react-native";
 
 export const COLORS = {
-  // Mere grå baggrund (som mekaniker feel)
   bg: "#EEF2F6",
-
-  // Alle kasser hvide
   card: "#FFFFFF",
-
   ink: "#111827",
   sub: "#4B5563",
   muted: "#6B7280",
-
-  // lidt tydeligere border
   border: "#D9E2EE",
-
   accent: "#0A84FF",
   good: "#34A853",
   danger: "#B91C1C",
-
   chipBg: "#E6F0FF",
   chipBorder: "#CFE0FF",
 };
@@ -31,7 +23,6 @@ const FONT_FAMILY = Platform.select({
 
 const RADIUS = 16;
 
-// Lidt mere “dyb” shadow (som på reference)
 const ELEV = Platform.select({
   ios: {
     shadowColor: "#000",
@@ -50,9 +41,13 @@ const ELEV = Platform.select({
 });
 
 export default StyleSheet.create({
-  /* ---------- Generelt ---------- */
   screen: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: 16 },
+
+  // ✅ Ryk indholdet op: mindre top-padding
+  content: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
 
   pageTitle: {
     fontSize: 30,
@@ -62,7 +57,6 @@ export default StyleSheet.create({
     marginBottom: 12,
   },
 
-  /* ---------- Profilkort ---------- */
   profileCard: {
     backgroundColor: COLORS.card,
     borderRadius: 18,
@@ -127,7 +121,6 @@ export default StyleSheet.create({
   profileSubtitle: { marginTop: 3, fontFamily: FONT_FAMILY, color: COLORS.muted, fontSize: 13 },
   profileHint: { marginTop: 3, fontFamily: FONT_FAMILY, color: "#94A3B8", fontSize: 12 },
 
-  /* ---------- KPI / Stats ---------- */
   kpiGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -135,7 +128,6 @@ export default StyleSheet.create({
     marginBottom: 10,
   },
 
-  // Lavere end før
   kpiCard: {
     backgroundColor: COLORS.card,
     borderRadius: RADIUS,
@@ -150,7 +142,6 @@ export default StyleSheet.create({
     ...ELEV,
   },
 
-  // Wide card
   kpiCardWide: {
     backgroundColor: COLORS.card,
     borderRadius: RADIUS,
@@ -165,7 +156,6 @@ export default StyleSheet.create({
     ...ELEV,
   },
 
-  // Ingen baggrund bag ikon – kun spacing
   kpiIcon: { marginBottom: 6 },
 
   kpiValue: {
@@ -189,7 +179,6 @@ export default StyleSheet.create({
     fontFamily: FONT_FAMILY,
   },
 
-  /* ---------- Sektion overskrift ---------- */
   sectionTitle: {
     fontSize: 18,
     fontWeight: "800",
@@ -199,7 +188,6 @@ export default StyleSheet.create({
     fontFamily: FONT_FAMILY,
   },
 
-  /* ---------- Menu rows (INDIVIDUELT som mekaniker) ---------- */
   menuRow: {
     backgroundColor: COLORS.card,
     borderRadius: RADIUS,

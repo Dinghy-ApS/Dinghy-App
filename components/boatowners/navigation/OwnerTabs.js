@@ -9,14 +9,18 @@ import OwnerJobsScreen from "../requests/OwnerJobsScreen";
 import OwnerMessagesHomeScreen from "../chat/OwnerMessagesHomeScreen";
 import OwnerProfileHomeScreen from "../profile/OwnerProfileHomeScreen";
 
-
 const Tab = createBottomTabNavigator();
 
+/**
+ * ✅ VIGTIGT: Ingen hardcoded hvid baggrund.
+ * Ellers får du et "hvidt topfelt" i notch/statusbar-området
+ * på screens der selv har farvet baggrund.
+ */
 const withSafeArea =
   (Comp) =>
-    (props) =>
+  (props) =>
     (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#fff" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: "transparent" }} edges={["top", "bottom"]}>
         <Comp {...props} />
       </SafeAreaView>
     );
@@ -24,8 +28,7 @@ const withSafeArea =
 const NewRequestSA = withSafeArea(NewRequestScreen);
 const OwnerJobsSA = withSafeArea(OwnerJobsScreen);
 
-// 👇 VIGTIGT: MessagesHomeScreen wrapperen bruger selv SafeAreaView.
-// Så undgår vi dobbel safe-area ved IKKE at wrappe den her.
+// 👇 MessagesHomeScreen wrapper typisk selv SafeAreaView, så lad den være uden wrapper
 const ProfileHomeSA = withSafeArea(OwnerProfileHomeScreen);
 
 export default function OwnerTabs() {
@@ -48,16 +51,15 @@ export default function OwnerTabs() {
           paddingTop: 8,
           paddingBottom: 12,
 
-          borderRadius: 0,      // ✅ ingen runde hjørner
+          borderRadius: 0,
           borderTopLeftRadius: 0,
           borderTopRightRadius: 0,
 
-          borderTopWidth: 1,    // ✅ “normal” top border
+          borderTopWidth: 1,
           borderTopColor: "#E7EDF3",
 
           backgroundColor: "#FFFFFF",
 
-          // ✅ fjern floating shadow look
           shadowOpacity: 0,
           shadowRadius: 0,
           shadowOffset: { width: 0, height: 0 },
@@ -73,11 +75,7 @@ export default function OwnerTabs() {
           title: "Ny opgave",
           tabBarLabel: "Ny",
           tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons
-              name={focused ? "add-circle" : "add-circle-outline"}
-              size={size}
-              color={color}
-            />
+            <Ionicons name={focused ? "add-circle" : "add-circle-outline"} size={size} color={color} />
           ),
         }}
       />
@@ -89,11 +87,7 @@ export default function OwnerTabs() {
           title: "Mine opgaver",
           tabBarLabel: "Mine opgaver",
           tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons
-              name={focused ? "briefcase" : "briefcase-outline"}
-              size={size}
-              color={color}
-            />
+            <Ionicons name={focused ? "briefcase" : "briefcase-outline"} size={size} color={color} />
           ),
         }}
       />
@@ -121,11 +115,7 @@ export default function OwnerTabs() {
           title: "Min profil",
           tabBarLabel: "Profil",
           tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons
-              name={focused ? "person-circle" : "person-circle-outline"}
-              size={size}
-              color={color}
-            />
+            <Ionicons name={focused ? "person-circle" : "person-circle-outline"} size={size} color={color} />
           ),
         }}
       />

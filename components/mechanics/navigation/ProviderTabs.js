@@ -42,11 +42,15 @@ function isProfileReady(p) {
   return hasGeo && hasServices;
 }
 
+/**
+ * ✅ VIGTIGT: Ingen hardcoded hvid baggrund her.
+ * Ellers får du "hvidt topfelt" i notch/statusbar-området på screens med farvet baggrund.
+ */
 const withSafeArea =
   (Comp) =>
   (props) =>
     (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#fff" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: "transparent" }} edges={["top", "bottom"]}>
         <Comp {...props} />
       </SafeAreaView>
     );
@@ -62,7 +66,11 @@ function JobsFeedStack({ initialRouteName }) {
         component={ProviderLocationRadiusScreen}
         options={{ title: "Sted & radius" }}
       />
-      <JobsStack.Screen name="ProviderJobTypes" component={ProviderJobTypesScreen} options={{ title: "Typer af opgaver" }} />
+      <JobsStack.Screen
+        name="ProviderJobTypes"
+        component={ProviderJobTypesScreen}
+        options={{ title: "Typer af opgaver" }}
+      />
     </JobsStack.Navigator>
   );
 }
@@ -70,7 +78,7 @@ function JobsFeedStack({ initialRouteName }) {
 function ProviderMessagesStack() {
   return (
     <MsgStack.Navigator>
-      <MsgStack.Screen name="MessagesHome" component={ProviderMessagesHomeScreen} options={{ title: "Beskeder" }} />
+      <MsgStack.Screen name="MessagesHome" component={ProviderMessagesHomeScreen} options={{ headerShown: false }} />
       <MsgStack.Screen name="Chat" component={ChatScreen} options={{ title: "Chat" }} />
     </MsgStack.Navigator>
   );
@@ -81,7 +89,6 @@ export default function ProviderTabs({ user }) {
   const [booting, setBooting] = useState(true);
   const [profile, setProfile] = useState(null);
 
-  // hold seneste uid i ref (så onAuthStateChange kan sammenligne korrekt)
   const uidRef = useRef(uid);
   useEffect(() => {
     uidRef.current = uid;
@@ -92,7 +99,6 @@ export default function ProviderTabs({ user }) {
     return p || {};
   }, []);
 
-  // Hent uid hvis den ikke kommer fra props
   useEffect(() => {
     let alive = true;
 
@@ -115,7 +121,6 @@ export default function ProviderTabs({ user }) {
     };
   }, [uid]);
 
-  // Bootstrap initialt (kun når uid ændrer sig)
   useEffect(() => {
     let alive = true;
 
@@ -139,28 +144,14 @@ export default function ProviderTabs({ user }) {
 
     bootstrap();
 
-    // Lyt på auth changes, men undgå “booting overlay” ved USER_UPDATED (avatar metadata)
-    const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
       const nextId = session?.user?.id ?? null;
       const prevId = uidRef.current;
       const idChanged = nextId !== prevId;
 
-      // Opdater uid-state (så resten af appen får korrekt user)
       if (alive) setUid(nextId);
 
-      // ✅ VIGTIGT: Når du uploader avatar og kalder updateUser, får du USER_UPDATED.
-      // Vi vil IKKE vise global "Indlæser..." her (det er kun metadata).
-      if (!idChanged) {
-        // valgfrit: hvis du vil genindlæse providerprofil "stille", kan du gøre det her,
-        // men uden booting overlay:
-        // if (nextId && event === "USER_UPDATED") {
-        //   const p = await loadProfile(nextId).catch(() => null);
-        //   if (alive && p) setProfile(p);
-        // }
-        return;
-      }
-
-      // Hvis brugeren faktisk ændrer sig (sign in/out / skift), så boot igen.
+      if (!idChanged) return;
       if (!alive) return;
 
       setBooting(true);
@@ -171,7 +162,7 @@ export default function ProviderTabs({ user }) {
         }
         const p = await loadProfile(nextId);
         if (alive) setProfile(p);
-      } catch (e) {
+      } catch {
         if (alive) setProfile({});
       } finally {
         if (alive) setBooting(false);
@@ -197,7 +188,6 @@ export default function ProviderTabs({ user }) {
     );
   }
 
-  // --- MATCH OwnerTabs LOOK ---
   const baseTabBarStyle = {
     position: "absolute",
     left: 0,
@@ -284,7 +274,7 @@ export default function ProviderTabs({ user }) {
         }}
       />
 
-<Tab.Screen
+      <Tab.Screen
         name="ProviderProfile"
         component={withSafeArea(ProviderProfileScreen)}
         options={{
@@ -302,4 +292,3 @@ export default function ProviderTabs({ user }) {
     </Tab.Navigator>
   );
 }
-

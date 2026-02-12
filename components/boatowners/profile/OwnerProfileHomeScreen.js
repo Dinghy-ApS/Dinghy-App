@@ -25,9 +25,11 @@ import styles, { COLORS } from "../../../styles/boatowners/profile/ownerProfileH
 
 const DKK = (n) =>
   Number.isFinite(Number(n))
-    ? new Intl.NumberFormat("da-DK", { style: "currency", currency: "DKK", maximumFractionDigits: 0 }).format(
-        Number(n)
-      )
+    ? new Intl.NumberFormat("da-DK", {
+        style: "currency",
+        currency: "DKK",
+        maximumFractionDigits: 0,
+      }).format(Number(n))
     : "—";
 
 function normalizeStatus(raw) {
@@ -61,15 +63,10 @@ function isDataUrl(v) {
   return s.startsWith("data:image/");
 }
 
-/**
- * Løser:
- * - metadata kan indeholde enten avatar_url (URL) eller avatar_path (storage path)
- * - cache-busting via avatar_updated_at
- */
 function makeCacheBustedUrl(url, updatedAt) {
   const u = String(url || "").trim();
   if (!u) return null;
-  if (isLocalFileUrl(u) || isDataUrl(u)) return u; // ingen cache bust nødvendig
+  if (isLocalFileUrl(u) || isDataUrl(u)) return u;
   const t = updatedAt ? new Date(updatedAt).getTime() : Date.now();
   const sep = u.includes("?") ? "&" : "?";
   return `${u}${sep}t=${t}`;
@@ -85,7 +82,6 @@ async function resolveAvatarFromUser(u) {
     return makeCacheBustedUrl(avatar_url, updatedAt);
   }
 
-  // Hvis der kun ligger path, lav public URL
   if (avatar_path && !isRemoteUrl(avatar_path) && !isLocalFileUrl(avatar_path) && !isDataUrl(avatar_path)) {
     const { data } = supabase.storage.from("avatars").getPublicUrl(String(avatar_path));
     const pub = data?.publicUrl || null;
@@ -109,7 +105,6 @@ export default function OwnerProfileHomeScreen({ navigation }) {
   const [requests, setRequests] = useState([]);
   const [loadingStats, setLoadingStats] = useState(true);
 
-  // ✅ initial user + avatar (robust: url OR path)
   useEffect(() => {
     let alive = true;
 
@@ -137,7 +132,6 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     };
   }, []);
 
-  // live requests
   useEffect(() => {
     if (!uid) {
       setRequests([]);
@@ -158,7 +152,6 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     return () => unsub?.();
   }, [uid]);
 
-  // boats count
   const refreshBoatsCount = useCallback(async () => {
     if (!uid) return;
     try {
@@ -204,7 +197,6 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     return { open, ongoing, done, paidTotal };
   }, [requests]);
 
-  // --- avatar upload helpers ---
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") {
@@ -248,25 +240,18 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     if (!uri || uploading) return;
 
     const previous = photoURL;
-
-    // ✅ Optimistisk preview (lokal fil)
     setPhotoURL(uri);
     setUploading(true);
 
     try {
-      // ✅ uploadAvatar returnerer { avatar_path, avatar_url }
       const { avatar_path, avatar_url } = await uploadAvatar({ uid, localUri: uri });
-
-      // ✅ korrekt: gem begge + updated_at (cache-bust)
       const updatedUser = await saveAvatarToUserMetadata({ avatar_path, avatar_url });
 
-      // ✅ opdater state fra den opdaterede user (og cache-bust url)
       if (updatedUser) {
         setUser(updatedUser);
         const resolved = await resolveAvatarFromUser(updatedUser);
         setPhotoURL(resolved || makeCacheBustedUrl(avatar_url, Date.now()));
       } else {
-        // fallback
         setPhotoURL(makeCacheBustedUrl(avatar_url, Date.now()));
       }
 
@@ -322,11 +307,12 @@ export default function OwnerProfileHomeScreen({ navigation }) {
   const bottomPad = tabBarHeight + insets.bottom + 16;
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}>
-        <Text style={styles.pageTitle}>Min profil</Text>
-
-        {/* Profilkort */}
+    <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
+      <ScrollView
+        style={styles.screen}
+        // ✅ Ryk indholdet op ved at bruge contentPadding med mindre top-padding
+        contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}
+      >
         <Pressable
           onPress={() => navigation.navigate("OwnerPersonalDetails")}
           style={({ pressed }) => [styles.profileCard, pressed && styles.profileCardPressed]}
@@ -334,8 +320,11 @@ export default function OwnerProfileHomeScreen({ navigation }) {
           <View style={styles.profileLeft}>
             <Pressable onPress={handlePickAvatar} disabled={uploading} style={styles.avatarWrap}>
               {photoURL ? (
-                // ✅ key tvinger RN til at re-render billedet når URL ændres
-                <Image key={String(photoURL)} source={{ uri: String(photoURL) }} style={styles.avatar} />
+                <Image
+                  key={String(photoURL)}
+                  source={{ uri: String(photoURL) }}
+                  style={styles.avatar}
+                />
               ) : (
                 <View style={styles.avatarFallback}>
                   <Text style={styles.avatarInitials}>{initials}</Text>
@@ -365,7 +354,6 @@ export default function OwnerProfileHomeScreen({ navigation }) {
           <Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
         </Pressable>
 
-        {/* KPI / Stats */}
         <View style={styles.kpiGrid}>
           <View style={styles.kpiCard}>
             <Ionicons name="boat-outline" size={22} color={COLORS.accent} style={styles.kpiIcon} />
@@ -393,18 +381,25 @@ export default function OwnerProfileHomeScreen({ navigation }) {
 
           <View style={styles.kpiCardWide}>
             <Ionicons name="download-outline" size={22} color={COLORS.accent} style={styles.kpiIcon} />
-            {loadingStats ? <ActivityIndicator /> : <Text style={styles.kpiValueWide}>{DKK(stats.paidTotal)}</Text>}
+            {loadingStats ? (
+              <ActivityIndicator />
+            ) : (
+              <Text style={styles.kpiValueWide}>{DKK(stats.paidTotal)}</Text>
+            )}
             <Text style={styles.kpiLabel}>Betalt i alt</Text>
           </View>
         </View>
 
-        {/* Menu */}
         <Text style={styles.sectionTitle}>Din hverdag</Text>
         <MenuRow icon="boat-outline" label="Mine både" onPress={() => navigation.navigate("OwnerBoats")} />
         <MenuRow icon="book-outline" label="Digital servicebog" onPress={() => navigation.navigate("OwnerServiceBookHome")} />
 
         <Text style={[styles.sectionTitle, { marginTop: 14 }]}>Historik</Text>
-        <MenuRow icon="checkmark-done-outline" label="Afsluttede opgaver" onPress={() => navigation.navigate("OwnerHistory")} />
+        <MenuRow
+          icon="checkmark-done-outline"
+          label="Afsluttede opgaver"
+          onPress={() => navigation.navigate("OwnerHistory")}
+        />
 
         <Text style={[styles.sectionTitle, { marginTop: 14 }]}>Konto</Text>
         <MenuRow icon="chatbubble-ellipses-outline" label="Chatbot" onPress={() => navigation.navigate("OwnerChatBot")} />
@@ -415,7 +410,6 @@ export default function OwnerProfileHomeScreen({ navigation }) {
   );
 }
 
-/* ---------- MenuRow ---------- */
 function MenuRow({ icon, label, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.menuRowPressed]}>
