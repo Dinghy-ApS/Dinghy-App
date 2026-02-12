@@ -261,4 +261,55 @@ export default StyleSheet.create({
     fontWeight: "900",
     fontSize: 15,
   },
+  /* ---------- Validation ---------- */
+  inputError: {
+    borderColor: "#EF4444",
+  },
+  errorText: {
+    marginTop: -8,
+    marginBottom: 10,
+    color: "#EF4444",
+    fontWeight: "800",
+  },
+
+  errorBanner: {
+    backgroundColor: "rgba(239, 68, 68, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(239, 68, 68, 0.25)",
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  errorBannerTitle: {
+    color: "#0F172A",
+    fontWeight: "900",
+    marginBottom: 4,
+    fontSize: 14,
+  },
+  errorBannerText: {
+    color: "#991B1B",
+    fontWeight: "800",
+    lineHeight: 20,
+  },
+  errorBannerBtn: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    backgroundColor: "#EF4444",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  errorBannerBtnText: {
+    color: "#fff",
+    fontWeight: "900",
+  },
+
+  requiredHint: {
+    marginTop: 10,
+    marginBottom: 6,
+    color: "#64748B",
+    fontWeight: "700",
+    textAlign: "center",
+  },
+
 });

@@ -14,6 +14,8 @@ import {
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import * as ImagePicker from "expo-image-picker";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
@@ -104,6 +106,12 @@ async function persistProviderAvatar({ uid, avatar_path, avatar_url, avatar_upda
 }
 
 export default function ProviderProfileScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = useBottomTabBarHeight();
+
+  // ✅ giver luft over tab bar + home-indicator
+  const bottomPad = tabBarHeight + insets.bottom + 18;
+
   const [uid, setUid] = useState(null);
   const [userEmail, setUserEmail] = useState(null);
 
@@ -315,7 +323,6 @@ export default function ProviderProfileScreen({ navigation }) {
     return { avgRating: avg, reviewCount: count };
   }, [reviews]);
 
-  const mitidVerified = !!(prov?.mitid_verified || prov?.mitidVerified);
   const hasStripe = !!(prov?.stripe_account_id || prov?.stripeAccountId);
 
   // -------- Avatar helpers --------
@@ -373,7 +380,9 @@ export default function ProviderProfileScreen({ navigation }) {
       const avatar_path = up?.avatar_path;
       const avatar_url = up?.avatar_url;
 
-      if (!avatar_path || !avatar_url) throw new Error("Upload fejlede: mangler avatar_path/avatar_url.");
+      if (!avatar_path || !avatar_url) {
+        throw new Error("Upload fejlede: mangler avatar_path/avatar_url.");
+      }
 
       // ✅ fælles cache-buster (også gemt i auth + providers)
       const avatar_updated_at = new Date().toISOString();
@@ -474,8 +483,16 @@ export default function ProviderProfileScreen({ navigation }) {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: 28 }]}>
-      <ToastBanner visible={toast.visible} type={toast.type} message={toast.message} onHide={hideToast} />
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}
+    >
+      <ToastBanner
+        visible={toast.visible}
+        type={toast.type}
+        message={toast.message}
+        onHide={hideToast}
+      />
 
       {/* Profilkort */}
       <Pressable
@@ -582,6 +599,7 @@ export default function ProviderProfileScreen({ navigation }) {
         onPress={() => navigation.navigate("ProviderPayouts")}
         right={hasStripe ? "" : "Kræver"}
       />
+
       {/* Historik */}
       <Text style={styles.sectionTitle}>Historik</Text>
       <MenuRow
