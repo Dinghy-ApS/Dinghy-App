@@ -17,6 +17,8 @@ import {
 } from "react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Feather } from "@expo/vector-icons";
+
 import { signUpUser } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/signUpStyles";
 
@@ -35,7 +37,6 @@ export default function SignUpScreen({ navigation }) {
   const nameRef = useRef(null);
   const emailRef = useRef(null);
   const passRef = useRef(null);
-
   const phoneRef = useRef(null);
   const scrollRef = useRef(null);
 
@@ -44,16 +45,35 @@ export default function SignUpScreen({ navigation }) {
     []
   );
 
+  // ✅ Hjælper: tjek om email indeholder unicode (æ/ø/å osv)
+  const hasUnicode = (s) => /[^\x00-\x7F]/.test(String(s || ""));
+
+  // ✅ Klassisk login-email regex (ASCII)
+  const isValidAsciiEmail = (s) =>
+    /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(String(s || "").trim());
+
   const validate = useCallback(() => {
     const cleanName = (name || "").trim();
     const cleanEmail = (email || "").trim();
 
     if (!cleanName) return "Skriv dit navn.";
     if (!cleanEmail) return "Skriv din e-mail.";
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return "Ugyldig e-mail.";
+
+    // 👇 Her er det vigtige fix
+    if (hasUnicode(cleanEmail)) {
+      return "E-mail må ikke indeholde æ/ø/å. Brug fx ae/oe/aa i stedet.";
+    }
+
+    if (!isValidAsciiEmail(cleanEmail)) return "Ugyldig e-mail.";
     if ((password || "").length < 6) return "Adgangskoden skal være mindst 6 tegn.";
     return null;
   }, [name, email, password]);
+
+  const scrollToBottomSoon = useCallback(() => {
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollToEnd?.({ animated: true });
+    });
+  }, []);
 
   const handleSignUp = useCallback(async () => {
     const err = validate();
@@ -83,12 +103,6 @@ export default function SignUpScreen({ navigation }) {
     }
   }, [validate, email, password, name, role, phone, navigation]);
 
-  const scrollToBottomSoon = useCallback(() => {
-    requestAnimationFrame(() => {
-      scrollRef.current?.scrollToEnd?.({ animated: true });
-    });
-  }, []);
-
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
@@ -110,7 +124,7 @@ export default function SignUpScreen({ navigation }) {
               style={styles.input}
               placeholder="Fulde navn"
               value={name}
-              onChangeText={setName}
+              onChangeText={setName} // ✅ navn må gerne have æ/ø/å
               editable={!loading}
               returnKeyType="next"
               blurOnSubmit={false}
@@ -122,7 +136,7 @@ export default function SignUpScreen({ navigation }) {
               style={styles.input}
               placeholder="E-mail"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={setEmail} // ❌ vi stopper æ/ø/å i validate()
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
@@ -223,7 +237,10 @@ export default function SignUpScreen({ navigation }) {
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.buttonText}>Opret konto</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <Feather name="user-plus" size={18} color="#fff" />
+                  <Text style={styles.buttonText}>Opret konto</Text>
+                </View>
               )}
             </TouchableOpacity>
 
