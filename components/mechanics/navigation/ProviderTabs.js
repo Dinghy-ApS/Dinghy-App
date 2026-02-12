@@ -78,7 +78,15 @@ function JobsFeedStack({ initialRouteName }) {
 function ProviderMessagesStack() {
   return (
     <MsgStack.Navigator>
+<<<<<<< HEAD
       <MsgStack.Screen name="MessagesHome" component={ProviderMessagesHomeScreen} options={{ headerShown: false }} />
+=======
+      <MsgStack.Screen
+        name="MessagesHome"
+        component={ProviderMessagesHomeScreen}
+        options={{ title: "Beskeder", headerShown: false }}
+      />
+>>>>>>> 01b8fa9 (Diverse)
       <MsgStack.Screen name="Chat" component={ChatScreen} options={{ title: "Chat" }} />
     </MsgStack.Navigator>
   );

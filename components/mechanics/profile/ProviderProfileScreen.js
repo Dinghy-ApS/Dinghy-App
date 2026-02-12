@@ -34,9 +34,10 @@ import { uploadAvatar, saveAvatarToUserMetadata } from "../../../services/profil
 WebBrowser.maybeCompleteAuthSession();
 
 /* Links */
-const SUPPORT_URL = "https://www.harborhub.me/";
+const SUPPORT_URL = "https://www.harborhub.me/kontakt.html";
 const PRIVACY_URL = "https://www.harborhub.me/privacy.html";
 const TERMS_URL = "https://www.harborhub.me/terms.html";
+const LEGAL_URL = "https://www.harborhub.me/juridisk.html";
 const SUPPORT_EMAIL = "support@harborhub.me";
 
 /* Helpers */
@@ -627,12 +628,13 @@ export default function ProviderProfileScreen({ navigation }) {
       <MenuRow
         icon="help-circle"
         title="Hjælp & juridisk"
-        subtitle="Support, privatliv og vilkår"
+        subtitle="Support, privatliv, vilkår og juridisk"
         onPress={() =>
           navigation.navigate("ProviderHelpLegal", {
             SUPPORT_URL,
             PRIVACY_URL,
             TERMS_URL,
+            LEGAL_URL,
             SUPPORT_EMAIL,
           })
         }

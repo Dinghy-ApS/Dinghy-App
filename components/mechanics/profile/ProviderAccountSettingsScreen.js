@@ -155,7 +155,7 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
         <MenuRow
           icon="help-circle"
           title="Hjælp & juridisk"
-          subtitle="Support, privatliv og vilkår"
+          subtitle="Support, privatliv, vilkår og juridisk"
           onPress={() => navigation.navigate("ProviderHelpLegal")}
           disabled={loggingOut}
         />

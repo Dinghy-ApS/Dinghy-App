@@ -152,6 +152,7 @@ export default function MessagesHomeScreen({
   toChatParams,
   wrapInSafeArea = true,
   safeAreaEdges = ["top"],
+  hideNavigationHeader = true,
 }) {
   const styles = stylesOverride || defaultStyles;
   const navigation = useNavigation();
@@ -180,8 +181,12 @@ export default function MessagesHomeScreen({
   const convRefreshInFlight = useRef(false);
 
   useEffect(() => {
-    navigation.setOptions?.({ title: headerTitle });
-  }, [navigation, headerTitle]);
+    navigation.setOptions?.(
+      hideNavigationHeader
+        ? { title: headerTitle, headerShown: false }
+        : { title: headerTitle }
+    );
+  }, [navigation, headerTitle, hideNavigationHeader]);
 
   useEffect(() => {
     let alive = true;
