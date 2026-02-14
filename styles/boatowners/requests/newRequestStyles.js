@@ -15,7 +15,7 @@ export const colors = {
 export default StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
-  scrollContent: { paddingBottom: 140 },
+  scrollContent: { paddingBottom: 200 },
 
   center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.bg },
 
@@ -360,11 +360,23 @@ export default StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: Platform.OS === "ios" ? 22 : 14,
     backgroundColor: colors.bg,
-    flexDirection: "row",
     gap: 10,
     borderTopWidth: 1,
     borderTopColor: "rgba(0,0,0,0.06)",
   },
+  wizardMainRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  wizardDraftBtn: {
+    paddingVertical: 12,
+    borderRadius: 14,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
+    backgroundColor: colors.chipBg,
+  },
+  wizardDraftBtnText: { fontWeight: "900", color: colors.primary },
   wizardBtn: {
     flex: 1,
     paddingVertical: 14,
