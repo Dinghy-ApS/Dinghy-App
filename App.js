@@ -13,6 +13,7 @@ import { Provider as PaperProvider } from "react-native-paper";
 
 /* Auth */
 import { getSession, onAuthStateChange, getUserRole } from "./services/authService";
+import { setupUserMessageLogging } from "./utils/userMessageLogger";
 
 /* Stripe */
 import { StripeProvider } from "@stripe/stripe-react-native";
@@ -53,6 +54,8 @@ const CRIIPTO_CLIENT_ID =
   extra.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || "";
 
 const Stack = createNativeStackNavigator();
+
+setupUserMessageLogging();
 
 export default function App() {
   const [initializing, setInitializing] = useState(true);
