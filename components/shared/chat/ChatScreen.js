@@ -21,9 +21,15 @@ import { useRoute, useNavigation } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
-import { listenMessages, sendMessage, startConversation } from "../../../services/chatService";
+import {
+  fetchConversationsForUser,
+  listenMessages,
+  sendMessage,
+  startConversation,
+} from "../../../services/chatService";
 import styles from "../../../styles/shared/chat/chatScreenStyles";
 import { useHeaderHeight } from "@react-navigation/elements";
+import ProfileAvatar from "../requests/ProfileAvatar";
 /* -----------------------------
    Helpers
 ------------------------------ */
@@ -44,6 +50,53 @@ function inferTypeFromPath(p) {
   const ext = (clean.split(".").pop() || "").toLowerCase();
   if (["mp4", "mov", "m4v", "webm"].includes(ext)) return "video";
   return "image";
+}
+
+function normalizeName(v, { allowGeneric = false } = {}) {
+  const s = String(v || "").trim();
+  if (!s) return null;
+
+  const n = s.toLowerCase();
+  const generic =
+    n === "chat" ||
+    n === "modpart" ||
+    n === "samtale" ||
+    n === "mekaniker" ||
+    n === "bådejer";
+
+  if (generic && !allowGeneric) return null;
+  return s;
+}
+
+function normalizeAvatarValue(v) {
+  const s = String(v || "").trim();
+  return s || null;
+}
+
+function pickAvatar(row) {
+  const r = row && typeof row === "object" ? row : {};
+  return (
+    r.avatar_url ??
+    r.avatarUrl ??
+    r.avatar_path ??
+    r.avatarPath ??
+    r.avatar_key ??
+    r.avatarKey ??
+    r.profile_image ??
+    r.profileImage ??
+    r.profile_image_url ??
+    r.profileImageUrl ??
+    r.image_url ??
+    r.imageUrl ??
+    r.photo_url ??
+    r.photoUrl ??
+    r.picture_url ??
+    r.pictureUrl ??
+    r.picture ??
+    r.photo ??
+    r.image ??
+    null
+  );
 }
 
 /**
@@ -296,7 +349,8 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
 
-  const { chatId: chatIdFromRoute, jobId, ownerId, providerId, otherName } = route.params || {};
+  const { chatId: chatIdFromRoute, jobId, ownerId, providerId, otherName, otherAvatar } =
+    route.params || {};
 
   const [myId, setMyId] = useState(null);
   const [chatId, setChatId] = useState(chatIdFromRoute || null);
@@ -310,12 +364,89 @@ export default function ChatScreen() {
   const [uploading, setUploading] = useState(false);
 
   const [urlByPath, setUrlByPath] = useState({});
+  const [resolvedOtherName, setResolvedOtherName] = useState(null);
+  const [resolvedOtherAvatar, setResolvedOtherAvatar] = useState(null);
+  const [myProfileName, setMyProfileName] = useState(null);
+  const [myProfileAvatar, setMyProfileAvatar] = useState(null);
 
   const flatRef = useRef(null);
 
+  const routeOtherName = useMemo(() => normalizeName(otherName, { allowGeneric: true }), [otherName]);
+  const routeOtherAvatar = useMemo(() => normalizeAvatarValue(otherAvatar), [otherAvatar]);
+
+  const headerTitle = useMemo(
+    () => resolvedOtherName || routeOtherName || "Chat",
+    [resolvedOtherName, routeOtherName]
+  );
+  const headerAvatar = useMemo(
+    () => resolvedOtherAvatar || routeOtherAvatar || null,
+    [resolvedOtherAvatar, routeOtherAvatar]
+  );
+  const headerInitial = useMemo(
+    () => (String(headerTitle || "M").trim()?.[0] || "M").toUpperCase(),
+    [headerTitle]
+  );
+
   useEffect(() => {
-    if (otherName) navigation.setOptions({ title: otherName });
-  }, [otherName, navigation]);
+    setResolvedOtherName(null);
+    setResolvedOtherAvatar(null);
+  }, [chatIdFromRoute, jobId, ownerId, providerId, otherName, otherAvatar]);
+
+  useEffect(() => {
+    navigation.setOptions({
+      title: headerTitle,
+      headerTitle: () => (
+        <View style={styles.headerTitleWrap}>
+          <ProfileAvatar
+            value={headerAvatar}
+            name={headerTitle}
+            placeholderText={headerInitial}
+            containerStyle={styles.headerAvatar}
+            imageStyle={styles.headerAvatarImage}
+            textStyle={styles.headerAvatarText}
+          />
+          <Text style={styles.headerTitleText} numberOfLines={1}>
+            {headerTitle}
+          </Text>
+        </View>
+      ),
+    });
+  }, [headerTitle, headerAvatar, headerInitial, navigation]);
+
+  // Min egen profil bruges til avatar ved egne beskeder.
+  useEffect(() => {
+    if (!myId) {
+      setMyProfileName(null);
+      setMyProfileAvatar(null);
+      return;
+    }
+
+    let alive = true;
+
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", myId)
+          .maybeSingle();
+
+        if (!alive || error) return;
+
+        const meName = normalizeName(data?.full_name, { allowGeneric: true });
+        const meAvatar = normalizeAvatarValue(pickAvatar(data));
+
+        setMyProfileName(meName || null);
+        setMyProfileAvatar(meAvatar || null);
+      } catch {
+        // non-fatal: fallback initial bruges i UI
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [myId]);
 
   // auth
   useEffect(() => {
@@ -398,6 +529,61 @@ export default function ChatScreen() {
       if (typeof unsub === "function") unsub();
     };
   }, [myId, chatIdFromRoute, jobId, ownerId, providerId]);
+
+  // Find modpartens rigtige navn til header, også når vi kun har chatId fra notifikationer.
+  useEffect(() => {
+    if (!myId || !chatId) return;
+
+    let alive = true;
+
+    const loadOtherName = async () => {
+      try {
+        const convs = await fetchConversationsForUser(myId);
+        if (!alive) return;
+
+        const current = (convs || []).find((c) => String(c?.id) === String(chatId));
+        const nameFromList = normalizeName(current?.otherName);
+        const avatarFromList = normalizeAvatarValue(current?.otherAvatar || current?.other_avatar);
+        if (nameFromList) {
+          setResolvedOtherName(nameFromList);
+        }
+        if (avatarFromList) setResolvedOtherAvatar(avatarFromList);
+        if (nameFromList && avatarFromList) return;
+
+        // Fallback når samtalen ikke er i listen endnu.
+        const myIdStr = String(myId);
+        const otherId =
+          ownerId && providerId
+            ? myIdStr === String(ownerId)
+              ? providerId
+              : ownerId
+            : null;
+
+        if (!otherId) return;
+
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", otherId)
+          .maybeSingle();
+
+        if (!alive || error) return;
+
+        const fallbackName = normalizeName(data?.full_name);
+        const fallbackAvatar = normalizeAvatarValue(pickAvatar(data));
+        if (fallbackName) setResolvedOtherName(fallbackName);
+        if (fallbackAvatar) setResolvedOtherAvatar(fallbackAvatar);
+      } catch (e) {
+        console.warn("[ChatScreen] kunne ikke hente chat-navn:", e?.message || e);
+      }
+    };
+
+    loadOtherName();
+
+    return () => {
+      alive = false;
+    };
+  }, [myId, chatId, ownerId, providerId]);
 
   // mark notifications read
   useEffect(() => {
@@ -668,9 +854,24 @@ export default function ChatScreen() {
       .filter(Boolean);
 
     const hasMediaButNotReady = media.length > 0 && mediaResolved.length === 0;
+    const senderName = mine ? myProfileName || "Mig" : headerTitle || "Modpart";
+    const senderAvatar = mine ? myProfileAvatar : headerAvatar;
+    const senderInitial = (String(senderName || "M").trim()?.[0] || "M").toUpperCase();
 
     return (
       <View style={[styles.msgRow, mine ? styles.msgRowMine : styles.msgRowTheirs]}>
+        <View style={styles.msgRowInner}>
+          {!mine ? (
+            <ProfileAvatar
+              value={senderAvatar}
+              name={senderName}
+              placeholderText={senderInitial}
+              containerStyle={[styles.msgAvatar, styles.msgAvatarLeft]}
+              imageStyle={styles.msgAvatarImage}
+              textStyle={styles.msgAvatarText}
+            />
+          ) : null}
+
         <View
           style={[
             styles.bubble,
@@ -692,6 +893,18 @@ export default function ChatScreen() {
           ) : null}
 
           <Text style={[styles.time, mine && styles.timeMine]}>{timeLabel(item.createdAt)}</Text>
+        </View>
+
+          {mine ? (
+            <ProfileAvatar
+              value={senderAvatar}
+              name={senderName}
+              placeholderText={senderInitial}
+              containerStyle={[styles.msgAvatar, styles.msgAvatarRight]}
+              imageStyle={styles.msgAvatarImage}
+              textStyle={styles.msgAvatarText}
+            />
+          ) : null}
         </View>
       </View>
     );

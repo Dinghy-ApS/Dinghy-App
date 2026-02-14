@@ -4,6 +4,32 @@ import { v4 as uuidv4 } from "uuid";
 import { supabase } from "../../supabase";
 import { throwIfError, getMyId } from "./utils";
 
+function pickAvatar(row) {
+  const r = row && typeof row === "object" ? row : {};
+  return (
+    r.avatar_url ??
+    r.avatarUrl ??
+    r.avatar_path ??
+    r.avatarPath ??
+    r.avatar_key ??
+    r.avatarKey ??
+    r.profile_image ??
+    r.profileImage ??
+    r.profile_image_url ??
+    r.profileImageUrl ??
+    r.image_url ??
+    r.imageUrl ??
+    r.photo_url ??
+    r.photoUrl ??
+    r.picture_url ??
+    r.pictureUrl ??
+    r.picture ??
+    r.photo ??
+    r.image ??
+    null
+  );
+}
+
 export async function startConversation(jobId, ownerId, providerId) {
   if (!jobId || !ownerId || !providerId) throw new Error("Mangler jobId, ownerId eller providerId.");
 
@@ -76,7 +102,7 @@ export async function fetchConversationsForUser(userId) {
 
   throwIfError(error, "Kunne ikke hente samtaler");
 
-  return (data || []).map((r) => ({
+  const rows = (data || []).map((r) => ({
     id: r.conversation_id,
     jobId: r.job_id,
     createdAt: r.created_at,
@@ -87,6 +113,7 @@ export async function fetchConversationsForUser(userId) {
     otherId: r.other_profile_id || null,
     otherName: r.other_full_name || null,
     otherRole: r.other_role || null,
+    otherAvatar: null,
 
     lastMessage: r.last_message || "",
     lastMessageAt: r.last_message_at || null,
@@ -97,4 +124,40 @@ export async function fetchConversationsForUser(userId) {
     lastReadAt: r.last_read_at || null,
     unreadCount: Number(r.unread_count || 0),
   }));
+
+  const otherIds = Array.from(
+    new Set(
+      rows
+        .map((r) => (r?.otherId ? String(r.otherId) : null))
+        .filter(Boolean)
+    )
+  );
+
+  if (!otherIds.length) return rows;
+
+  try {
+    const { data: profiles, error: pErr } = await supabase
+      .from("profiles")
+      .select("*")
+      .in("id", otherIds);
+
+    if (pErr || !Array.isArray(profiles)) return rows;
+
+    const byId = new Map(
+      profiles
+        .filter((p) => p?.id)
+        .map((p) => [String(p.id), p])
+    );
+
+    return rows.map((row) => {
+      const prof = row?.otherId ? byId.get(String(row.otherId)) : null;
+      return {
+        ...row,
+        otherName: row.otherName || prof?.full_name || null,
+        otherAvatar: pickAvatar(prof),
+      };
+    });
+  } catch {
+    return rows;
+  }
 }

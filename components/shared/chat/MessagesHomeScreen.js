@@ -19,6 +19,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import { fetchConversationsForUser } from "../../../services/chatService";
 import { registerAndUpsertPushToken } from "../../../services/notifications/push";
+import ProfileAvatar from "../requests/ProfileAvatar";
 
 import defaultStyles from "../../../styles/shared/chat/messagesHomeStyles";
 
@@ -285,7 +286,12 @@ export default function MessagesHomeScreen({
       const params =
         typeof toChatParams === "function"
           ? toChatParams(conv, myId)
-          : { chatId: conv?.id, jobId: conv?.jobId };
+          : {
+              chatId: conv?.id,
+              jobId: conv?.jobId,
+              otherName: otherLabelFromConv(conv),
+              otherAvatar: conv?.otherAvatar || conv?.other_avatar || null,
+            };
 
       navigation.navigate(chatRouteName, params);
     },
@@ -439,6 +445,7 @@ export default function MessagesHomeScreen({
     const previewRaw = extractPreview(item?.lastMessage);
     const preview = previewRaw?.trim() ? previewRaw : "Ingen beskeder endnu";
     const subtitle = `${who}: ${preview}`;
+    const avatarValue = item?.otherAvatar || item?.other_avatar || null;
 
     const avatarLabel = (otherLabelFromConv(item)?.trim()?.[0] || title?.trim()?.[0] || "•")
       .toUpperCase();
@@ -449,9 +456,14 @@ export default function MessagesHomeScreen({
         onPress={() => openChat(item)}
         activeOpacity={0.85}
       >
-        <View style={[styles.avatar, isUnread && styles.avatarUnread]}>
-          <Text style={[styles.avatarText, isUnread && styles.avatarTextUnread]}>{avatarLabel}</Text>
-        </View>
+        <ProfileAvatar
+          value={avatarValue}
+          name={title}
+          placeholderText={avatarLabel}
+          containerStyle={[styles.avatar, isUnread && styles.avatarUnread]}
+          imageStyle={styles.avatarImage}
+          textStyle={[styles.avatarText, isUnread && styles.avatarTextUnread]}
+        />
 
         <View style={styles.rowBody}>
           <View style={styles.rowTop}>
@@ -638,7 +650,16 @@ export default function MessagesHomeScreen({
 
                         if (item.type === "chat_message" && convId) {
                           setNotifOpen(false);
-                          navigation.navigate(chatRouteName, { chatId: convId });
+                          const conv = rows.find((r) => String(r?.id) === String(convId));
+                          const otherName = conv ? otherLabelFromConv(conv) : null;
+                          const otherAvatar =
+                            conv?.otherAvatar || conv?.other_avatar || null;
+                          navigation.navigate(
+                            chatRouteName,
+                            otherName
+                              ? { chatId: convId, otherName, otherAvatar }
+                              : { chatId: convId, otherAvatar }
+                          );
                         }
                       }}
                     >

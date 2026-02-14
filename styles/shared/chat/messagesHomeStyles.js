@@ -226,6 +226,12 @@ export default StyleSheet.create({
     color: C.primary,
   },
 
+  avatarImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 16,
+  },
+
   rowBody: {
     flex: 1,
     minWidth: 0,

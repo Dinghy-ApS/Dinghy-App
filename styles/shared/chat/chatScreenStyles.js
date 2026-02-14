@@ -21,6 +21,38 @@ export default StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex1: { flex: 1 },
 
+  headerTitleWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    maxWidth: 230,
+  },
+  headerAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(10, 132, 255, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 8,
+  },
+  headerAvatarImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 15,
+  },
+  headerAvatarText: {
+    color: colors.primary,
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  headerTitleText: {
+    color: colors.text,
+    fontSize: 20,
+    fontWeight: "700",
+    maxWidth: 186,
+  },
+
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   centerText: { marginTop: 8, color: colors.muted, fontWeight: "700" },
 
@@ -33,10 +65,36 @@ export default StyleSheet.create({
   msgRow: { paddingVertical: 4, paddingHorizontal: 6 },
   msgRowMine: { alignItems: "flex-end" },
   msgRowTheirs: { alignItems: "flex-start" },
+  msgRowInner: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    maxWidth: "92%",
+  },
+  msgAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(10, 132, 255, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  msgAvatarLeft: { marginRight: 6 },
+  msgAvatarRight: { marginLeft: 6 },
+  msgAvatarImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 14,
+  },
+  msgAvatarText: {
+    color: colors.primary,
+    fontWeight: "900",
+    fontSize: 11,
+  },
 
   /* Bubbles */
   bubble: {
-    maxWidth: "82%",
+    maxWidth: "80%",
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 16,
