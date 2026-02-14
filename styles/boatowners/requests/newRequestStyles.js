@@ -180,19 +180,42 @@ export default StyleSheet.create({
   optionText: { color: colors.text, fontWeight: "900" },
   optionTextSelected: { color: colors.white },
 
-  dateBadge: {
-    marginTop: 10,
+  dateCard: {
+    marginTop: 12,
     borderWidth: 1,
     borderColor: colors.chipBorder,
     backgroundColor: colors.chipBg,
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    borderRadius: 16,
+    padding: 12,
+  },
+  dateCardTop: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: 8,
   },
-  dateBadgeText: { fontWeight: "900", color: colors.text },
+  dateCardLabelRow: { flexDirection: "row", alignItems: "center", gap: 7, flex: 1 },
+  dateCardLabel: { fontSize: 12, fontWeight: "900", color: colors.muted, textTransform: "uppercase" },
+  dateCardButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.primary,
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+  },
+  dateCardButtonText: { color: colors.white, fontWeight: "900", fontSize: 12 },
+  dateCardValue: { marginTop: 8, fontWeight: "900", color: colors.text, fontSize: 18 },
+  dateCardHint: { marginTop: 6, color: colors.muted, fontWeight: "700", lineHeight: 17 },
+  datePickerWrap: {
+    marginTop: 8,
+    borderRadius: 14,
+    overflow: "hidden",
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
 
   /* Specific time */
   checkboxContainer: { flexDirection: "row", alignItems: "center", marginTop: 12, marginBottom: 6 },

@@ -39,6 +39,10 @@ function startOfDay(d) {
 function isPastDay(d) {
   return startOfDay(d).getTime() < startOfDay(new Date()).getTime();
 }
+function normalizeBudgetInput(v) {
+  const digits = String(v ?? "").replace(/\D+/g, "");
+  return digits.replace(/^0+(?=\d)/, "");
+}
 
 /* -----------------------------
    Træ -> leaves
@@ -193,7 +197,18 @@ export default function NewRequestScreen({ navigation, route }) {
   const [date, setDate] = useState(() => startOfDay(new Date()));
   const [showDatePicker, setShowDatePicker] = useState(false);
 
-  const minDate = useMemo(() => startOfDay(new Date()), []);
+  const todayStartTs = startOfDay(new Date()).getTime();
+  const minDate = useMemo(() => new Date(todayStartTs), [todayStartTs]);
+  const formattedDateLong = useMemo(
+    () =>
+      date.toLocaleDateString("da-DK", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+    [date]
+  );
 
   // Medier
   const [mediaAssets, setMediaAssets] = useState([]);
@@ -908,10 +923,10 @@ export default function NewRequestScreen({ navigation, route }) {
                 <Ionicons name="cash-outline" size={18} color={styles._iconMuted.color} />
                 <TextInput
                   style={styles.input}
-                  keyboardType="numeric"
+                  keyboardType="number-pad"
                   placeholder="Indtast budget"
                   value={budget}
-                  onChangeText={setBudget}
+                  onChangeText={(v) => setBudget(normalizeBudgetInput(v))}
                 />
               </View>
             </View>
@@ -927,13 +942,10 @@ export default function NewRequestScreen({ navigation, route }) {
                     onPress={() => {
                       setSelectedOption(option);
 
-                      if (option === "Fleksibel") {
-                        setShowDatePicker(false);
-                      } else {
-                        // ✅ hvis dato allerede er i fortiden (fx fra state), så bump til i dag
-                        if (isPastDay(date)) setDate(startOfDay(new Date()));
-                        setShowDatePicker(true);
+                      if (option !== "Fleksibel" && isPastDay(date)) {
+                        setDate(startOfDay(new Date()));
                       }
+                      setShowDatePicker(false);
                     }}
                     activeOpacity={0.9}
                   >
@@ -956,24 +968,50 @@ export default function NewRequestScreen({ navigation, route }) {
               })}
             </View>
 
-            {showDatePicker && (
-              <DateTimePicker
-                value={date}
-                mode="date"
-                display="default"
-                onChange={onChangeDate}
-                // ✅ vigtig: bloker fortid i selve pickeren
-                minimumDate={minDate}
-              />
+            {selectedOption !== "Fleksibel" && (
+              <View style={styles.dateCard}>
+                <View style={styles.dateCardTop}>
+                  <View style={styles.dateCardLabelRow}>
+                    <Ionicons name="calendar-outline" size={16} color={styles._iconPrimary.color} />
+                    <Text style={styles.dateCardLabel}>
+                      {selectedOption === "Før Dato" ? "Seneste dato" : "Valgt dato"}
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.dateCardButton}
+                    onPress={() => {
+                      if (isPastDay(date)) setDate(startOfDay(new Date()));
+                      setShowDatePicker((prev) => !prev);
+                    }}
+                    activeOpacity={0.9}
+                  >
+                    <Ionicons name="create-outline" size={14} color={styles._iconOnPrimary.color} />
+                    <Text style={styles.dateCardButtonText}>
+                      {showDatePicker ? "Luk kalender" : "Skift dato"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.dateCardValue}>{formattedDateLong}</Text>
+                <Text style={styles.dateCardHint}>
+                  {selectedOption === "Før Dato"
+                    ? "Mekanikeren skal kunne nå opgaven inden denne dato."
+                    : "Datoen angiver, hvornår opgaven helst skal udføres."}
+                </Text>
+              </View>
             )}
 
-            {selectedOption !== "Fleksibel" && (
-              <View style={styles.dateBadge}>
-                <Ionicons name="calendar-outline" size={16} color={styles._iconPrimary.color} />
-                <Text style={styles.dateBadgeText}>
-                  {selectedOption === "Før Dato" ? "Senest: " : "Dato: "}
-                  {date.toLocaleDateString("da-DK")}
-                </Text>
+            {showDatePicker && (
+              <View style={styles.datePickerWrap}>
+                <DateTimePicker
+                  value={isPastDay(date) ? minDate : date}
+                  mode="date"
+                  display={Platform.OS === "ios" ? "inline" : "default"}
+                  onChange={onChangeDate}
+                  // ✅ vigtig: bloker fortid i selve pickeren
+                  minimumDate={minDate}
+                />
               </View>
             )}
 

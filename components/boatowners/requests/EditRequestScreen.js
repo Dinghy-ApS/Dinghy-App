@@ -28,6 +28,22 @@ import RequestImage from "../../shared/requests/RequestImage";
 import styles, { colors } from "../../../styles/boatowners/requests/editRequestStyles";
 
 /* -----------------------------
+   Date helpers
+------------------------------ */
+function startOfDay(d) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+function isPastDay(d) {
+  return startOfDay(d).getTime() < startOfDay(new Date()).getTime();
+}
+function normalizeBudgetInput(v) {
+  const digits = String(v ?? "").replace(/\D+/g, "");
+  return digits.replace(/^0+(?=\d)/, "");
+}
+
+/* -----------------------------
    Træ -> leaves
 ------------------------------ */
 function flattenLeaves(nodes, acc = []) {
@@ -169,8 +185,20 @@ export default function EditRequestScreen({ navigation, route }) {
   const [budget, setBudget] = useState("");
 
   const [selectedOption, setSelectedOption] = useState("Fleksibel"); // På Dato | Før Dato | Fleksibel
-  const [date, setDate] = useState(new Date());
+  const [date, setDate] = useState(() => startOfDay(new Date()));
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const todayStartTs = startOfDay(new Date()).getTime();
+  const minDate = useMemo(() => new Date(todayStartTs), [todayStartTs]);
+  const formattedDateLong = useMemo(
+    () =>
+      date.toLocaleDateString("da-DK", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+    [date]
+  );
 
   const [isSpecificTime, setIsSpecificTime] = useState(false);
   const [selectedTime, setSelectedTime] = useState("");
@@ -280,8 +308,8 @@ export default function EditRequestScreen({ navigation, route }) {
 
         const rawDate = sr?.deadline_at ?? sr?.payload?.deadline ?? null;
         if (rawDate) {
-          const d = new Date(rawDate);
-          if (!Number.isNaN(d.getTime())) setDate(d);
+          const d = startOfDay(new Date(rawDate));
+          if (!Number.isNaN(d.getTime())) setDate(isPastDay(d) ? startOfDay(new Date()) : d);
         }
 
         const st = sr?.specific_time ?? sr?.payload?.specificTime ?? "";
@@ -453,8 +481,19 @@ export default function EditRequestScreen({ navigation, route }) {
 
   /* ---------- Budget & date ---------- */
   const onChangeDate = (event, selectedDate) => {
-    if (selectedDate) setDate(selectedDate);
     if (Platform.OS !== "ios") setShowDatePicker(false);
+
+    if (!selectedDate) return;
+
+    const next = startOfDay(selectedDate);
+    const today = startOfDay(new Date());
+    if (next.getTime() < today.getTime()) {
+      setDate(today);
+      Alert.alert("Ugyldig dato", "Du kan ikke vælge en dato der er gået. Vælg i dag eller en fremtidig dato.");
+      return;
+    }
+
+    setDate(next);
   };
 
   const canSave = useMemo(() => {
@@ -472,10 +511,15 @@ export default function EditRequestScreen({ navigation, route }) {
     try {
       setSubmitting(true);
 
+      if (selectedOption !== "Fleksibel" && isPastDay(date)) {
+        Alert.alert("Ugyldig dato", "Du kan ikke gemme en dato der er gået. Vælg i dag eller en fremtidig dato.");
+        return;
+      }
+
       const budgetInt = Number.parseInt(String(budget), 10);
       const normalizedBudget = Number.isFinite(budgetInt) ? budgetInt : null;
 
-      const deadlineISO = selectedOption === "Fleksibel" ? null : new Date(date).toISOString();
+      const deadlineISO = selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
 
       const location = {
         lat: picked.lat,
@@ -759,8 +803,8 @@ export default function EditRequestScreen({ navigation, route }) {
                 <Ionicons name="cash-outline" size={18} color={styles._iconMuted.color} />
                 <TextInput
                   value={budget}
-                  onChangeText={setBudget}
-                  keyboardType="numeric"
+                  onChangeText={(v) => setBudget(normalizeBudgetInput(v))}
+                  keyboardType="number-pad"
                   placeholder="Indtast budget"
                   style={styles.input}
                 />
@@ -775,7 +819,8 @@ export default function EditRequestScreen({ navigation, route }) {
                       key={opt}
                       onPress={() => {
                         setSelectedOption(opt);
-                        setShowDatePicker(opt !== "Fleksibel");
+                        if (opt !== "Fleksibel" && isPastDay(date)) setDate(startOfDay(new Date()));
+                        setShowDatePicker(false);
                       }}
                       activeOpacity={0.9}
                       style={[styles.optBtn, active && styles.optBtnActive]}
@@ -786,9 +831,49 @@ export default function EditRequestScreen({ navigation, route }) {
                 })}
               </View>
 
+              {selectedOption !== "Fleksibel" && (
+                <View style={styles.dateCard}>
+                  <View style={styles.dateCardTop}>
+                    <View style={styles.dateCardLabelRow}>
+                      <Ionicons name="calendar-outline" size={16} color={styles._iconPrimary.color} />
+                      <Text style={styles.dateCardLabel}>
+                        {selectedOption === "Før Dato" ? "Seneste dato" : "Valgt dato"}
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      style={styles.dateCardButton}
+                      onPress={() => {
+                        if (isPastDay(date)) setDate(startOfDay(new Date()));
+                        setShowDatePicker((prev) => !prev);
+                      }}
+                      activeOpacity={0.9}
+                    >
+                      <Ionicons name="create-outline" size={14} color={styles._iconOnPrimary.color} />
+                      <Text style={styles.dateCardButtonText}>
+                        {showDatePicker ? "Luk kalender" : "Skift dato"}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.dateCardValue}>{formattedDateLong}</Text>
+                  <Text style={styles.dateCardHint}>
+                    {selectedOption === "Før Dato"
+                      ? "Mekanikeren skal kunne nå opgaven inden denne dato."
+                      : "Datoen angiver, hvornår opgaven helst skal udføres."}
+                  </Text>
+                </View>
+              )}
+
               {showDatePicker && (
-                <View style={{ marginTop: 8 }}>
-                  <DateTimePicker value={date} mode="date" display="default" onChange={onChangeDate} />
+                <View style={styles.datePickerWrap}>
+                  <DateTimePicker
+                    value={isPastDay(date) ? minDate : date}
+                    mode="date"
+                    display={Platform.OS === "ios" ? "inline" : "default"}
+                    onChange={onChangeDate}
+                    minimumDate={minDate}
+                  />
                 </View>
               )}
 
