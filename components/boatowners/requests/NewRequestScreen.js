@@ -17,7 +17,6 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import Checkbox from "expo-checkbox";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
@@ -79,11 +78,6 @@ function findNavigatorWithRoute(nav, routeName) {
 ------------------------------ */
 const REQUESTS_BUCKET = "requests";
 const MAX_MEDIA = 10;
-const NEW_REQUEST_DRAFT_VERSION = 1;
-
-function getDraftStorageKey(ownerId) {
-  return `owner:new-request:draft:v${NEW_REQUEST_DRAFT_VERSION}:${ownerId}`;
-}
 
 function guessExtFromUri(uri, fallback = "jpg") {
   const clean = String(uri || "").split("?")[0];
@@ -225,11 +219,6 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [hasDraft, setHasDraft] = useState(false);
-  const [draftBusy, setDraftBusy] = useState(false);
-  const [draftPrompted, setDraftPrompted] = useState(false);
-
-  const draftKey = useMemo(() => (ownerId ? getDraftStorageKey(ownerId) : null), [ownerId]);
 
   const addAssets = useCallback((assets) => {
     const incoming = normalizePickedAssets(assets);
@@ -249,161 +238,6 @@ export default function NewRequestScreen({ navigation, route }) {
   const removeAsset = useCallback((uri) => {
     setMediaAssets((prev) => prev.filter((m) => m.uri !== uri));
   }, []);
-
-  const canSaveDraft = useMemo(() => {
-    return Boolean(
-      step > 0 ||
-        serviceType ||
-        serviceName ||
-        serviceQuery.trim() ||
-        description.trim() ||
-        budget ||
-        selectedOption !== "Fleksibel" ||
-        isSpecificTime ||
-        selectedTime ||
-        picked?.lat ||
-        picked?.lng ||
-        address.trim() ||
-        mediaAssets.length > 0
-    );
-  }, [
-    step,
-    serviceType,
-    serviceName,
-    serviceQuery,
-    description,
-    budget,
-    selectedOption,
-    isSpecificTime,
-    selectedTime,
-    picked,
-    address,
-    mediaAssets.length,
-  ]);
-
-  const buildDraftPayload = useCallback(() => {
-    return {
-      version: NEW_REQUEST_DRAFT_VERSION,
-      savedAt: new Date().toISOString(),
-      step,
-      boatId: boatId || "",
-      serviceQuery: serviceQuery || "",
-      serviceType: serviceType || "",
-      serviceName: serviceName || "",
-      description: description || "",
-      budget: budget || "",
-      selectedOption,
-      isSpecificTime: !!isSpecificTime,
-      selectedTime: selectedTime || "",
-      dateISO: startOfDay(date).toISOString(),
-      picked:
-        picked && Number.isFinite(Number(picked.lat)) && Number.isFinite(Number(picked.lng))
-          ? {
-              lat: Number(picked.lat),
-              lng: Number(picked.lng),
-              label: String(picked.label || ""),
-            }
-          : null,
-      address: address || "",
-      mediaAssets: mediaAssets
-        .slice(0, MAX_MEDIA)
-        .map((m) => ({ uri: m.uri, type: m.type === "video" ? "video" : "image" })),
-    };
-  }, [
-    step,
-    boatId,
-    serviceQuery,
-    serviceType,
-    serviceName,
-    description,
-    budget,
-    selectedOption,
-    isSpecificTime,
-    selectedTime,
-    date,
-    picked,
-    address,
-    mediaAssets,
-  ]);
-
-  const applyDraftPayload = useCallback(
-    (payload) => {
-      if (!payload || typeof payload !== "object") return false;
-
-      const rawStep = Number(payload.step);
-      if (Number.isFinite(rawStep)) {
-        setStep(Math.max(0, Math.min(steps.length - 1, rawStep)));
-      }
-
-      setBoatId(String(payload.boatId || ""));
-      setServiceQuery(String(payload.serviceQuery || ""));
-      setServiceType(String(payload.serviceType || ""));
-      setServiceName(String(payload.serviceName || ""));
-      setDescription(String(payload.description || ""));
-      setBudget(normalizeBudgetInput(payload.budget));
-
-      const nextOption = ["På Dato", "Før Dato", "Fleksibel"].includes(payload.selectedOption)
-        ? payload.selectedOption
-        : "Fleksibel";
-      setSelectedOption(nextOption);
-      setIsSpecificTime(Boolean(payload.isSpecificTime));
-      setSelectedTime(String(payload.selectedTime || ""));
-
-      const d = new Date(payload.dateISO || payload.date || new Date());
-      if (!Number.isNaN(d.getTime())) {
-        const normalized = startOfDay(d);
-        setDate(isPastDay(normalized) ? startOfDay(new Date()) : normalized);
-      } else {
-        setDate(startOfDay(new Date()));
-      }
-
-      const lat = Number(payload?.picked?.lat);
-      const lng = Number(payload?.picked?.lng);
-      if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        setPicked({ lat, lng, label: String(payload?.picked?.label || "") });
-        setAddress(String(payload.address || payload?.picked?.label || ""));
-      } else {
-        setPicked(null);
-        setAddress(String(payload.address || ""));
-      }
-
-      setMediaAssets(normalizePickedAssets(payload.mediaAssets || []).slice(0, MAX_MEDIA));
-      setShowDatePicker(false);
-      return true;
-    },
-    [steps.length]
-  );
-
-  const clearDraft = useCallback(async () => {
-    if (!draftKey) return;
-    try {
-      await AsyncStorage.removeItem(draftKey);
-      setHasDraft(false);
-    } catch {
-      // no-op
-    }
-  }, [draftKey]);
-
-  const onSaveDraft = useCallback(async () => {
-    if (!draftKey) {
-      return Alert.alert("Vent lidt", "Kladde kan gemmes, når din bruger er indlæst.");
-    }
-    if (!canSaveDraft) {
-      return Alert.alert("Intet at gemme", "Udfyld mindst ét felt før du gemmer en kladde.");
-    }
-
-    try {
-      setDraftBusy(true);
-      await AsyncStorage.setItem(draftKey, JSON.stringify(buildDraftPayload()));
-      setHasDraft(true);
-      Alert.alert("Kladde gemt", "Du kan fortsætte senere, så længe du er i appen.");
-    } catch (err) {
-      console.error("Kunne ikke gemme kladde:", err);
-      Alert.alert("Fejl", "Kunne ikke gemme kladden.");
-    } finally {
-      setDraftBusy(false);
-    }
-  }, [canSaveDraft, draftKey, buildDraftPayload]);
 
   const goToMyBoats = useCallback(() => {
     const navWithBoats = findNavigatorWithRoute(navigation, "OwnerBoats");
@@ -494,70 +328,6 @@ export default function NewRequestScreen({ navigation, route }) {
       if (pl?.label) setAddress(pl.label);
     }
   }, [route?.params?.pickedLocation]);
-
-  // Kladde: check og evt. gendan ved åbning
-  useEffect(() => {
-    if (!draftKey || loading || draftPrompted) return;
-
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(draftKey);
-        if (cancelled) return;
-
-        if (!raw) {
-          setHasDraft(false);
-          return;
-        }
-
-        let parsed = null;
-        try {
-          parsed = JSON.parse(raw);
-        } catch {
-          await AsyncStorage.removeItem(draftKey);
-          setHasDraft(false);
-          return;
-        }
-
-        if (!parsed || typeof parsed !== "object") {
-          await AsyncStorage.removeItem(draftKey);
-          setHasDraft(false);
-          return;
-        }
-
-        setHasDraft(true);
-
-        Alert.alert("Kladde fundet", "Vil du fortsætte fra din gemte kladde?", [
-          {
-            text: "Slet",
-            style: "destructive",
-            onPress: () => {
-              clearDraft();
-            },
-          },
-          { text: "Ikke nu", style: "cancel" },
-          {
-            text: "Hent kladde",
-            onPress: () => {
-              const ok = applyDraftPayload(parsed);
-              if (!ok) {
-                Alert.alert("Fejl", "Kunne ikke indlæse kladden.");
-              }
-            },
-          },
-        ]);
-      } catch (err) {
-        console.error("Kunne ikke læse kladde:", err);
-      } finally {
-        if (!cancelled) setDraftPrompted(true);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [loading, draftPrompted, draftKey, applyDraftPayload, clearDraft]);
 
   // Leaves
   const leaves = useMemo(() => {
@@ -774,7 +544,7 @@ export default function NewRequestScreen({ navigation, route }) {
     if (idx < step) setStep(idx);
   };
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setStep(0);
     setServiceQuery("");
     setServiceType("");
@@ -789,7 +559,7 @@ export default function NewRequestScreen({ navigation, route }) {
     setMediaAssets([]);
     setPicked(null);
     setAddress("");
-  };
+  }, []);
 
   /* Submit */
   const handleSave = async () => {
@@ -877,7 +647,6 @@ export default function NewRequestScreen({ navigation, route }) {
         {
           text: "OK",
           onPress: () => {
-            clearDraft();
             resetForm();
             navigation.navigate("OwnerRoot", { screen: "OwnerJobs" });
           },
@@ -1403,28 +1172,7 @@ export default function NewRequestScreen({ navigation, route }) {
 
       {/* Sticky wizard navigation */}
       <View style={styles.wizardNav}>
-        <TouchableOpacity
-          onPress={onSaveDraft}
-          disabled={submitting || draftBusy || !canSaveDraft}
-          style={[
-            styles.wizardDraftBtn,
-            (submitting || draftBusy || !canSaveDraft) && styles.wizardBtnDisabled,
-          ]}
-          activeOpacity={0.9}
-        >
-          <View style={styles.btnRow}>
-            <Ionicons
-              name={hasDraft ? "save" : "save-outline"}
-              size={18}
-              color={styles._iconPrimary.color}
-            />
-            <Text style={styles.wizardDraftBtnText}>
-              {draftBusy ? "Gemmer kladde..." : hasDraft ? "Gem kladde igen" : "Gem kladde"}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <View style={styles.wizardMainRow}>
+        <View style={styles.wizardRow}>
           <TouchableOpacity
             onPress={prev}
             disabled={!canPrev || submitting}
