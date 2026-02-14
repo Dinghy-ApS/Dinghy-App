@@ -1,5 +1,5 @@
-// components/boatowners/ChatBotScreen.js
-import React, { useState, useRef, useCallback } from "react";
+// components/boatowners/OwnerChatBotScreen.js
+import React, { useMemo, useRef, useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -9,12 +9,15 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Keyboard,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import styles, { colors as chatColors } from "../../../styles/boatowners/profile/chatBotStyles";
+
+const SYS_MSG = "Hej! Jeg er din HarborHub-hjælper. Hvad kan jeg hjælpe med?";
 
 async function pickInvokeErrorMessage(err) {
   if (!err) return "Ukendt fejl";
@@ -23,7 +26,7 @@ async function pickInvokeErrorMessage(err) {
   const name = err?.name ? String(err.name) : null;
   const msg = err?.message ? String(err.message) : String(err);
 
-  // ✅ Supabase FunctionsHttpError har typisk en Response i `context`
+  // Supabase FunctionsHttpError kan have Response i `context`
   try {
     const ctx = err?.context;
     if (ctx && typeof ctx.text === "function") {
@@ -35,39 +38,28 @@ async function pickInvokeErrorMessage(err) {
   return [status, name, msg].filter(Boolean).join(" • ");
 }
 
-export default function ChatBotScreen() {
-  const [threadId, setThreadId] = useState(null);
-
-  const [messages, setMessages] = useState([
-    {
-      id: "sys-1",
-      role: "assistant",
-      content: "Hej! Jeg er din HarborHub-hjælper. Hvad kan jeg hjælpe med?",
-    },
-  ]);
-
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-
+export default function OwnerChatBotScreen() {
   const insets = useSafeAreaInsets();
   const listRef = useRef(null);
 
-  const scrollToBottom = useCallback(() => {
-    setTimeout(() => listRef.current?.scrollToEnd?.({ animated: true }), 50);
+  const [threadId, setThreadId] = useState(null);
+  const [messages, setMessages] = useState([{ id: "sys-1", role: "assistant", content: SYS_MSG }]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const scrollToBottom = useCallback((animated = true) => {
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToEnd?.({ animated });
+    });
   }, []);
 
   const startNewChat = useCallback(() => {
     if (loading) return;
     setThreadId(null);
-    setMessages([
-      {
-        id: "sys-1",
-        role: "assistant",
-        content: "Hej! Jeg er din HarborHub-hjælper. Hvad kan jeg hjælpe med?",
-      },
-    ]);
+    setMessages([{ id: "sys-1", role: "assistant", content: SYS_MSG }]);
     setInput("");
-    scrollToBottom();
+    Keyboard.dismiss();
+    scrollToBottom(false);
   }, [loading, scrollToBottom]);
 
   const send = useCallback(async () => {
@@ -79,20 +71,15 @@ export default function ChatBotScreen() {
     if (!sessionData?.session) {
       setMessages((m) => [
         ...m,
-        { id: String(Date.now()), role: "user", content: text },
-        {
-          id: "err-" + Date.now(),
-          role: "assistant",
-          content: "Du skal være logget ind for at bruge chatten.",
-        },
+        { id: "u-" + Date.now(), role: "user", content: text },
+        { id: "err-" + Date.now(), role: "assistant", content: "Du skal være logget ind for at bruge chatten." },
       ]);
       setInput("");
       scrollToBottom();
       return;
     }
 
-    const userMsg = { id: String(Date.now()), role: "user", content: text };
-    setMessages((m) => [...m, userMsg]);
+    setMessages((m) => [...m, { id: "u-" + Date.now(), role: "user", content: text }]);
     setInput("");
     setLoading(true);
     scrollToBottom();
@@ -111,78 +98,81 @@ export default function ChatBotScreen() {
         setThreadId(String(data.threadId));
       }
 
-      const replyText =
-        data?.reply?.content ??
-        data?.content ??
-        data?.message ??
-        "Ingen svar";
+      const replyText = data?.reply?.content ?? data?.content ?? data?.message ?? "Ingen svar";
 
-      setMessages((m) => [
-        ...m,
-        { id: "ai-" + Date.now(), role: "assistant", content: String(replyText) },
-      ]);
+      setMessages((m) => [...m, { id: "ai-" + Date.now(), role: "assistant", content: String(replyText) }]);
     } catch (e) {
-  const nice = await pickInvokeErrorMessage(e);
+      const nice = await pickInvokeErrorMessage(e);
       console.warn("Chat invoke error:", e);
-
-      setMessages((m) => [
-        ...m,
-        {
-          id: "err-" + Date.now(),
-          role: "assistant",
-          content: `Fejl ved chat.\n\n${nice}`,
-        },
-      ]);
+      setMessages((m) => [...m, { id: "err-" + Date.now(), role: "assistant", content: `Fejl ved chat.\n\n${nice}` }]);
     } finally {
       setLoading(false);
       scrollToBottom();
     }
   }, [input, loading, threadId, scrollToBottom]);
 
-  const renderItem = ({ item }) => {
+  const renderItem = useCallback(({ item }) => {
     const isUser = item.role === "user";
     return (
-      <View
-        style={[
-          styles.bubbleBase,
-          isUser ? styles.bubbleUser : styles.bubbleAssistant,
-        ]}
-      >
-        <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>
-          {item.content}
-        </Text>
+      <View style={[styles.bubbleBase, isUser ? styles.bubbleUser : styles.bubbleAssistant]}>
+        <Text style={[styles.bubbleText, isUser ? styles.bubbleTextUser : null]}>{item.content}</Text>
       </View>
     );
-  };
+  }, []);
 
-  const composerBottom = (insets.bottom || 0) + 12;
-  const listPaddingBottom = (insets.bottom || 0) + 90;
+  const keyExtractor = useCallback((it) => it.id, []);
+
+  // ✅ Sørger for, at du kan scrolle “bagom” composer, så sidste besked aldrig bliver skjult
+  const listPaddingBottom = useMemo(() => {
+    const composerApprox = 62; // ca. min-højde
+    return (insets.bottom || 0) + composerApprox + 18;
+  }, [insets.bottom]);
+
+  const composerBottom = useMemo(() => (insets.bottom || 0) + 10, [insets.bottom]);
+
+  const canSend = !!input.trim() && !loading;
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
       <KeyboardAvoidingView
         style={styles.flex1}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={Platform.OS === "ios" ? 64 : 0}
       >
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <View style={styles.dot} />
+            <Text style={styles.headerTitle}>Chatbot</Text>
+          </View>
+
+          <Pressable
+            onPress={startNewChat}
+            disabled={loading}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.newChatBtn,
+              pressed && !loading ? styles.pressed : null,
+              loading ? styles.disabled : null,
+            ]}
+          >
+            <Ionicons name="refresh" size={16} color={chatColors.primary} />
+            <Text style={styles.newChatText}>Ny chat</Text>
+          </Pressable>
+        </View>
+
+        {/* Messages (FlatList = scroll) */}
         <FlatList
           ref={listRef}
           data={messages}
-          keyExtractor={(it) => it.id}
+          keyExtractor={keyExtractor}
           renderItem={renderItem}
-          contentContainerStyle={[
-            styles.listContent,
-            { paddingBottom: listPaddingBottom },
-          ]}
-          onContentSizeChange={scrollToBottom}
+          contentContainerStyle={[styles.listContent, { paddingBottom: listPaddingBottom }]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          showsVerticalScrollIndicator={false}
+          onContentSizeChange={() => scrollToBottom(true)}
         />
-
-        {/* Ny chat (diskret) */}
-        <View style={{ position: "absolute", right: 14, top: 10 }}>
-          <Pressable onPress={startNewChat} hitSlop={10} disabled={loading}>
-            <Text style={{ color: chatColors.muted, fontSize: 12 }}>Ny chat</Text>
-          </Pressable>
-        </View>
 
         {/* Composer */}
         <View style={[styles.composer, { bottom: composerBottom }]}>
@@ -194,14 +184,31 @@ export default function ChatBotScreen() {
             style={styles.input}
             multiline
             editable={!loading}
+            onFocus={() => scrollToBottom(true)}
+            returnKeyType="send"
+            blurOnSubmit={false}
+            onSubmitEditing={() => {
+              // multiline: undgå at Enter laver newline ved “send”
+              if (canSend) send();
+            }}
           />
-          {loading ? (
-            <ActivityIndicator />
-          ) : (
-            <Pressable onPress={send} hitSlop={8}>
-              <Ionicons name="send" size={22} color={chatColors.primary} />
-            </Pressable>
-          )}
+
+          <Pressable
+            onPress={send}
+            disabled={!canSend}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.sendBtn,
+              !canSend ? styles.sendBtnDisabled : null,
+              pressed && canSend ? styles.pressed : null,
+            ]}
+          >
+            {loading ? (
+              <ActivityIndicator />
+            ) : (
+              <Ionicons name="send" size={20} color={canSend ? chatColors.white : chatColors.muted} />
+            )}
+          </Pressable>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

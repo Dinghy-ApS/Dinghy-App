@@ -1,3 +1,4 @@
+// components/boatowners/requests/NewRequestScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
@@ -28,6 +29,18 @@ import { getAvailableServices } from "../../../services/providersService";
 import styles, { colors } from "../../../styles/boatowners/requests/newRequestStyles";
 
 /* -----------------------------
+   Date helpers
+------------------------------ */
+function startOfDay(d) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+function isPastDay(d) {
+  return startOfDay(d).getTime() < startOfDay(new Date()).getTime();
+}
+
+/* -----------------------------
    Træ -> leaves
 ------------------------------ */
 function flattenLeaves(nodes, acc = []) {
@@ -44,7 +57,6 @@ function flattenLeaves(nodes, acc = []) {
 
 /* -----------------------------
    Navigation helper
-   Finder en parent navigator der HAR routeName
 ------------------------------ */
 function findNavigatorWithRoute(nav, routeName) {
   let n = nav;
@@ -58,7 +70,7 @@ function findNavigatorWithRoute(nav, routeName) {
 }
 
 /* -----------------------------
-   Upload helpers (Expo/RN safe)
+   Upload helpers
 ------------------------------ */
 const REQUESTS_BUCKET = "requests";
 const MAX_MEDIA = 10;
@@ -73,16 +85,12 @@ function guessExtFromUri(uri, fallback = "jpg") {
 
 function contentTypeFromExt(ext) {
   const e = (ext || "").toLowerCase();
-  // images
   if (e === "jpg" || e === "jpeg") return "image/jpeg";
   if (e === "png") return "image/png";
   if (e === "webp") return "image/webp";
   if (e === "heic") return "image/heic";
-
-  // video
   if (e === "mp4" || e === "m4v") return "video/mp4";
   if (e === "mov") return "video/quicktime";
-
   return "application/octet-stream";
 }
 
@@ -91,10 +99,6 @@ function makeFilePath({ ownerId, requestId, ext }) {
   return `${ownerId}/${requestId}/${Date.now()}_${rand}.${ext}`;
 }
 
-/**
- * ✅ Returnér { path, type } hvor path er STORAGE PATH (ikke url)
- * ✅ Blob/arrayBuffer upload (undgår base64 memory issues på iOS)
- */
 async function uploadMediaToSupabase(asset, ownerId, requestId) {
   if (!asset?.uri) return null;
   if (!ownerId) throw new Error("Mangler ownerId til upload.");
@@ -134,7 +138,7 @@ function prettyMediaLabel(item, index) {
 }
 
 /* -----------------------------
-   UI helpers
+   UI helper
 ------------------------------ */
 function SectionHeader({ icon, title }) {
   return (
@@ -151,24 +155,16 @@ export default function NewRequestScreen({ navigation, route }) {
   const steps = ["Placering & båd", "Service", "Budget & tid", "Detaljer"];
   const [step, setStep] = useState(0);
 
-    // -----------------------------
-  // Stepper (track + fill)
-  // -----------------------------
-  const DOT_SIZE = 32; // skal matche styles.progressDot width/height
+  // Stepper
+  const DOT_SIZE = 32;
   const [stepperWidth, setStepperWidth] = useState(0);
 
-  const usableTrackWidth = useMemo(() => {
-    // Track går fra center af første dot til center af sidste dot
-    return Math.max(0, stepperWidth - DOT_SIZE);
-  }, [stepperWidth]);
-
+  const usableTrackWidth = useMemo(() => Math.max(0, stepperWidth - DOT_SIZE), [stepperWidth]);
   const fillWidth = useMemo(() => {
     if (steps.length <= 1) return 0;
     const t = step / (steps.length - 1);
-    const w = usableTrackWidth * t;
-    return Math.min(usableTrackWidth, Math.max(0, w));
+    return Math.min(usableTrackWidth, Math.max(0, usableTrackWidth * t));
   }, [step, steps.length, usableTrackWidth]);
-
 
   const scrollRef = useRef(null);
   useEffect(() => {
@@ -192,14 +188,18 @@ export default function NewRequestScreen({ navigation, route }) {
   const [selectedOption, setSelectedOption] = useState("Fleksibel");
   const [isSpecificTime, setIsSpecificTime] = useState(false);
   const [selectedTime, setSelectedTime] = useState("");
-  const [date, setDate] = useState(new Date());
+
+  // ✅ Dato: default = i dag (startOfDay)
+  const [date, setDate] = useState(() => startOfDay(new Date()));
   const [showDatePicker, setShowDatePicker] = useState(false);
 
-  // ✅ flere medier (billeder+video)
-  const [mediaAssets, setMediaAssets] = useState([]); // [{ uri, type: 'image'|'video' }]
+  const minDate = useMemo(() => startOfDay(new Date()), []);
+
+  // Medier
+  const [mediaAssets, setMediaAssets] = useState([]);
 
   // Placering
-  const [picked, setPicked] = useState(null); // { lat, lng, label }
+  const [picked, setPicked] = useState(null);
   const [address, setAddress] = useState("");
 
   const [loading, setLoading] = useState(true);
@@ -224,22 +224,16 @@ export default function NewRequestScreen({ navigation, route }) {
     setMediaAssets((prev) => prev.filter((m) => m.uri !== uri));
   }, []);
 
-  /**
-   * ✅ Gå til Mine både (OwnerBoats)
-   * Robust ift. nesting: find en parent navigator der faktisk har route "OwnerBoats"
-   */
   const goToMyBoats = useCallback(() => {
     const navWithBoats = findNavigatorWithRoute(navigation, "OwnerBoats");
     if (navWithBoats) {
       navWithBoats.navigate("OwnerBoats", { from: "NewRequest" });
       return;
     }
-
-    // fallback (hvis route findes i samme navigator men routeNames ikke er tilgængelig af en eller anden grund)
     navigation.navigate("OwnerBoats", { from: "NewRequest" });
   }, [navigation]);
 
-  // Init: hent bruger + både + service-katalog
+  // Init
   useEffect(() => {
     let alive = true;
 
@@ -278,7 +272,7 @@ export default function NewRequestScreen({ navigation, route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* Refresh boats når man kommer tilbage (efter BoatForm) */
+  // Refresh boats når man kommer tilbage
   useFocusEffect(
     useCallback(() => {
       let alive = true;
@@ -311,7 +305,7 @@ export default function NewRequestScreen({ navigation, route }) {
     }, [ownerId, boatId])
   );
 
-  /* MapPicker return */
+  // MapPicker return
   useEffect(() => {
     const pl = route?.params?.pickedLocation;
     if (pl?.lat && pl?.lng) {
@@ -320,7 +314,7 @@ export default function NewRequestScreen({ navigation, route }) {
     }
   }, [route?.params?.pickedLocation]);
 
-  /* Leaves (services) */
+  // Leaves
   const leaves = useMemo(() => {
     const raw = flattenLeaves(catalog);
     return raw.sort((a, b) => a.name.localeCompare(b.name, "da"));
@@ -334,20 +328,16 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const onPickService = (leaf) => {
     const id = String(leaf.id);
-  
-    // Hvis man trykker på den samme igen -> fjern valg
     if (serviceType === id) {
       setServiceType("");
       setServiceName("");
       return;
     }
-  
-    // Ellers vælg ny
     setServiceType(id);
     setServiceName(leaf.name);
   };
 
-  /* Geocode adresse */
+  // Geocode
   const geocodeAddress = useCallback(async () => {
     if (!address.trim()) return Alert.alert("Adresse mangler", "Skriv en adresse.");
     try {
@@ -368,13 +358,29 @@ export default function NewRequestScreen({ navigation, route }) {
     navigation.navigate("MapPicker", { start, returnTo: "NewRequest" });
   }, [navigation, picked]);
 
-  /* Dato */
-  const onChangeDate = (event, selectedDate) => {
-    if (selectedDate) setDate(selectedDate);
-    if (Platform.OS !== "ios") setShowDatePicker(false);
-  };
+  /* ✅ Dato: bloker fortid */
+  const onChangeDate = useCallback(
+    (event, selectedDate) => {
+      if (Platform.OS !== "ios") setShowDatePicker(false);
 
-  /* Medier: galleri (images+video, multiple) */
+      // "dismissed" på Android
+      if (!selectedDate) return;
+
+      const next = startOfDay(selectedDate);
+      const today = startOfDay(new Date());
+
+      if (next.getTime() < today.getTime()) {
+        setDate(today);
+        Alert.alert("Ugyldig dato", "Du kan ikke vælge en dato der er gået. Vælg i dag eller en fremtidig dato.");
+        return;
+      }
+
+      setDate(next);
+    },
+    [setDate]
+  );
+
+  /* Medier: galleri */
   const pickMediaFromLibrary = useCallback(async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -387,14 +393,13 @@ export default function NewRequestScreen({ navigation, route }) {
         mediaTypes: ImagePicker.MediaTypeOptions.All,
         allowsMultipleSelection: true,
         selectionLimit: MAX_MEDIA,
-        quality: 0.7, // kun billeder
+        quality: 0.7,
         base64: false,
         allowsEditing: false,
       });
 
       if (!result.canceled) addAssets(result.assets || []);
     } catch {
-      // Fallback hvis multi-select ikke understøttes på device
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.All,
         quality: 0.7,
@@ -406,7 +411,6 @@ export default function NewRequestScreen({ navigation, route }) {
     }
   }, [addAssets]);
 
-  /* Medier: tag billede */
   const takePhoto = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
@@ -424,7 +428,6 @@ export default function NewRequestScreen({ navigation, route }) {
     if (!result.canceled) addAssets(result.assets || []);
   }, [addAssets]);
 
-  /* Medier: tag video */
   const takeVideo = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
@@ -441,14 +444,10 @@ export default function NewRequestScreen({ navigation, route }) {
     if (!result.canceled) addAssets(result.assets || []);
   }, [addAssets]);
 
-  /* Kamera-menu (iOS ActionSheet / Android Alert) */
   const openCameraMenu = useCallback(() => {
     if (Platform.OS === "ios") {
       ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options: ["Annuller", "Tag billede", "Tag video"],
-          cancelButtonIndex: 0,
-        },
+        { options: ["Annuller", "Tag billede", "Tag video"], cancelButtonIndex: 0 },
         (buttonIndex) => {
           if (buttonIndex === 1) takePhoto();
           if (buttonIndex === 2) takeVideo();
@@ -464,19 +463,34 @@ export default function NewRequestScreen({ navigation, route }) {
   }, [takePhoto, takeVideo]);
 
   /* Validation */
-  const validateStep = (idx) => {
-    if (idx === 0) return !!picked && !!boatId;
-    if (idx === 1) return !!serviceType;
-    if (idx === 2) return !!budget && (selectedOption === "Fleksibel" || !!date);
-    return true;
-  };
+  const validateStep = useCallback(
+    (idx) => {
+      if (idx === 0) return !!picked && !!boatId;
+      if (idx === 1) return !!serviceType;
+
+      if (idx === 2) {
+        if (!budget) return false;
+
+        // ✅ hvis dato-option, så må den ikke være i fortiden
+        if (selectedOption !== "Fleksibel") {
+          if (!date) return false;
+          if (isPastDay(date)) return false;
+        }
+
+        // (valgfrit) hvis specifikt tidsrum kræves:
+        if (isSpecificTime && !selectedTime) return false;
+
+        return true;
+      }
+
+      return true;
+    },
+    [picked, boatId, serviceType, budget, selectedOption, date, isSpecificTime, selectedTime]
+  );
 
   const next = () => {
-    // ✅ Special-case step 1: bedre UX når der mangler båd
     if (step === 0) {
-      if (!picked) {
-        return Alert.alert("Tjek trin 1", "Vælg en placering (adresse eller kort).");
-      }
+      if (!picked) return Alert.alert("Tjek trin 1", "Vælg en placering (adresse eller kort).");
 
       if (boats.length === 0) {
         return Alert.alert(
@@ -489,14 +503,19 @@ export default function NewRequestScreen({ navigation, route }) {
         );
       }
 
-      if (!boatId) {
-        return Alert.alert("Tjek trin 1", "Vælg en båd.");
-      }
+      if (!boatId) return Alert.alert("Tjek trin 1", "Vælg en båd.");
     }
 
     if (!validateStep(step)) {
       if (step === 1) return Alert.alert("Tjek trin 2", "Vælg en service.");
-      if (step === 2) return Alert.alert("Tjek trin 3", "Angiv budget og evt. dato.");
+      if (step === 2) {
+        if (!budget) return Alert.alert("Tjek trin 3", "Angiv budget.");
+        if (selectedOption !== "Fleksibel" && isPastDay(date)) {
+          return Alert.alert("Tjek trin 3", "Du kan ikke vælge en dato der er gået. Vælg i dag eller frem.");
+        }
+        if (isSpecificTime && !selectedTime) return Alert.alert("Tjek trin 3", "Vælg et tidsrum.");
+        return Alert.alert("Tjek trin 3", "Udfyld felterne.");
+      }
     }
 
     if (step < steps.length - 1) setStep(step + 1);
@@ -512,19 +531,16 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const resetForm = () => {
     setStep(0);
-
     setServiceQuery("");
     setServiceType("");
     setServiceName("");
-
     setDescription("");
     setBudget("");
     setSelectedOption("Fleksibel");
     setIsSpecificTime(false);
     setSelectedTime("");
-    setDate(new Date());
+    setDate(startOfDay(new Date()));
     setShowDatePicker(false);
-
     setMediaAssets([]);
     setPicked(null);
     setAddress("");
@@ -535,8 +551,16 @@ export default function NewRequestScreen({ navigation, route }) {
     if (!boatId) return Alert.alert("Fejl", "Vælg en båd først.");
     if (!serviceType) return Alert.alert("Fejl", "Vælg en service.");
     if (!budget) return Alert.alert("Fejl", "Indtast et budget.");
-    if (!picked?.lat || !picked?.lng) {
-      return Alert.alert("Vælg placering", "Vælg en placering (adresse eller kort).");
+    if (!picked?.lat || !picked?.lng) return Alert.alert("Vælg placering", "Vælg en placering (adresse eller kort).");
+
+    // ✅ blokér fortids-dato ved submit (double safety)
+    if (selectedOption !== "Fleksibel") {
+      if (isPastDay(date)) {
+        return Alert.alert("Ugyldig dato", "Du kan ikke oprette en serviceopgave til en dato der er gået.");
+      }
+      if (isSpecificTime && !selectedTime) {
+        return Alert.alert("Manglende tidsrum", "Vælg et tidsrum, når du har valgt “specifikt tidsrum”.");
+      }
     }
 
     try {
@@ -558,7 +582,9 @@ export default function NewRequestScreen({ navigation, route }) {
       const budgetInt = Number.parseInt(String(budget), 10);
       const normalizedBudget = Number.isFinite(budgetInt) ? budgetInt : null;
 
-      const deadlineISO = selectedOption === "Fleksibel" ? null : new Date(date).toISOString();
+      // ✅ deadline = null hvis fleksibel, ellers startOfDay(dato)
+      const deadlineISO =
+        selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
 
       const reqPayload = {
         service_type: serviceType,
@@ -569,14 +595,14 @@ export default function NewRequestScreen({ navigation, route }) {
         deadlineType: selectedOption,
         specificTime: isSpecificTime ? selectedTime : null,
         status: "open",
-        image_url: null, // (valgfrit) første billede
+        image_url: null,
         location,
       };
 
       const requestId = await addRequest(uid, boatId, reqPayload);
       if (!requestId) throw new Error("Kunne ikke få requestId tilbage fra addRequest.");
 
-      // Upload medier (sekventielt for stabilitet)
+      // Upload medier
       let uploaded = [];
       if (mediaAssets.length > 0) {
         for (const a of mediaAssets.slice(0, MAX_MEDIA)) {
@@ -584,7 +610,6 @@ export default function NewRequestScreen({ navigation, route }) {
           if (up?.path) uploaded.push(up);
         }
 
-        // Gem i samme række (service_requests.media)
         const { error: updMediaErr } = await supabase
           .from("service_requests")
           .update({ media: uploaded })
@@ -592,7 +617,6 @@ export default function NewRequestScreen({ navigation, route }) {
 
         if (updMediaErr) throw updMediaErr;
 
-        // Backwards compatibility: gem første billede i image_url
         const firstImagePath = uploaded.find((x) => x.type === "image")?.path ?? null;
         if (firstImagePath) {
           const { error: updImgErr } = await supabase
@@ -657,64 +681,62 @@ export default function NewRequestScreen({ navigation, route }) {
           </View>
         </View>
 
-      {/* Stepper */}
-      <View
-        style={styles.progressWrap}
-        onLayout={(e) => {
-          const w = e.nativeEvent.layout.width;
-          if (w && w !== stepperWidth) setStepperWidth(w);
-        }}
-      >
-        {/* Track + fill bagved dots (pointerEvents så den ikke stjæler tryk) */}
-        <View pointerEvents="none" style={styles.progressTrack} />
-        <View pointerEvents="none" style={[styles.progressFill, { width: fillWidth }]} />
+        {/* Stepper */}
+        <View
+          style={styles.progressWrap}
+          onLayout={(e) => {
+            const w = e.nativeEvent.layout.width;
+            if (w && w !== stepperWidth) setStepperWidth(w);
+          }}
+        >
+          <View pointerEvents="none" style={styles.progressTrack} />
+          <View pointerEvents="none" style={[styles.progressFill, { width: fillWidth }]} />
 
-        {/* Dots + labels */}
-        <View style={styles.progressRow}>
-          {steps.map((title, idx) => {
-            const done = idx < step;
-            const active = idx === step;
-            const canJump = idx < step;
+          <View style={styles.progressRow}>
+            {steps.map((title, idx) => {
+              const done = idx < step;
+              const active = idx === step;
+              const canJump = idx < step;
 
-            return (
-              <TouchableOpacity
-                key={title}
-                style={styles.progressItem}
-                activeOpacity={canJump ? 0.7 : 1}
-                onPress={() => canJump && jumpBackTo(idx)}
-                disabled={!canJump}
-              >
-                <View
-                  style={[
-                    styles.progressDot,
-                    done && styles.progressDotDone,
-                    active && styles.progressDotActive,
-                  ]}
+              return (
+                <TouchableOpacity
+                  key={title}
+                  style={styles.progressItem}
+                  activeOpacity={canJump ? 0.7 : 1}
+                  onPress={() => canJump && jumpBackTo(idx)}
+                  disabled={!canJump}
                 >
-                  {done ? (
-                    <Ionicons name="checkmark" size={16} color={styles._stepOnDone.color} />
-                  ) : (
-                    <Text style={[styles.progressNumber, active && styles.progressNumberActive]}>
-                      {idx + 1}
-                    </Text>
-                  )}
-                </View>
+                  <View
+                    style={[
+                      styles.progressDot,
+                      done && styles.progressDotDone,
+                      active && styles.progressDotActive,
+                    ]}
+                  >
+                    {done ? (
+                      <Ionicons name="checkmark" size={16} color={styles._stepOnDone.color} />
+                    ) : (
+                      <Text style={[styles.progressNumber, active && styles.progressNumberActive]}>
+                        {idx + 1}
+                      </Text>
+                    )}
+                  </View>
 
-                <Text
-                  style={[
-                    styles.progressLabel,
-                    active && styles.progressLabelActive,
-                    done && styles.progressLabelDone,
-                  ]}
-                  numberOfLines={2}
-                >
-                  {title}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+                  <Text
+                    style={[
+                      styles.progressLabel,
+                      active && styles.progressLabelActive,
+                      done && styles.progressLabelDone,
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {title}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
-      </View>
 
         {/* STEP 1 */}
         {step === 0 && (
@@ -904,7 +926,14 @@ export default function NewRequestScreen({ navigation, route }) {
                     style={[styles.optionButton, active && styles.optionButtonSelected]}
                     onPress={() => {
                       setSelectedOption(option);
-                      setShowDatePicker(option !== "Fleksibel");
+
+                      if (option === "Fleksibel") {
+                        setShowDatePicker(false);
+                      } else {
+                        // ✅ hvis dato allerede er i fortiden (fx fra state), så bump til i dag
+                        if (isPastDay(date)) setDate(startOfDay(new Date()));
+                        setShowDatePicker(true);
+                      }
                     }}
                     activeOpacity={0.9}
                   >
@@ -927,7 +956,16 @@ export default function NewRequestScreen({ navigation, route }) {
               })}
             </View>
 
-            {showDatePicker && <DateTimePicker value={date} mode="date" display="default" onChange={onChangeDate} />}
+            {showDatePicker && (
+              <DateTimePicker
+                value={date}
+                mode="date"
+                display="default"
+                onChange={onChangeDate}
+                // ✅ vigtig: bloker fortid i selve pickeren
+                minimumDate={minDate}
+              />
+            )}
 
             {selectedOption !== "Fleksibel" && (
               <View style={styles.dateBadge}>
