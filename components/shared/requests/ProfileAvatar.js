@@ -37,6 +37,7 @@ function initialsFromName(name) {
 }
 
 const URI_CACHE = new Map();
+const URI_WARNED = new Set();
 
 export default function ProfileAvatar({
   value,
@@ -74,12 +75,37 @@ export default function ProfileAvatar({
         return;
       }
 
-      // Bucket "avatars" er public, så getPublicUrl er nok
-      const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-      const publicUrl = data?.publicUrl || null;
+      let resolved = null;
 
-      URI_CACHE.set(path, publicUrl);
-      if (alive) setUri(publicUrl);
+      // Først: prøv signed URL (virker også hvis bucket er private).
+      try {
+        const { data: signedData, error: signedErr } = await supabase.storage
+          .from("avatars")
+          .createSignedUrl(path, 60 * 60 * 24 * 7); // 7 dage
+
+        if (!signedErr && signedData?.signedUrl) {
+          resolved = signedData.signedUrl;
+        } else if (signedErr && !URI_WARNED.has(path)) {
+          URI_WARNED.add(path);
+          console.warn("[ProfileAvatar] createSignedUrl failed:", signedErr?.message || signedErr);
+          console.warn("[ProfileAvatar] path:", path);
+        }
+      } catch {
+        // fallback nedenfor
+      }
+
+      // Fallback: public URL (hvis bucket er public)
+      if (!resolved) {
+        const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+        resolved = data?.publicUrl || null;
+        if (!resolved && !URI_WARNED.has(path)) {
+          URI_WARNED.add(path);
+          console.warn("[ProfileAvatar] could not resolve URL for path:", path);
+        }
+      }
+
+      URI_CACHE.set(path, resolved);
+      if (alive) setUri(resolved);
     })();
 
     return () => {

@@ -72,6 +72,22 @@ function makeCacheBustedUrl(url, updatedAt) {
   return `${u}${sep}t=${t}`;
 }
 
+async function persistOwnerAvatarPath({ uid, avatar_path }) {
+  if (!uid || !avatar_path) return;
+
+  const payload = {
+    profile_id: uid,
+    avatar_path: String(avatar_path),
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error } = await supabase
+    .from("owners")
+    .upsert(payload, { onConflict: "profile_id" });
+
+  if (error) throw new Error(error.message || "Kunne ikke gemme owner avatar_path.");
+}
+
 async function resolveAvatarFromUser(u) {
   const meta = u?.user_metadata || {};
   const avatar_url = meta?.avatar_url || null;
@@ -246,6 +262,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     try {
       const { avatar_path, avatar_url } = await uploadAvatar({ uid, localUri: uri });
       const updatedUser = await saveAvatarToUserMetadata({ avatar_path, avatar_url });
+      await persistOwnerAvatarPath({ uid, avatar_path });
 
       if (updatedUser) {
         setUser(updatedUser);
