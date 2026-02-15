@@ -9,58 +9,106 @@ export default StyleSheet.create({
 
   container: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 24,
     backgroundColor: "#F3F6FA",
+  },
+  content: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 28,
+  },
+
+  hero: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: "#E6EEF5",
+    marginBottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  heroTextWrap: {
+    flex: 1,
+  },
+  heroBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#EAF3FF",
+    borderWidth: 1,
+    borderColor: "#D6E6FF",
   },
 
   header: {
-    fontSize: 24,
+    fontSize: 20,
+    lineHeight: 24,
     fontWeight: "800",
     color: PRIMARY,
-    textAlign: "center",
-    marginBottom: 16,
     letterSpacing: 0.2,
+  },
+  subHeader: {
+    marginTop: 2,
+    color: "#64748B",
+    fontSize: 13,
+    fontWeight: "600",
   },
 
   card: {
     backgroundColor: "#fff",
     borderRadius: 18,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "#E6EEF5",
     ...Platform.select({
       ios: {
         shadowColor: "#000",
-        shadowOpacity: 0.08,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 5 },
       },
-      android: { elevation: 4 },
+      android: { elevation: 2 },
     }),
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
   },
 
   row: {
-    paddingVertical: 14,
+    paddingVertical: 13,
     borderBottomWidth: 1,
-    borderBottomColor: "#E7EEF3",
+    borderBottomColor: "#E9EFF6",
   },
   rowLast: {
     borderBottomWidth: 0,
   },
+  rowTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 5,
+  },
+  iconWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#EDF5FF",
+    borderWidth: 1,
+    borderColor: "#D6E6FF",
+  },
 
   label: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "800",
     color: PRIMARY,
-    marginBottom: 4,
   },
 
   value: {
-    fontSize: 16,
-    color: "#111827",
+    fontSize: 21,
+    fontWeight: "500",
+    color: "#1E293B",
   },
 
   center: {

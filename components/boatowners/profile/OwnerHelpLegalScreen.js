@@ -75,7 +75,7 @@ export default function OwnerHelpLegalScreen({ route }) {
             <Text style={s.h2}>Tip</Text>
           </View>
           <Text style={s.meta}>
-            Hvis du oplever problemer med betaling eller MitID, så skriv til support med en kort
+            Hvis du oplever problemer med betaling, så skriv til support med en kort
             beskrivelse og tidspunkt.
           </Text>
         </View>

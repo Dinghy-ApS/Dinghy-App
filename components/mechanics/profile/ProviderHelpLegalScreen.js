@@ -70,7 +70,7 @@ export default function ProviderHelpLegalScreen({ route }) {
           <Text style={styles.cardTitle}>Tip</Text>
         </View>
         <Text style={styles.cardMeta}>
-          Hvis du oplever problemer med betaling eller MitID, så skriv til support med en kort beskrivelse og tidspunkt.
+          Hvis du oplever problemer med betaling, så skriv til support med en kort beskrivelse og tidspunkt.
         </Text>
       </View>
     </ScrollView>
