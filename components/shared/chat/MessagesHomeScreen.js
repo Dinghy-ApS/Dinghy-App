@@ -679,6 +679,24 @@ export default function MessagesHomeScreen({
                               focus: "bids",
                             });
                           }
+                          return;
+                        }
+
+                        if (item.type === "job_started") {
+                          const jobId =
+                            dataObj?.job_id ??
+                            dataObj?.jobId ??
+                            dataObj?.service_request_id ??
+                            dataObj?.serviceRequestId ??
+                            null;
+
+                          if (jobId) {
+                            setNotifOpen(false);
+                            navigation.navigate("JobStatus", {
+                              jobId,
+                              viewAs: "owner",
+                            });
+                          }
                         }
                       }}
                     >

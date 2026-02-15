@@ -23,6 +23,11 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/notify-owner-new-bid/index.ts"
 
+[functions.notify-owner-job-started]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notify-owner-job-started/index.ts"
+
 [functions.create-payment-intent]
 enabled = true
 verify_jwt = false

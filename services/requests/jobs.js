@@ -485,6 +485,23 @@ export async function updateJobStatus({ jobId, uid, status }) {
     .or(`provider_id.eq.${uid},accepted_provider_id.eq.${uid}`);
 
   if (error) throw error;
+
+  if (status === "in_progress") {
+    try {
+      const { error: notifyErr } = await supabase.functions.invoke("notify-owner-job-started", {
+        body: { job_id: jobId },
+      });
+      if (notifyErr) {
+        console.warn(
+          "[updateJobStatus] notify-owner-job-started fejl:",
+          notifyErr.message || notifyErr
+        );
+      }
+    } catch (e) {
+      console.warn("[updateJobStatus] notify-owner-job-started exception:", e?.message || e);
+    }
+  }
+
   return true;
 }
 
@@ -599,6 +616,21 @@ export async function startAssignedJob(arg1, arg2) {
     .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
 
   if (error) throw error;
+
+  try {
+    const { error: notifyErr } = await supabase.functions.invoke("notify-owner-job-started", {
+      body: { job_id: jobId },
+    });
+    if (notifyErr) {
+      console.warn(
+        "[startAssignedJob] notify-owner-job-started fejl:",
+        notifyErr.message || notifyErr
+      );
+    }
+  } catch (e) {
+    console.warn("[startAssignedJob] notify-owner-job-started exception:", e?.message || e);
+  }
+
   return true;
 }
 
