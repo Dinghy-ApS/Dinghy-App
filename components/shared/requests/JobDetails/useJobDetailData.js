@@ -32,6 +32,22 @@ function pickAvatar(row) {
   );
 }
 
+function pickFirstNum(obj, keys = [], fallback = null) {
+  for (const key of keys) {
+    const n = Number(obj?.[key]);
+    if (Number.isFinite(n)) return n;
+  }
+  return fallback;
+}
+
+function pickFirstVal(obj, keys = [], fallback = null) {
+  for (const key of keys) {
+    const v = obj?.[key];
+    if (v !== undefined && v !== null && String(v).trim() !== "") return v;
+  }
+  return fallback;
+}
+
 async function fetchProvidersMap(profileIds) {
   const ids = Array.from(new Set((profileIds || []).filter(Boolean).map(String)));
   if (!ids.length) return new Map();
@@ -55,6 +71,12 @@ async function fetchProvidersMap(profileIds) {
           avgRating: Number(row.avg_rating || 0),
           reviewCount: Number(row.rating_count || 0),
           avatar: pickAvatar(row),
+          lat: pickFirstNum(row, ["base_lat", "home_base_lat", "latitude", "lat"]),
+          lng: pickFirstNum(row, ["base_lng", "home_base_lng", "longitude", "lng", "lon"]),
+          acceptRate: pickFirstNum(row, ["accept_rate", "acceptRate"]),
+          responseHours: pickFirstNum(row, ["response_hours", "avg_response_hours", "responseHours"]),
+          completedJobs: pickFirstNum(row, ["completed_jobs", "jobs_completed"]),
+          lastActiveAt: pickFirstVal(row, ["last_active_at", "updated_at"]),
         });
       }
 
@@ -112,6 +134,12 @@ async function fetchProvidersMap(profileIds) {
       avgRating,
       reviewCount,
       avatar,
+      lat: pickFirstNum(prov, ["base_lat", "home_base_lat", "latitude", "lat"]),
+      lng: pickFirstNum(prov, ["base_lng", "home_base_lng", "longitude", "lng", "lon"]),
+      acceptRate: pickFirstNum(prov, ["accept_rate", "acceptRate"]),
+      responseHours: pickFirstNum(prov, ["response_hours", "avg_response_hours", "responseHours"]),
+      completedJobs: pickFirstNum(prov, ["completed_jobs", "jobs_completed"]),
+      lastActiveAt: pickFirstVal(prov, ["last_active_at", "updated_at"]),
     });
   }
 
@@ -200,6 +228,12 @@ export default function useJobDetailData(jobId) {
           avgRating: p?.avgRating ?? 0,
           reviewCount: p?.reviewCount ?? 0,
           avatar: p?.avatar || null,
+          lat: p?.lat ?? null,
+          lng: p?.lng ?? null,
+          acceptRate: p?.acceptRate ?? null,
+          responseHours: p?.responseHours ?? null,
+          completedJobs: p?.completedJobs ?? null,
+          lastActiveAt: p?.lastActiveAt ?? null,
         },
       };
     });

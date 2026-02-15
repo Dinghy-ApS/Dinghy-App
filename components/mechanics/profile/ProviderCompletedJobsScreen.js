@@ -1,10 +1,10 @@
 // components/mechanics/profile/ProviderCompletedJobsScreen.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl } from "react-native";
+import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl, Alert } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
-import { listenProviderJobs } from "../../../services/providersService";
+import { listenProviderJobs, setJobPortfolioVisibility } from "../../../services/providersService";
 
 const DKK = (n) =>
   typeof n === "number" && Number.isFinite(n)
@@ -40,6 +40,7 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
   const [jobs, setJobs] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [visibilityBusy, setVisibilityBusy] = useState({});
 
   useEffect(() => {
     let alive = true;
@@ -99,6 +100,30 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
     setTimeout(() => setRefreshing(false), 500);
   }, []);
 
+  const onTogglePublic = useCallback(
+    async (jobId, isPublic) => {
+      if (!uid || !jobId) return;
+      const key = String(jobId);
+      setVisibilityBusy((prev) => ({ ...prev, [key]: true }));
+
+      setJobs((prev) =>
+        (prev || []).map((j) => (String(j?.id) === key ? { ...j, is_public: !isPublic } : j))
+      );
+
+      try {
+        await setJobPortfolioVisibility({ jobId, providerId: uid, isPublic: !isPublic });
+      } catch (e) {
+        setJobs((prev) =>
+          (prev || []).map((j) => (String(j?.id) === key ? { ...j, is_public: isPublic } : j))
+        );
+        Alert.alert("Fejl", e?.message || "Kunne ikke opdatere portfolio-visning.");
+      } finally {
+        setVisibilityBusy((prev) => ({ ...prev, [key]: false }));
+      }
+    },
+    [uid]
+  );
+
   if (loading) {
     return (
       <View style={styles.loader}>
@@ -137,6 +162,9 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
           const title = pickTitle(item) || `Job #${item?.id || "—"}`;
           const s = item.status || "completed";
           const price = pickGrossPrice(item);
+          const isPublic = !!item?.is_public;
+          const busyKey = String(item?.id);
+          const busy = !!visibilityBusy[busyKey];
 
           return (
             <TouchableOpacity
@@ -154,6 +182,26 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}>
                 <Text style={styles.cardMeta}>Status: {statusLabel(s)}</Text>
                 <Feather name="chevron-right" size={18} color={COLORS.muted} />
+              </View>
+
+              <View style={{ marginTop: 10, flexDirection: "row", justifyContent: "flex-start" }}>
+                <TouchableOpacity
+                  onPress={() => onTogglePublic(item.id, isPublic)}
+                  disabled={busy}
+                  activeOpacity={0.9}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: isPublic ? "#BFDBFE" : "#D1D5DB",
+                    backgroundColor: isPublic ? "#EFF6FF" : "#FFFFFF",
+                    borderRadius: 999,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                  }}
+                >
+                  <Text style={{ color: isPublic ? "#0A84FF" : "#475569", fontWeight: "900" }}>
+                    {busy ? "Gemmer…" : isPublic ? "Vises i portfolio" : "Vis i portfolio"}
+                  </Text>
+                </TouchableOpacity>
               </View>
             </TouchableOpacity>
           );

@@ -523,6 +523,13 @@ const buildUser = async (session) => {
                   require("./components/shared/boats/BoatDetails/BoatDetailsScreen").default
                 }
               />
+              <Stack.Screen
+                name="MechanicPortfolioList"
+                getComponent={() =>
+                  require("./components/shared/requests/JobDetails/MechanicPortfolioListScreen")
+                    .default
+                }
+              />
 
               <Stack.Screen
                 name="RequestMediaViewer"

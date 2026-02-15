@@ -14,6 +14,8 @@ import MapView, { Marker } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
 import RequestMediaCarousel from "../RequestMediaCarousel";
 import ProfileAvatar from "../ProfileAvatar";
+import WeightSelector from "./WeightSelector";
+import RecommendationReasonModal from "./RecommendationReasonModal";
 import styles from "../../../../styles/shared/requests/jobDetailStyles";
 
 /* ---------- helpers ---------- */
@@ -131,6 +133,16 @@ export default function JobDetailView({
   bids,
   ai,
   recommendedId,
+  recommendationByBidId,
+  recommendationRankByBidId,
+  recommendationCount,
+  reasonModalBidId,
+  onOpenReason,
+  onCloseReason,
+  weights,
+  setWeights,
+  weightPreset,
+  setWeightPreset,
   onPressBid,
   registerScrollToBids,
   autoFocusSection,
@@ -158,7 +170,7 @@ export default function JobDetailView({
   const showAi = useMemo(() => {
     const canChoose = Boolean(P?.canChooseBid || P?.canViewBids);
     const hasActive = bidList.some((b) => String(b?.status || "active").toLowerCase() === "active");
-    return Boolean(canChoose && hasActive && (ai?.bestId || recommendedId));
+    return Boolean(canChoose && hasActive && recommendedId);
   }, [P, bidList, ai, recommendedId]);
 
   const sortedBids = useMemo(() => {
@@ -283,6 +295,8 @@ export default function JobDetailView({
     const isRejected = status === "rejected";
     const isActive = status === "active";
     const isRecommended = String(recommendedId || "") === id && isActive;
+    const recommendation = recommendationByBidId?.[id] || null;
+    const rank = recommendationRankByBidId?.[id] || null;
 
     const providerName =
       b?.provider?.name ||
@@ -384,6 +398,26 @@ export default function JobDetailView({
             <Text style={styles.bidMessage} numberOfLines={2}>
               {b.message}
             </Text>
+          </View>
+        ) : null}
+
+        {!!recommendation?.shortReason ? (
+          <View style={styles.bidMessageBox}>
+            <Text style={styles.bidMessage} numberOfLines={2}>
+              Hvorfor anbefalet? {recommendation.shortReason}
+            </Text>
+            <TouchableOpacity
+              onPress={() => onOpenReason?.(id)}
+              style={[styles.linkBtn, { marginTop: 6 }]}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.linkBtnText}>Se begrundelse</Text>
+            </TouchableOpacity>
+            {rank ? (
+              <Text style={[styles.tinyNote, { marginTop: 0 }]}>
+                Rang #{rank} af {recommendationCount || 0}
+              </Text>
+            ) : null}
           </View>
         ) : null}
       </TouchableOpacity>
@@ -712,7 +746,26 @@ export default function JobDetailView({
                   />
                   <Text style={styles.aiTitle}>AI anbefaler</Text>
                 </View>
-                <Text style={styles.aiText}>{ai?.explanation || "AI har fundet det bedste match."}</Text>
+                <Text style={styles.aiText}>
+                  {ai?.shortReason || "AI har fundet det bedste match."}
+                </Text>
+                {!!ai?.explanation ? <Text style={styles.aiText}>{ai.explanation}</Text> : null}
+
+                <TouchableOpacity
+                  onPress={() => onOpenReason?.(recommendedId)}
+                  activeOpacity={0.85}
+                  style={styles.linkBtn}
+                >
+                  <Text style={styles.linkBtnText}>Se begrundelse</Text>
+                </TouchableOpacity>
+
+                <WeightSelector
+                  value={weights}
+                  onChange={setWeights}
+                  activePreset={weightPreset}
+                  onPresetChange={setWeightPreset}
+                  disabled={saving}
+                />
               </View>
             </>
           ) : null}
@@ -761,6 +814,14 @@ export default function JobDetailView({
           ) : null}
         </View>
       </ScrollView>
+
+      <RecommendationReasonModal
+        visible={!!reasonModalBidId}
+        onClose={onCloseReason}
+        explanation={reasonModalBidId ? recommendationByBidId?.[String(reasonModalBidId)] : null}
+        rank={reasonModalBidId ? recommendationRankByBidId?.[String(reasonModalBidId)] : null}
+        total={recommendationCount || 0}
+      />
 
       {/* Sticky bottom bar */}
       <View style={styles.bottomBar}>

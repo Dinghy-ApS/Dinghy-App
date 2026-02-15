@@ -12,6 +12,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../../../supabase";
 import ProfileAvatar from "../ProfileAvatar";
+import MechanicPortfolioSection from "./MechanicPortfolioSection";
+import { listProviderPortfolioPreview } from "../../../../services/providersService";
 import s from "../../../../styles/shared/requests/bidDetailStyles";
 
 /* ---------- helpers ---------- */
@@ -175,6 +177,8 @@ export default function BidDetailScreen() {
   const [job, setJob] = useState(null);
   const [bid, setBid] = useState(null);
   const [provider, setProvider] = useState(null);
+  const [portfolioItems, setPortfolioItems] = useState([]);
+  const [portfolioLoading, setPortfolioLoading] = useState(false);
 
   const jobIsOpen = useMemo(
     () => String(job?.status || "open").toLowerCase() === "open",
@@ -285,6 +289,33 @@ export default function BidDetailScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    const providerId = provider?.id;
+    if (!providerId) {
+      setPortfolioItems([]);
+      return;
+    }
+
+    let alive = true;
+    (async () => {
+      setPortfolioLoading(true);
+      try {
+        const items = await listProviderPortfolioPreview(providerId, 3);
+        if (!alive) return;
+        setPortfolioItems(Array.isArray(items) ? items : []);
+      } catch {
+        if (!alive) return;
+        setPortfolioItems([]);
+      } finally {
+        if (alive) setPortfolioLoading(false);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [provider?.id]);
 
   const onAccept = useCallback(() => {
     if (!jobId || !bidId || busy) return;
@@ -447,6 +478,15 @@ export default function BidDetailScreen() {
             </Text>
           </View>
         ) : null}
+
+        <MechanicPortfolioSection
+          items={portfolioItems}
+          loading={portfolioLoading}
+          onSeeAll={() => {
+            if (!provider?.id) return;
+            navigation.navigate("MechanicPortfolioList", { providerId: provider.id });
+          }}
+        />
       </ScrollView>
 
       {/* Sticky actions bottom */}
