@@ -86,7 +86,7 @@ export default function JobDetailScreen() {
 
   const bidsCount = useMemo(() => (Array.isArray(bids) ? bids.length : 0), [bids]);
 
-  const title = job?.service_name || job?.title || "Opgave";
+  const title = job?.title || job?.payload?.title || job?.service_name || "Opgave";
   const locationLabel = job?.locationParsed?.label || "";
 
   const priceLabel = useMemo(() => {

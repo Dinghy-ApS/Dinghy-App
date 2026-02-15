@@ -112,7 +112,14 @@ function isReviewed(job) {
 }
 
 function serviceTitle(job) {
-  return job?.service_name || job?.serviceName || job?.service_type || job?.title || "Serviceopgave";
+  return (
+    job?.title ||
+    job?.payload?.title ||
+    job?.service_name ||
+    job?.serviceName ||
+    job?.service_type ||
+    "Serviceopgave"
+  );
 }
 
 function deadlineLabel(job) {

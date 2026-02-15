@@ -184,9 +184,9 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const [catalog, setCatalog] = useState([]);
   const [serviceQuery, setServiceQuery] = useState("");
-  const [serviceType, setServiceType] = useState("");
-  const [serviceName, setServiceName] = useState("");
+  const [selectedServices, setSelectedServices] = useState([]);
 
+  const [requestTitle, setRequestTitle] = useState("");
   const [description, setDescription] = useState("");
   const [budget, setBudget] = useState("");
   const [selectedOption, setSelectedOption] = useState("Fleksibel");
@@ -341,15 +341,26 @@ export default function NewRequestScreen({ navigation, route }) {
     return leaves.filter((l) => l.name.toLowerCase().includes(q) || l.id.toLowerCase().includes(q));
   }, [leaves, serviceQuery]);
 
+  const selectedServiceIds = useMemo(
+    () => new Set(selectedServices.map((s) => String(s.id))),
+    [selectedServices]
+  );
+
+  const selectedServiceNames = useMemo(
+    () =>
+      selectedServices
+        .map((s) => String(s.name || "").trim())
+        .filter(Boolean),
+    [selectedServices]
+  );
+
   const onPickService = (leaf) => {
     const id = String(leaf.id);
-    if (serviceType === id) {
-      setServiceType("");
-      setServiceName("");
-      return;
-    }
-    setServiceType(id);
-    setServiceName(leaf.name);
+    setSelectedServices((prev) => {
+      const exists = prev.some((s) => String(s.id) === id);
+      if (exists) return prev.filter((s) => String(s.id) !== id);
+      return [...prev, { id, name: String(leaf.name || id) }];
+    });
   };
 
   // Geocode
@@ -481,7 +492,7 @@ export default function NewRequestScreen({ navigation, route }) {
   const validateStep = useCallback(
     (idx) => {
       if (idx === 0) return !!picked && !!boatId;
-      if (idx === 1) return !!serviceType;
+      if (idx === 1) return selectedServices.length > 0;
 
       if (idx === 2) {
         if (!budget) return false;
@@ -500,7 +511,7 @@ export default function NewRequestScreen({ navigation, route }) {
 
       return true;
     },
-    [picked, boatId, serviceType, budget, selectedOption, date, isSpecificTime, selectedTime]
+    [picked, boatId, selectedServices.length, budget, selectedOption, date, isSpecificTime, selectedTime]
   );
 
   const next = () => {
@@ -522,7 +533,7 @@ export default function NewRequestScreen({ navigation, route }) {
     }
 
     if (!validateStep(step)) {
-      if (step === 1) return Alert.alert("Tjek trin 2", "Vælg en service.");
+      if (step === 1) return Alert.alert("Tjek trin 2", "Vælg mindst én service.");
       if (step === 2) {
         if (!budget) return Alert.alert("Tjek trin 3", "Angiv budget.");
         if (selectedOption !== "Fleksibel" && isPastDay(date)) {
@@ -547,8 +558,8 @@ export default function NewRequestScreen({ navigation, route }) {
   const resetForm = useCallback(() => {
     setStep(0);
     setServiceQuery("");
-    setServiceType("");
-    setServiceName("");
+    setSelectedServices([]);
+    setRequestTitle("");
     setDescription("");
     setBudget("");
     setSelectedOption("Fleksibel");
@@ -564,7 +575,7 @@ export default function NewRequestScreen({ navigation, route }) {
   /* Submit */
   const handleSave = async () => {
     if (!boatId) return Alert.alert("Fejl", "Vælg en båd først.");
-    if (!serviceType) return Alert.alert("Fejl", "Vælg en service.");
+    if (selectedServices.length === 0) return Alert.alert("Fejl", "Vælg mindst én service.");
     if (!budget) return Alert.alert("Fejl", "Indtast et budget.");
     if (!picked?.lat || !picked?.lng) return Alert.alert("Vælg placering", "Vælg en placering (adresse eller kort).");
 
@@ -600,10 +611,13 @@ export default function NewRequestScreen({ navigation, route }) {
       // ✅ deadline = null hvis fleksibel, ellers startOfDay(dato)
       const deadlineISO =
         selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
+      const primaryService = selectedServices[0] || null;
+      const mergedServiceName = selectedServiceNames.join(", ");
 
       const reqPayload = {
-        service_type: serviceType,
-        service_name: serviceName || null,
+        title: requestTitle.trim() || null,
+        service_type: primaryService?.id || "",
+        service_name: mergedServiceName || null,
         description: description?.trim() || "",
         budget: normalizedBudget,
         deadline: deadlineISO,
@@ -612,6 +626,12 @@ export default function NewRequestScreen({ navigation, route }) {
         status: "open",
         image_url: null,
         location,
+        payload: {
+          title: requestTitle.trim() || null,
+          service_types: selectedServices.map((s) => s.id),
+          service_names: selectedServiceNames,
+          services: selectedServices.map((s) => ({ id: s.id, name: s.name })),
+        },
       };
 
       const requestId = await addRequest(uid, boatId, reqPayload);
@@ -878,7 +898,7 @@ export default function NewRequestScreen({ navigation, route }) {
 
             <View style={styles.buttonGrid}>
               {(filteredLeaves.length ? filteredLeaves : leaves).map((leaf) => {
-                const active = serviceType === leaf.id;
+                const active = selectedServiceIds.has(String(leaf.id));
                 return (
                   <TouchableOpacity
                     key={leaf.id}
@@ -901,11 +921,11 @@ export default function NewRequestScreen({ navigation, route }) {
               })}
             </View>
 
-            {!!serviceType && (
+            {selectedServices.length > 0 && (
               <View style={styles.selectedPill}>
                 <Ionicons name="checkmark" size={16} color={styles._iconOnPrimary.color} />
-                <Text style={styles.selectedPillText} numberOfLines={1}>
-                  Valgt: {serviceName || serviceType}
+                <Text style={styles.selectedPillText}>
+                  Valgt ({selectedServices.length}): {selectedServiceNames.join(", ")}
                 </Text>
               </View>
             )}
@@ -1051,6 +1071,23 @@ export default function NewRequestScreen({ navigation, route }) {
         {step === 3 && (
           <>
             <View style={styles.card}>
+              <SectionHeader icon="create-outline" title="Titel" />
+              <Text style={styles.label}>Giv opgaven en titel</Text>
+              <View style={styles.inputWrapper}>
+                <View style={styles.inputRow}>
+                  <Ionicons name="create-outline" size={18} color={styles._iconMuted.color} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Fx Klargøring til sæsonstart"
+                    value={requestTitle}
+                    onChangeText={setRequestTitle}
+                    returnKeyType="done"
+                  />
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.card}>
               <SectionHeader icon="document-text-outline" title="Beskrivelse" />
               <View style={styles.inputWrapper}>
                 <TextInput
@@ -1128,9 +1165,17 @@ export default function NewRequestScreen({ navigation, route }) {
               </View>
 
               <View style={styles.summaryItem}>
+                <Ionicons name="create-outline" size={16} color={styles._iconMuted.color} />
+                <Text style={styles.summaryText}>
+                  <Text style={styles.summaryLabel}>Titel:</Text> {requestTitle?.trim() || "-"}
+                </Text>
+              </View>
+
+              <View style={styles.summaryItem}>
                 <Ionicons name="construct-outline" size={16} color={styles._iconMuted.color} />
                 <Text style={styles.summaryText}>
-                  <Text style={styles.summaryLabel}>Service:</Text> {serviceName || serviceType || "-"}
+                  <Text style={styles.summaryLabel}>Services:</Text>{" "}
+                  {selectedServiceNames.length ? selectedServiceNames.join(", ") : "-"}
                 </Text>
               </View>
 

@@ -191,6 +191,54 @@ export default function JobDetailView({
     return arr;
   }, [bidList, recommendedId]);
 
+  const descriptionText = useMemo(() => {
+    const raw = job?.description ?? job?.payload?.description ?? "";
+    return String(raw || "").trim();
+  }, [job?.description, job?.payload?.description]);
+
+  const selectedServicesText = useMemo(() => {
+    const namesFromObjects = Array.isArray(job?.payload?.services)
+      ? job.payload.services
+          .map((s) => String(s?.name || "").trim())
+          .filter(Boolean)
+      : [];
+
+    const namesFromArray = Array.isArray(job?.payload?.service_names)
+      ? job.payload.service_names
+          .map((s) => String(s || "").trim())
+          .filter(Boolean)
+      : [];
+
+    const fromServiceName = String(job?.service_name || "").trim();
+
+    const merged = [...namesFromObjects, ...namesFromArray];
+    if (fromServiceName) {
+      const split = fromServiceName
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      merged.push(...split);
+    }
+
+    const unique = [];
+    const seen = new Set();
+    for (const n of merged) {
+      const k = n.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      unique.push(n);
+    }
+
+    return unique.join(", ");
+  }, [job?.payload?.services, job?.payload?.service_names, job?.service_name]);
+
+  const descriptionCombinedText = useMemo(() => {
+    const parts = [];
+    if (selectedServicesText) parts.push(`Valgte opgaver: ${selectedServicesText}`);
+    if (descriptionText) parts.push(descriptionText);
+    return parts.join("\n\n").trim();
+  }, [selectedServicesText, descriptionText]);
+
   useEffect(() => {
     registerScrollToBids?.(() => {
       const y = Math.max(0, bidsYRef.current - 14);
@@ -483,7 +531,7 @@ export default function JobDetailView({
             </View>
           </View>
 
-          {!!job.description && (
+          {!!descriptionCombinedText && (
             <>
               <View style={styles.divider} />
               <View style={styles.section}>
@@ -492,8 +540,8 @@ export default function JobDetailView({
                   <Text style={styles.sectionTitle}>Beskrivelse</Text>
                 </View>
 
-                <Text style={styles.sectionText} numberOfLines={descExpanded ? 0 : 4}>
-                  {job.description}
+                <Text style={styles.sectionText} numberOfLines={descExpanded ? 0 : 5}>
+                  {descriptionCombinedText}
                 </Text>
 
                 <TouchableOpacity onPress={toggleDesc} activeOpacity={0.85} style={styles.linkBtn}>

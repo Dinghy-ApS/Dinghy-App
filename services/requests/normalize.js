@@ -9,8 +9,9 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
   const location = data?.location && typeof data.location === "object" ? data.location : null;
   const imageUrl = data?.image_url ?? data?.imageUrl ?? data?.image ?? null;
   const specificTime = data?.specific_time ?? data?.specificTime ?? null;
+  const extraPayload = data?.payload && typeof data.payload === "object" ? data.payload : {};
 
-  const payload = {
+  const row = {
     owner_id: ownerId || null,
     boat_id: boatId || null,
     title: data?.title ?? null,
@@ -26,8 +27,15 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
     location,
   };
 
-  Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k]);
-  return payload;
+  Object.keys(row).forEach((k) => row[k] === undefined && delete row[k]);
+
+  return {
+    ...row,
+    payload: {
+      ...extraPayload,
+      ...row,
+    },
+  };
 }
 
 export function normalizeRequestRowForUI(r) {
