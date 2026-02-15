@@ -312,14 +312,19 @@ bidsHint: {
   /** ✅ Bid cards */
   bidCard: {
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: "#DCE7F5",
     backgroundColor: "#FFFFFF",
-    borderRadius: 18,
-    padding: 12,
+    borderRadius: 16,
+    padding: 13,
+    shadowColor: "#0B2A4A",
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 1,
   },
   bidCardAccepted: {
-    borderColor: GREEN_BORDER,
-    backgroundColor: GREEN_BG,
+    borderColor: "#BFE7CF",
+    backgroundColor: "#F2FBF6",
   },
   bidCardRejected: {
     borderColor: RED_BORDER,
@@ -327,27 +332,27 @@ bidsHint: {
     opacity: 0.85,
   },
   bidCardRecommended: {
-    borderColor: "#A7F3D0",
-    backgroundColor: "#ECFDF5",
+    borderColor: "#B9DAFF",
+    backgroundColor: "#F3F8FF",
   },
 
-bidTopRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+bidTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
 
 // ... behold resten af filen som den er
 
   bidAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: "#EFF6FF",
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: "#EAF3FF",
     borderWidth: 1,
-    borderColor: "#BFDBFE",
+    borderColor: "#CFE2FF",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden", // ✅ vigtigt for billede
   },
   bidAvatarImage: { width: "100%", height: "100%" }, // ✅ nyt
-  bidAvatarText: { fontWeight: "950", color: "#0B5FA5" },
+  bidAvatarText: { fontWeight: "900", color: PRIMARY },
 
   bidMain: { flex: 1, minWidth: 0 },
   bidName: { fontWeight: "950", color: TEXT, fontSize: 15 },
@@ -358,12 +363,14 @@ bidTopRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   bidMuted: { color: MUTED, fontWeight: "900" },
   bidReviews: { color: MUTED, fontWeight: "800" },
 
-bidRight: {
+  bidRight: {
   alignItems: "flex-end",
   justifyContent: "flex-start",
   minWidth: 120,
 },
-  bidPrice: { fontWeight: "950", color: TEXT },
+  bidPrice: { fontWeight: "900", color: TEXT, fontSize: 18, letterSpacing: 0.2 },
+  bidPriceAccepted: { color: "#0B7A3C" },
+  bidPriceRejected: { color: RED },
 
 bidBadgesRow: {
   flexDirection: "row",
@@ -385,12 +392,12 @@ bidBadgesRow: {
   },
 
   bidBadgeRecommended: {
-    backgroundColor: GREEN,
-    borderColor: GREEN,
+    backgroundColor: PRIMARY,
+    borderColor: PRIMARY,
   },
   bidBadgeActive: {
-    backgroundColor: "#EEF2FF",
-    borderColor: "#C7D2FE",
+    backgroundColor: "#EDF4FF",
+    borderColor: "#CFE2FF",
   },
   bidBadgeAccepted: {
     backgroundColor: GREEN_BG,
@@ -404,12 +411,20 @@ bidBadgesRow: {
   bidBadgeText: { fontWeight: "950" },
   bidBadgeTextOnGreen: { fontWeight: "950", color: "#FFFFFF" },
 
-  bidBadgeTextActive: { color: "#3730A3" },
+  bidBadgeTextActive: { color: PRIMARY },
   bidBadgeTextAccepted: { color: "#065F46" },
   bidBadgeTextRejected: { color: RED },
 
-  bidMessage: {
+  bidMessageBox: {
     marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#E7EEF8",
+    backgroundColor: "#F8FBFF",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  bidMessage: {
     color: "#374151",
     fontWeight: "700",
     lineHeight: 18,

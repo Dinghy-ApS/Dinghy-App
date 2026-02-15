@@ -127,7 +127,7 @@ export function derivePermissions(job, role, uid, { reviewedFlag = false } = {})
 
 /**
  * CTA regler:
- * - Owner åbent job -> "Bud (x)" (scroll til bud)
+ * - Owner åbent job -> "Se bud (x)" (scroll til bud)
  * - Provider åbent job -> "Byd"
  * - Assigned provider -> start/complete/chat
  * - Owner -> altid "Status" hvis der ikke er en mere vigtig CTA
@@ -137,7 +137,7 @@ export function getPrimaryCta({ P, saving, hasLocation, role, bidsCount = 0 }) {
   if (P.canBid) return { label: saving ? "Sender…" : "Byd", action: "bid" };
 
   if (role === "owner" && P.canChooseBid) {
-    const label = bidsCount > 0 ? `Bud (${bidsCount})` : "Bud";
+    const label = bidsCount > 0 ? `Se bud (${bidsCount})` : "Se bud";
     return { label, action: "scroll_bids" };
   }
 

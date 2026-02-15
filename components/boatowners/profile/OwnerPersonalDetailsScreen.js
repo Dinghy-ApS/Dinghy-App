@@ -1,6 +1,7 @@
 // components/boatowners/profile/OwnerPersonalDetailsScreen.js
 import React, { useEffect, useState } from "react";
 import { View, Text, ActivityIndicator, ScrollView } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import styles from "../../../styles/boatowners/profile/boatProfileStyles";
 import { supabase } from "../../../supabase";
 
@@ -99,20 +100,37 @@ export default function OwnerPersonalDetailsScreen() {
     "-";
 
   const rows = [
-    { label: "Navn", value: name },
-    { label: "Email", value: email },
-    { label: "Telefon", value: phone },
+    { label: "Navn", value: name, icon: "person-outline" },
+    { label: "Email", value: email, icon: "mail-outline" },
+    { label: "Telefon", value: phone, icon: "call-outline" },
   ].filter((r) => r.value && r.value !== "-");
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.header}>Personlige detaljer</Text>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.hero}>
+        <View style={styles.heroBadge}>
+          <Ionicons name="person-circle-outline" size={22} color={styles._primary.color} />
+        </View>
+        <View style={styles.heroTextWrap}>
+          <Text style={styles.header} numberOfLines={1}>
+            Personlige detaljer
+          </Text>
+          <Text style={styles.subHeader}>Dine kontaktoplysninger på HarborHub</Text>
+        </View>
+      </View>
 
       <View style={styles.card}>
         {rows.map((r, idx) => (
           <View key={r.label} style={[styles.row, idx === rows.length - 1 && styles.rowLast]}>
-            <Text style={styles.label}>{r.label}</Text>
-            <Text style={styles.value}>{r.value}</Text>
+            <View style={styles.rowTop}>
+              <View style={styles.iconWrap}>
+                <Ionicons name={r.icon} size={16} color={styles._primary.color} />
+              </View>
+              <Text style={styles.label}>{r.label}</Text>
+            </View>
+            <Text style={styles.value} numberOfLines={2}>
+              {r.value}
+            </Text>
           </View>
         ))}
       </View>

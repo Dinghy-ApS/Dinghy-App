@@ -6,6 +6,10 @@ import { Feather } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 
+const ACCENT = "#0A84FF";
+const ACCENT_BG = "#EAF3FF";
+const ACCENT_BORDER = "#D6E6FF";
+
 const DEFAULTS = {
   SUPPORT_URL: "https://www.harborhub.me/kontakt.html",
   PRIVACY_URL: "https://www.harborhub.me/privacy.html",
@@ -36,7 +40,7 @@ export default function OwnerHelpLegalScreen({ route }) {
       <ScrollView style={s.screen} contentContainerStyle={s.content}>
         <View style={s.card}>
           <View style={s.heroBadge}>
-            <Feather name="help-circle" size={17} color="#0B5FA5" />
+            <Feather name="help-circle" size={17} color={ACCENT} />
           </View>
           <Text style={s.h1}>Hjælp & juridisk</Text>
           <Text style={s.meta}>Find support, privatlivspolitik, vilkår og juridisk info.</Text>
@@ -49,16 +53,16 @@ export default function OwnerHelpLegalScreen({ route }) {
             {linkItems.map((item) => (
               <TouchableOpacity key={item.label} style={s.linkCard} onPress={() => openInBrowser(item.url)}>
                 <View style={s.linkIconWrap}>
-                  <Feather name={item.icon} size={16} color="#0B5FA5" />
+                  <Feather name={item.icon} size={16} color={ACCENT} />
                 </View>
                 <Text style={s.linkLabel}>{item.label}</Text>
-                <Feather name="arrow-up-right" size={15} color="#0B5FA5" />
+                <Feather name="arrow-up-right" size={15} color={ACCENT} />
               </TouchableOpacity>
             ))}
           </View>
 
           <TouchableOpacity onPress={emailSupport} style={s.emailLink}>
-            <Feather name="mail" size={14} color="#0B5FA5" />
+            <Feather name="mail" size={14} color={ACCENT} />
             <Text style={s.emailText}>Skriv til {SUPPORT_EMAIL}</Text>
           </TouchableOpacity>
         </View>
@@ -66,12 +70,12 @@ export default function OwnerHelpLegalScreen({ route }) {
         <View style={s.card}>
           <View style={s.tipHeader}>
             <View style={s.tipIcon}>
-              <Feather name="info" size={18} color="#0B5FA5" />
+              <Feather name="info" size={18} color={ACCENT} />
             </View>
             <Text style={s.h2}>Tip</Text>
           </View>
           <Text style={s.meta}>
-            Hvis du oplever problemer med betaling eller MitID, så skriv til support med en kort
+            Hvis du oplever problemer med betaling, så skriv til support med en kort
             beskrivelse og tidspunkt.
           </Text>
         </View>
@@ -100,9 +104,9 @@ const s = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#E6F0FF",
+    backgroundColor: ACCENT_BG,
     borderWidth: 1,
-    borderColor: "#CFE0FF",
+    borderColor: ACCENT_BORDER,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 10,
@@ -111,8 +115,8 @@ const s = StyleSheet.create({
   linkGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },
   linkCard: {
     width: "48%",
-    backgroundColor: "#E6F0FF",
-    borderColor: "#CFE0FF",
+    backgroundColor: ACCENT_BG,
+    borderColor: ACCENT_BORDER,
     borderWidth: 1,
     borderRadius: 14,
     paddingVertical: 12,
@@ -129,7 +133,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  linkLabel: { flex: 1, fontWeight: "800", color: "#0B5FA5" },
+  linkLabel: { flex: 1, fontWeight: "800", color: ACCENT },
 
   emailLink: {
     marginTop: 12,
@@ -139,14 +143,14 @@ const s = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
   },
-  emailText: { fontWeight: "800", color: "#0B5FA5" },
+  emailText: { fontWeight: "800", color: ACCENT },
 
   tipHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
   tipIcon: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#E6F0FF",
+    backgroundColor: ACCENT_BG,
     alignItems: "center",
     justifyContent: "center",
   },

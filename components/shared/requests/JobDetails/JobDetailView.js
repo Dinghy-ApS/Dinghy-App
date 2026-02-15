@@ -333,7 +333,15 @@ export default function JobDetailView({
           </View>
 
           <View style={styles.bidRight}>
-            <Text style={styles.bidPrice}>{bidPrice}</Text>
+            <Text
+              style={[
+                styles.bidPrice,
+                isAccepted && styles.bidPriceAccepted,
+                isRejected && styles.bidPriceRejected,
+              ]}
+            >
+              {bidPrice}
+            </Text>
           </View>
         </View>
 
@@ -371,9 +379,11 @@ export default function JobDetailView({
         </View>
 
         {!!b?.message ? (
-          <Text style={styles.bidMessage} numberOfLines={2}>
-            {b.message}
-          </Text>
+          <View style={styles.bidMessageBox}>
+            <Text style={styles.bidMessage} numberOfLines={2}>
+              {b.message}
+            </Text>
+          </View>
         ) : null}
       </TouchableOpacity>
     );
@@ -755,25 +765,27 @@ export default function JobDetailView({
           activeOpacity={0.9}
         >
           <View style={styles.btnRow}>
-            <Ionicons
-              name={
-                primaryCta?.action === "bid"
-                  ? "paper-plane-outline"
-                  : primaryCta?.action === "start"
-                  ? "play-outline"
-                  : primaryCta?.action === "complete"
-                  ? "checkmark-done-outline"
-                  : primaryCta?.action === "status"
-                  ? "time-outline"
-                  : primaryCta?.action === "chat"
-                  ? "chatbubble-ellipses-outline"
-                  : primaryCta?.action === "route"
-                  ? "navigate-outline"
-                  : "checkmark-outline"
-              }
-              size={18}
-              color={styles._iconOnPrimary.color}
-            />
+            {primaryCta?.action !== "scroll_bids" ? (
+              <Ionicons
+                name={
+                  primaryCta?.action === "bid"
+                    ? "paper-plane-outline"
+                    : primaryCta?.action === "start"
+                    ? "play-outline"
+                    : primaryCta?.action === "complete"
+                    ? "checkmark-done-outline"
+                    : primaryCta?.action === "status"
+                    ? "time-outline"
+                    : primaryCta?.action === "chat"
+                    ? "chatbubble-ellipses-outline"
+                    : primaryCta?.action === "route"
+                    ? "navigate-outline"
+                    : "checkmark-outline"
+                }
+                size={18}
+                color={styles._iconOnPrimary.color}
+              />
+            ) : null}
             <Text style={styles.ctaBtnText}>{primaryCta?.label || "OK"}</Text>
           </View>
         </TouchableOpacity>
