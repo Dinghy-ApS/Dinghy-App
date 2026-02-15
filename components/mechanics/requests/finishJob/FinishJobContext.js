@@ -404,6 +404,35 @@ export function FinishJobProvider({ jobId, children }) {
         throw new Error(error.message || "Kunne ikke afslutte jobbet.");
       }
 
+      // Best-effort notifikation til owner: opgaven er afsluttet/dokumenteret.
+      try {
+        const { data: notifyData, error: notifyErr } = await supabase.functions.invoke(
+          "notify-owner-job-completed",
+          {
+            body: { job_id: jobId },
+          }
+        );
+
+        if (notifyErr) {
+          console.warn(
+            "[FinishJob] notify-owner-job-completed fejl:",
+            notifyErr.message || notifyErr,
+            {
+              jobId,
+              uid,
+              notifyData,
+            }
+          );
+        } else {
+          console.log("[FinishJob] notify-owner-job-completed ok:", notifyData);
+        }
+      } catch (e) {
+        console.warn("[FinishJob] notify-owner-job-completed exception:", e?.message || e, {
+          jobId,
+          uid,
+        });
+      }
+
       return data; // entryId
     } finally {
       setSaving(false);

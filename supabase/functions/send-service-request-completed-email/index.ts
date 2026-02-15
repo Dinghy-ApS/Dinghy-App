@@ -2,6 +2,9 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
+const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_MAX_CHUNK = 100;
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -16,6 +19,12 @@ function json(status: number, body: unknown) {
   });
 }
 
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
 type WebhookPayload<T> = {
   type: "INSERT" | "UPDATE" | "DELETE";
   table: string;
@@ -27,6 +36,9 @@ type WebhookPayload<T> = {
 type ServiceRequestRow = {
   id: string;
   owner_id: string;
+  provider_id: string | null;
+  accepted_provider_id: string | null;
+  service_name: string | null;
   status: string;
   title: string | null;
   completed_at: string | null;
@@ -34,6 +46,168 @@ type ServiceRequestRow = {
   completion_email_sent_at: string | null;
   completion_email_message_id: string | null;
 };
+
+async function ensureOwnerCompletedNotification({
+  supabaseAdmin,
+  sr,
+}: {
+  supabaseAdmin: ReturnType<typeof createClient>;
+  sr: ServiceRequestRow;
+}) {
+  const completedKey = String(sr.completed_at || "").trim() || "completed";
+
+  const { data: existingNotif } = await supabaseAdmin
+    .from("notifications")
+    .select("id")
+    .eq("user_id", sr.owner_id)
+    .eq("type", "job_completed")
+    .eq("data->>job_id", String(sr.id))
+    .eq("data->>completed_at", completedKey)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingNotif?.id) {
+    return { ok: true, deduped: true, notification_id: existingNotif.id };
+  }
+
+  const providerId = sr.accepted_provider_id ?? sr.provider_id ?? null;
+  const requestTitle = String(sr.service_name || sr.title || "din opgave").trim();
+
+  let providerName = "Mekanikeren";
+  if (providerId) {
+    const { data: providerProfile } = await supabaseAdmin
+      .from("profiles")
+      .select("full_name")
+      .eq("id", providerId)
+      .maybeSingle();
+    const fromProfile = String(providerProfile?.full_name || "").trim();
+    if (fromProfile) providerName = fromProfile;
+  }
+
+  const notifTitle = "Din opgave er afsluttet";
+  const notifBody = `${providerName} har afsluttet og dokumenteret "${requestTitle}".`;
+
+  const { data: notifRow, error: notifErr } = await supabaseAdmin
+    .from("notifications")
+    .insert({
+      user_id: sr.owner_id,
+      type: "job_completed",
+      title: notifTitle,
+      body: notifBody,
+      data: {
+        job_id: sr.id,
+        service_request_id: sr.id,
+        provider_id: providerId,
+        completed_at: completedKey,
+      },
+    })
+    .select("id")
+    .single();
+
+  if (notifErr || !notifRow?.id) {
+    return { ok: false, step: "insert_notification", error: notifErr?.message || "Notification insert failed" };
+  }
+
+  const notificationId = notifRow.id;
+
+  const { data: tokenRows, error: tokenErr } = await supabaseAdmin
+    .from("push_tokens")
+    .select("token")
+    .eq("user_id", sr.owner_id)
+    .eq("enabled", true);
+
+  if (tokenErr) {
+    await supabaseAdmin
+      .from("notifications")
+      .update({
+        status: "failed",
+        error: tokenErr.message || "Kunne ikke hente push tokens",
+        sent_at: new Date().toISOString(),
+      })
+      .eq("id", notificationId);
+
+    return { ok: false, step: "token_lookup", notification_id: notificationId, error: tokenErr.message };
+  }
+
+  const tokens = (tokenRows || [])
+    .map((r: any) => String(r?.token || "").trim())
+    .filter((t: string) => t.startsWith("ExponentPushToken"));
+
+  if (!tokens.length) {
+    await supabaseAdmin
+      .from("notifications")
+      .update({
+        status: "failed",
+        error: "No push tokens",
+        sent_at: new Date().toISOString(),
+      })
+      .eq("id", notificationId);
+
+    return { ok: true, notification_id: notificationId, push: { ok: false, reason: "No push tokens" } };
+  }
+
+  const messages = tokens.map((to) => ({
+    to,
+    sound: "default",
+    title: notifTitle,
+    body: notifBody,
+    data: {
+      type: "job_completed",
+      job_id: sr.id,
+      notification_id: notificationId,
+    },
+  }));
+
+  let okCount = 0;
+  let failCount = 0;
+  const failures: unknown[] = [];
+
+  for (const batch of chunk(messages, EXPO_MAX_CHUNK)) {
+    const res = await fetch(EXPO_PUSH_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "Accept-Encoding": "gzip, deflate",
+      },
+      body: JSON.stringify(batch),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    const dataArr: any[] = data?.data ?? [];
+
+    for (const item of dataArr) {
+      if (item?.status === "ok") okCount++;
+      else {
+        failCount++;
+        failures.push(item);
+      }
+    }
+
+    if (!res.ok) {
+      failCount += Math.max(0, batch.length - dataArr.length);
+    }
+  }
+
+  const status = failCount === 0 ? "sent" : okCount > 0 ? "partial" : "failed";
+  const errMsg = failCount > 0 ? JSON.stringify(failures.slice(0, 5)) : null;
+
+  await supabaseAdmin
+    .from("notifications")
+    .update({
+      status,
+      error: errMsg,
+      sent_at: new Date().toISOString(),
+    })
+    .eq("id", notificationId);
+
+  return {
+    ok: true,
+    notification_id: notificationId,
+    push: { sent: okCount, failed: failCount, failures: failures.slice(0, 5) },
+  };
+}
 
 serve(async (req) => {
   try {
@@ -162,6 +336,17 @@ serve(async (req) => {
       });
     }
 
+    // Opret owner-notifikation ved completed (best-effort, må ikke blokere email-flow).
+    let notificationResult: unknown = null;
+    try {
+      notificationResult = await ensureOwnerCompletedNotification({
+        supabaseAdmin,
+        sr,
+      });
+    } catch (e) {
+      notificationResult = { ok: false, step: "notification_unhandled", error: String(e) };
+    }
+
     // Find owner info
     const { data: owner, error: ownerErr } = await supabaseAdmin
       .from("profiles")
@@ -251,6 +436,7 @@ serve(async (req) => {
       sent: true,
       to: owner.email,
       messageId,
+      notification: notificationResult,
     });
   } catch (e) {
     return json(500, { ok: false, error: String(e?.message || e) });

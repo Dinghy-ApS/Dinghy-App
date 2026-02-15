@@ -28,6 +28,11 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/notify-owner-job-started/index.ts"
 
+[functions.notify-owner-job-completed]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notify-owner-job-completed/index.ts"
+
 [functions.create-payment-intent]
 enabled = true
 verify_jwt = false
