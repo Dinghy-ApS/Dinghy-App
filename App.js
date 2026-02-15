@@ -535,8 +535,7 @@ const buildUser = async (session) => {
                 name="RequestVideoViewer"
                 options={{ headerShown: false, presentation: "modal" }}
                 getComponent={() =>
-                  require("./components/mechanics/requests/RequestMediaViewerScreen")
-                    .RequestVideoViewerScreen
+                  require("./components/mechanics/requests/RequestVideoViewerScreen").default
                 }
               />
 
