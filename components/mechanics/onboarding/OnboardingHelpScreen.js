@@ -9,35 +9,19 @@ import OnboardingHeader from "./OnboardingHeader";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const DEFAULT_SUPPORT_EMAIL = "support@harborhub.me";
-const DEFAULT_GUIDE_URL = "https://www.harborhub.me/";
-
-function encodeMailto({ to, subject, body }) {
-  const s = encodeURIComponent(subject || "");
-  const b = encodeURIComponent(body || "");
-  const hasQuery = s || b;
-  const q = hasQuery ? `?${s ? `subject=${s}` : ""}${s && b ? "&" : ""}${b ? `body=${b}` : ""}` : "";
-  return `mailto:${to}${q}`;
-}
+const DEFAULT_CONTACT_URL = "https://www.harborhub.me/kontakt.html";
+const DEFAULT_GUIDE_URL = "https://www.harborhub.me/faq.html";
 
 export default function OnboardingHelpScreen({ navigation, route }) {
-  const supportEmail = route?.params?.supportEmail || DEFAULT_SUPPORT_EMAIL;
+  const contactUrl = route?.params?.contactUrl || DEFAULT_CONTACT_URL;
   const guideUrl = route?.params?.guideUrl || DEFAULT_GUIDE_URL;
 
-  const mailtoUrl = useMemo(() => {
-    return encodeMailto({
-      to: supportEmail,
-      subject: "HarborHub support",
-      body: "Hej HarborHub\n\nJeg har brug for hjælp til onboarding som mekaniker.\n\n—\n(Skriv gerne hvad du ser på skærmen + evt. et screenshot)",
-    });
-  }, [supportEmail]);
-
-  const openWebsite = useCallback(async () => {
+  const openUrl = useCallback(async (url, title = "Kunne ikke åbne link") => {
     try {
-      if (!guideUrl) throw new Error("Mangler guide-link.");
+      if (!url) throw new Error("Mangler link.");
 
       // Brug in-app browser for en mere “app” følelse
-      const res = await WebBrowser.openBrowserAsync(guideUrl, {
+      const res = await WebBrowser.openBrowserAsync(url, {
         presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
         controlsColor: "#0A84FF",
       });
@@ -47,42 +31,37 @@ export default function OnboardingHelpScreen({ navigation, route }) {
     } catch (e) {
       // Fallback: prøv Linking
       try {
-        await Linking.openURL(guideUrl);
+        await Linking.openURL(url);
       } catch {
-        Alert.alert("Kunne ikke åbne link", "Prøv igen om lidt.");
+        Alert.alert(title, "Prøv igen om lidt.");
       }
     }
-  }, [guideUrl]);
+  }, []);
 
-  const openEmail = useCallback(async () => {
-    try {
-      await Linking.openURL(mailtoUrl);
-    } catch (e) {
-      Alert.alert(
-        "Kunne ikke åbne mail-app",
-        `Skriv til os på:\n${supportEmail}`
-      );
-    }
-  }, [mailtoUrl, supportEmail]);
+  const openGuide = useCallback(() => openUrl(guideUrl), [openUrl, guideUrl]);
+  const openContact = useCallback(
+    () => openUrl(contactUrl, "Kunne ikke åbne kontaktsiden"),
+    [openUrl, contactUrl]
+  );
 
   const rows = useMemo(
     () => [
       {
-        key: "email",
-        icon: "mail",
+        key: "contact",
+        icon: "message-circle",
         title: "Skriv til os",
-        subtitle: supportEmail,
-        onPress: openEmail,
+        subtitle: "Åbn kontakt-siden på harborhub.me",
+        onPress: openContact,
       },
       {
         key: "guide",
         icon: "book-open",
         title: "Åbn guiden",
-        subtitle: "Se trin-for-trin på hjemmesiden",
-        onPress: openWebsite,
+        subtitle: "Læs FAQ og vejledning på harborhub.me",
+        onPress: openGuide,
       },
     ],
-    [openEmail, openWebsite, supportEmail]
+    [openContact, openGuide]
   );
 
   return (
@@ -97,7 +76,7 @@ export default function OnboardingHelpScreen({ navigation, route }) {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Hjælp & support</Text>
           <Text style={styles.cardSub}>
-            Hvis noget driller, er det ofte hurtigst at sende en mail eller åbne guiden.
+            Hvis noget driller, kan du kontakte os eller åbne guiden på hjemmesiden.
           </Text>
 
           <View style={styles.divider} />
@@ -111,7 +90,7 @@ export default function OnboardingHelpScreen({ navigation, route }) {
             >
               <View style={styles.rowLeft}>
                 <View style={styles.iconCircle}>
-                  <Feather name={r.icon} size={18} color={styles.__C.primary} />
+                  <Feather name={r.icon} size={18} color={styles.iconColor.color} />
                 </View>
 
                 <View style={{ flex: 1 }}>
@@ -122,14 +101,14 @@ export default function OnboardingHelpScreen({ navigation, route }) {
                 </View>
               </View>
 
-              <Feather name="chevron-right" size={18} color={styles.__C.muted} />
+              <Feather name="chevron-right" size={18} color={styles.chevronColor.color} />
             </TouchableOpacity>
           ))}
         </View>
 
         <View style={styles.tipCard}>
           <View style={styles.tipIcon}>
-            <Text style={styles.tipEmoji}>💡</Text>
+            <Feather name="help-circle" size={16} color={styles.iconColor.color} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.tipTitle}>Tip</Text>

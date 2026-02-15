@@ -231,8 +231,8 @@ export default function StartTakingJobs({ navigation, route }) {
 
   const openHelp = useCallback(() => {
     navigation.navigate("OnboardingHelp", {
-      supportEmail: "support@harborhub.me",
-      guideUrl: "https://www.harborhub.me/",
+      contactUrl: "https://www.harborhub.me/kontakt.html",
+      guideUrl: "https://www.harborhub.me/faq.html",
     });
   }, [navigation]);
 

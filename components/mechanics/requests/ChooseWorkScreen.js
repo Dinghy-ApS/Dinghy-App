@@ -381,8 +381,8 @@ export default function ChooseWorkScreen({ navigation }) {
         helpText="Har du spørgsmål?"
         onHelp={() =>
           navigation.navigate("OnboardingHelp", {
-            supportEmail: "support@harborhub.me",
-            guideUrl: "https://www.harborhub.me/",
+            contactUrl: "https://www.harborhub.me/kontakt.html",
+            guideUrl: "https://www.harborhub.me/faq.html",
           })
         }
       />
