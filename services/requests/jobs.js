@@ -509,6 +509,29 @@ export async function updateJobStatus({ jobId, uid, status }) {
     }
   }
 
+  if (status === "completed") {
+    try {
+      const { data: notifyData, error: notifyErr } = await supabase.functions.invoke("notify-owner-job-completed", {
+        body: { job_id: jobId },
+      });
+      if (notifyErr) {
+        console.warn(
+          "[updateJobStatus] notify-owner-job-completed fejl:",
+          notifyErr.message || notifyErr,
+          { jobId, status, uid, notifyData }
+        );
+      } else {
+        console.log("[updateJobStatus] notify-owner-job-completed ok:", notifyData);
+      }
+    } catch (e) {
+      console.warn("[updateJobStatus] notify-owner-job-completed exception:", e?.message || e, {
+        jobId,
+        status,
+        uid,
+      });
+    }
+  }
+
   return true;
 }
 
@@ -664,6 +687,27 @@ export async function completeAssignedJob(arg1, arg2) {
     .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
 
   if (error) throw error;
+
+  try {
+    const { data: notifyData, error: notifyErr } = await supabase.functions.invoke("notify-owner-job-completed", {
+      body: { job_id: jobId },
+    });
+    if (notifyErr) {
+      console.warn(
+        "[completeAssignedJob] notify-owner-job-completed fejl:",
+        notifyErr.message || notifyErr,
+        { jobId, pid, notifyData }
+      );
+    } else {
+      console.log("[completeAssignedJob] notify-owner-job-completed ok:", notifyData);
+    }
+  } catch (e) {
+    console.warn("[completeAssignedJob] notify-owner-job-completed exception:", e?.message || e, {
+      jobId,
+      pid,
+    });
+  }
+
   return true;
 }
 
