@@ -19,6 +19,24 @@ describe("recommendation scoring model", () => {
     expect(oneReview).toBeLessThan(manyReviews);
   });
 
+  test("rating mode: low raw rating is not heavily inflated by shrinkage", () => {
+    const rec = computeMechanicRecommendation(
+      {
+        id: "x",
+        price: 1000,
+        distanceKm: 10,
+        provider: { avgRating: 3.5, reviewCount: 4 },
+      },
+      {
+        weights: { rating: 100, price: 0, distance: 0 },
+        benchmark: { median: 1000, sampleSize: 20 },
+        maxDistanceKm: 30,
+      }
+    );
+
+    expect(rec.shortReason.includes("4.0★")).toBe(false);
+  });
+
   test("distance score drops sharply over max distance", () => {
     const inside = distanceScore(12, 30);
     const nearLimit = distanceScore(29, 30);
@@ -64,5 +82,36 @@ describe("recommendation scoring model", () => {
     );
 
     expect(strong.score).toBeGreaterThan(weak.score);
+  });
+
+  test("price at 0% removes price impact from total score", () => {
+    const ctx = {
+      weights: { rating: 100, price: 0, distance: 0 },
+      benchmark: { median: 1000, sampleSize: 20 },
+      maxDistanceKm: 30,
+      globalRatingMean: 4.2,
+    };
+
+    const cheapLowRated = computeMechanicRecommendation(
+      {
+        id: "cheap",
+        price: 100,
+        distanceKm: 5,
+        provider: { avgRating: 3.6, reviewCount: 12 },
+      },
+      ctx
+    );
+
+    const expensiveHighRated = computeMechanicRecommendation(
+      {
+        id: "exp",
+        price: 5000,
+        distanceKm: 5,
+        provider: { avgRating: 4.8, reviewCount: 24 },
+      },
+      ctx
+    );
+
+    expect(expensiveHighRated.score).toBeGreaterThan(cheapLowRated.score);
   });
 });

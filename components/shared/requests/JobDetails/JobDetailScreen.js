@@ -266,13 +266,41 @@ export default function JobDetailScreen() {
   }, [activeBids, benchmark, job?.locationParsed?.lat, job?.locationParsed?.lng, maxDistanceKm, weights]);
 
   const rankedRecommendations = useMemo(() => {
+    const dominant =
+      weights.rating >= weights.price && weights.rating >= weights.distance
+        ? "rating"
+        : weights.price >= weights.distance
+        ? "price"
+        : "distance";
+
     const arr = [...recommendations];
     arr.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
+      const aBreak = a?.explanation?.breakdown || {};
+      const bBreak = b?.explanation?.breakdown || {};
+
+      const aDominant =
+        dominant === "rating"
+          ? Number(aBreak.ratingPoints || 0)
+          : dominant === "price"
+          ? Number(aBreak.pricePoints || 0)
+          : Number(aBreak.distancePoints || 0);
+      const bDominant =
+        dominant === "rating"
+          ? Number(bBreak.ratingPoints || 0)
+          : dominant === "price"
+          ? Number(bBreak.pricePoints || 0)
+          : Number(bBreak.distancePoints || 0);
+      if (bDominant !== aDominant) return bDominant - aDominant;
+
+      const aTie = Number(aBreak.tieBreakerPoints || 0);
+      const bTie = Number(bBreak.tieBreakerPoints || 0);
+      if (bTie !== aTie) return bTie - aTie;
+
       return String(a.bidId).localeCompare(String(b.bidId));
     });
     return arr;
-  }, [recommendations]);
+  }, [recommendations, weights.distance, weights.price, weights.rating]);
 
   const recommendationByBidId = useMemo(() => {
     const out = {};

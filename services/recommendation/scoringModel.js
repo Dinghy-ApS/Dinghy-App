@@ -77,12 +77,12 @@ function priceScore(price, benchmarkMedian) {
   return clamp(logistic, 0, 1);
 }
 
-function shortReason({ rating, reviews, distanceKm, priceDeltaPct }) {
+function shortReason({ rating, reviews, distanceKm, priceDeltaPct, usePrice = true, useDistance = true }) {
   const parts = [];
   if (rating != null) parts.push(`${Number(rating).toFixed(1)}★`);
   if (reviews != null && reviews > 0) parts.push(`${reviews} anmeldelser`);
-  if (distanceKm != null) parts.push(`${Math.round(distanceKm)} km væk`);
-  if (priceDeltaPct != null) {
+  if (useDistance && distanceKm != null) parts.push(`${Math.round(distanceKm)} km væk`);
+  if (usePrice && priceDeltaPct != null) {
     if (priceDeltaPct <= -5) parts.push(`${Math.abs(priceDeltaPct)}% under benchmark`);
     else if (priceDeltaPct >= 5) parts.push(`${priceDeltaPct}% over benchmark`);
   }
@@ -91,6 +91,9 @@ function shortReason({ rating, reviews, distanceKm, priceDeltaPct }) {
 
 function computeMechanicRecommendation(mechanic, context = {}) {
   const weights = normalizeWeights(context.weights);
+  const useRating = weights.rating > 0.0001;
+  const usePrice = weights.price > 0.0001;
+  const useDistance = weights.distance > 0.0001;
 
   const rating = safeNum(mechanic?.provider?.avgRating, 0) || 0;
   const reviewCount = Math.max(0, safeNum(mechanic?.provider?.reviewCount, 0) || 0);
@@ -100,13 +103,16 @@ function computeMechanicRecommendation(mechanic, context = {}) {
   const benchmarkMedian = safeNum(context?.benchmark?.median, null);
   const maxDistanceKm = safeNum(context?.maxDistanceKm, 30) || 30;
 
-  const weightedRating = bayesianRating(rating, reviewCount, context?.globalRatingMean ?? 4.2, 10);
+  const bayesRating = bayesianRating(rating, reviewCount, context?.globalRatingMean ?? 4.2, 10);
+  // Conservative shrinkage: avoid boosting low raw ratings too aggressively.
+  const weightedRating =
+    rating > 0 && bayesRating > rating ? rating + (bayesRating - rating) * 0.2 : bayesRating;
   const ratingMain = clamp(weightedRating / 5, 0, 1);
   const ratingConf = confidenceScore(reviewCount);
   const ratingNorm = clamp(0.75 * ratingMain + 0.25 * ratingConf, 0, 1);
 
-  const priceNorm = priceScore(price, benchmarkMedian);
-  const distanceNorm = distanceScore(distanceKm, maxDistanceKm);
+  const priceNorm = usePrice ? priceScore(price, benchmarkMedian) : 0;
+  const distanceNorm = useDistance ? distanceScore(distanceKm, maxDistanceKm) : 0;
 
   const relevantCompletedJobs = Math.max(0, safeNum(mechanic?.relevantCompletedJobs, 0) || 0);
   const responseHours = safeNum(mechanic?.responseHours, null);
@@ -122,8 +128,11 @@ function computeMechanicRecommendation(mechanic, context = {}) {
   const pricePts = weights.price * priceNorm * 100;
   const distancePts = weights.distance * distanceNorm * 100;
 
-  const tieBreakerPts = (0.05 * relJobsNorm + 0.03 * responseNorm + 0.01 * acceptNorm + 0.01 * activeNorm) * 100;
-  const score = clamp((ratingPts + pricePts + distancePts + tieBreakerPts) / 100, 0, 1) * 100;
+  // Hold tie-breakers lavere end hovedfaktorerne, så slider-valg slår tydeligt igennem.
+  const tieBreakerPts =
+    (0.02 * relJobsNorm + 0.01 * responseNorm + 0.005 * acceptNorm + 0.005 * activeNorm) * 100;
+  // Total score follows the selected weights only.
+  const score = clamp((ratingPts + pricePts + distancePts) / 100, 0, 1) * 100;
 
   const priceDeltaPct =
     benchmarkMedian && price ? Math.round(((price - benchmarkMedian) / benchmarkMedian) * 100) : null;
@@ -131,40 +140,51 @@ function computeMechanicRecommendation(mechanic, context = {}) {
   const reasons = [];
   const tradeOffs = [];
 
-  if (weightedRating >= 4.6) reasons.push(`Høj kvalitetsscore (${weightedRating.toFixed(2)}/5) med stærk review-confidence.`);
-  if (reviewCount >= 20) reasons.push(`Mange anmeldelser (${reviewCount}) gør vurderingen mere stabil.`);
-  if (distanceKm != null && distanceKm <= maxDistanceKm) {
+  if (useRating && weightedRating >= 4.6) reasons.push(`Høj kvalitetsscore (${weightedRating.toFixed(2)}/5) med stærk review-confidence.`);
+  if (useRating && reviewCount >= 20) reasons.push(`Mange anmeldelser (${reviewCount}) gør vurderingen mere stabil.`);
+  if (useDistance && distanceKm != null && distanceKm <= maxDistanceKm) {
     reasons.push(`Afstand ${Math.round(distanceKm)} km er inden for din grænse på ${Math.round(maxDistanceKm)} km.`);
   }
-  if (priceDeltaPct != null && priceDeltaPct <= -5) {
+  if (usePrice && priceDeltaPct != null && priceDeltaPct <= -5) {
     reasons.push(`Pris er ${Math.abs(priceDeltaPct)}% under benchmark i dette område/kategori.`);
   }
 
-  if (priceDeltaPct != null && priceDeltaPct >= 10) {
+  if (usePrice && priceDeltaPct != null && priceDeltaPct >= 10) {
     tradeOffs.push(`Prisen er ${priceDeltaPct}% over benchmark, men kvalitet og/eller erfaring trækker op.`);
   }
-  if (distanceKm != null && distanceKm > maxDistanceKm) {
+  if (useDistance && distanceKm != null && distanceKm > maxDistanceKm) {
     tradeOffs.push(`Afstanden (${Math.round(distanceKm)} km) er over din standardgrænse (${Math.round(maxDistanceKm)} km).`);
   }
-  if (reviewCount <= 2) {
+  if (useRating && reviewCount <= 2) {
     tradeOffs.push("Få anmeldelser giver lavere sikkerhed i rating-scoren.");
   }
-
-  const dynamicExplanation = [
-    weightedRating
-      ? `Høj rating (${weightedRating.toFixed(2)})${reviewCount ? ` og ${reviewCount} anmeldelser` : ""} trækker op.`
-      : "Rating-data er begrænset.",
-    distanceKm != null
-      ? `Afstanden er ${Math.round(distanceKm)} km${maxDistanceKm ? ` (max ${Math.round(maxDistanceKm)} km)` : ""}.`
-      : "Afstand mangler og vægtes neutralt.",
-    priceDeltaPct != null
-      ? priceDeltaPct < 0
-        ? `Prisen er ${Math.abs(priceDeltaPct)}% under benchmark.`
-        : priceDeltaPct > 0
-        ? `Prisen er ${priceDeltaPct}% over benchmark.`
-        : "Prisen ligger tæt på benchmark."
-      : "Prisbenchmark mangler, så pris vægtes konservativt.",
-  ].join(" ");
+  const explanationParts = [];
+  if (useRating) {
+    explanationParts.push(
+      weightedRating
+        ? `Rating (${weightedRating.toFixed(2)})${reviewCount ? ` og ${reviewCount} anmeldelser` : ""} trækker op.`
+        : "Rating-data er begrænset."
+    );
+  }
+  if (useDistance) {
+    explanationParts.push(
+      distanceKm != null
+        ? `Afstanden er ${Math.round(distanceKm)} km${maxDistanceKm ? ` (max ${Math.round(maxDistanceKm)} km)` : ""}.`
+        : "Afstand mangler og vægtes neutralt."
+    );
+  }
+  if (usePrice) {
+    explanationParts.push(
+      priceDeltaPct != null
+        ? priceDeltaPct < 0
+          ? `Prisen er ${Math.abs(priceDeltaPct)}% under benchmark.`
+          : priceDeltaPct > 0
+          ? `Prisen er ${priceDeltaPct}% over benchmark.`
+          : "Prisen ligger tæt på benchmark."
+        : "Prisbenchmark mangler, så pris vægtes konservativt."
+    );
+  }
+  const dynamicExplanation = explanationParts.join(" ");
 
   return {
     id: mechanic?.id || null,
@@ -178,11 +198,22 @@ function computeMechanicRecommendation(mechanic, context = {}) {
       distancePoints: Number(distancePts.toFixed(1)),
       tieBreakerPoints: Number(tieBreakerPts.toFixed(1)),
     },
-    shortReason: shortReason({ rating: weightedRating, reviews: reviewCount, distanceKm, priceDeltaPct }),
+    shortReason: shortReason({
+      rating: useRating ? weightedRating : null,
+      reviews: useRating ? reviewCount : null,
+      distanceKm,
+      priceDeltaPct,
+      usePrice,
+      useDistance,
+    }),
     reasons,
     tradeOffs,
     explanation: dynamicExplanation,
     meta: {
+      weights,
+      useRating,
+      usePrice,
+      useDistance,
       priceDeltaPct,
       relevantCompletedJobs,
       responseHours,
