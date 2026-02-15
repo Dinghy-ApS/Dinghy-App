@@ -488,17 +488,24 @@ export async function updateJobStatus({ jobId, uid, status }) {
 
   if (status === "in_progress") {
     try {
-      const { error: notifyErr } = await supabase.functions.invoke("notify-owner-job-started", {
+      const { data: notifyData, error: notifyErr } = await supabase.functions.invoke("notify-owner-job-started", {
         body: { job_id: jobId },
       });
       if (notifyErr) {
         console.warn(
           "[updateJobStatus] notify-owner-job-started fejl:",
-          notifyErr.message || notifyErr
+          notifyErr.message || notifyErr,
+          { jobId, status, uid }
         );
+      } else {
+        console.log("[updateJobStatus] notify-owner-job-started ok:", notifyData);
       }
     } catch (e) {
-      console.warn("[updateJobStatus] notify-owner-job-started exception:", e?.message || e);
+      console.warn("[updateJobStatus] notify-owner-job-started exception:", e?.message || e, {
+        jobId,
+        status,
+        uid,
+      });
     }
   }
 
@@ -618,17 +625,23 @@ export async function startAssignedJob(arg1, arg2) {
   if (error) throw error;
 
   try {
-    const { error: notifyErr } = await supabase.functions.invoke("notify-owner-job-started", {
+    const { data: notifyData, error: notifyErr } = await supabase.functions.invoke("notify-owner-job-started", {
       body: { job_id: jobId },
     });
     if (notifyErr) {
       console.warn(
         "[startAssignedJob] notify-owner-job-started fejl:",
-        notifyErr.message || notifyErr
+        notifyErr.message || notifyErr,
+        { jobId, pid }
       );
+    } else {
+      console.log("[startAssignedJob] notify-owner-job-started ok:", notifyData);
     }
   } catch (e) {
-    console.warn("[startAssignedJob] notify-owner-job-started exception:", e?.message || e);
+    console.warn("[startAssignedJob] notify-owner-job-started exception:", e?.message || e, {
+      jobId,
+      pid,
+    });
   }
 
   return true;

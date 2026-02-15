@@ -54,7 +54,8 @@ module.exports = {
   },
 
   plugins: [
-     "expo-apple-authentication",
+    "expo-apple-authentication",
+    "expo-notifications",
     [
       "@criipto/verify-expo",
       {
