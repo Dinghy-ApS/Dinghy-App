@@ -21,7 +21,7 @@ import { fetchConversationsForUser } from "../../../services/chatService";
 import { registerAndUpsertPushToken } from "../../../services/notifications/push";
 import ProfileAvatar from "../requests/ProfileAvatar";
 
-import defaultStyles from "../../../styles/shared/chat/messagesHomeStyles";
+import defaultStyles, { C } from "../../../styles/shared/chat/messagesHomeStyles";
 
 function shortTime(ts) {
   if (!ts) return "";
@@ -518,7 +518,7 @@ export default function MessagesHomeScreen({
             style={styles.headerIconBtn}
             activeOpacity={0.85}
           >
-            <Ionicons name="notifications-outline" size={20} color="#0F172A" />
+            <Ionicons name="notifications-outline" size={20} color={C.text} />
             {unreadNotifCount > 0 ? (
               <View style={styles.notifBadge}>
                 <Text style={styles.notifBadgeText}>
@@ -531,12 +531,12 @@ export default function MessagesHomeScreen({
 
         {/* Search */}
         <View style={styles.searchWrap}>
-          <Ionicons name="search" size={18} color="#64748B" />
+          <Ionicons name="search" size={18} color={C.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Søg i beskeder"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={C.inputPlaceholder}
             style={styles.searchInput}
             returnKeyType="search"
             autoCapitalize="none"
@@ -546,7 +546,7 @@ export default function MessagesHomeScreen({
 
           {!!query && Platform.OS !== "ios" ? (
             <TouchableOpacity onPress={() => setQuery("")} style={styles.clearBtn}>
-              <Ionicons name="close" size={18} color="#64748B" />
+              <Ionicons name="close" size={18} color={C.muted} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -609,7 +609,7 @@ export default function MessagesHomeScreen({
             <View style={styles.notifHeader}>
               <Text style={styles.notifTitle}>Notifikationer</Text>
 
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <View style={styles.notifHeaderActions}>
                 <TouchableOpacity
                   onPress={markAllNotificationsRead}
                   style={styles.notifActionBtn}
@@ -620,10 +620,10 @@ export default function MessagesHomeScreen({
 
                 <TouchableOpacity
                   onPress={() => setNotifOpen(false)}
-                  style={[styles.notifCloseBtn, { marginLeft: 10 }]}
+                  style={[styles.notifCloseBtn, styles.notifCloseBtnWithMargin]}
                   activeOpacity={0.85}
                 >
-                  <Ionicons name="close" size={18} color="#0F172A" />
+                  <Ionicons name="close" size={18} color={C.text} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -726,7 +726,7 @@ export default function MessagesHomeScreen({
                       }}
                     >
                       <View style={[styles.notifDot, unread ? styles.notifDotOn : styles.notifDotOff]} />
-                      <View style={{ flex: 1, minWidth: 0 }}>
+                      <View style={styles.notifRowContent}>
                         <Text style={styles.notifRowTitle} numberOfLines={1}>
                           {item.title}
                         </Text>

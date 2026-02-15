@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
-import styles from "../../../../styles/mechanics/requests/finishJobStyles";
+import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
 import { useFinishJob } from "./FinishJobContext";
 
 function StepCard({ icon, title, subtitle, done, onPress }) {
@@ -13,9 +13,9 @@ function StepCard({ icon, title, subtitle, done, onPress }) {
     <TouchableOpacity style={styles.stepCard} activeOpacity={0.9} onPress={onPress}>
       <View style={styles.stepLeft}>
         <View style={styles.stepIcon}>
-          <Ionicons name={icon} size={18} color="#0f1f2a" />
+          <Ionicons name={icon} size={18} color={finishJobColors.text} />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={styles.fill}>
           <Text style={styles.stepTitle}>{title}</Text>
           <Text style={styles.stepSub} numberOfLines={2}>{subtitle}</Text>
         </View>
@@ -23,13 +23,13 @@ function StepCard({ icon, title, subtitle, done, onPress }) {
 
       <View style={styles.stepRight}>
         {done ? (
-          <Ionicons name="checkmark-circle" size={20} color="#1C8B4A" />
+          <Ionicons name="checkmark-circle" size={20} color={finishJobColors.success} />
         ) : (
           <View style={styles.stepWarnPill}>
             <Text style={styles.stepWarnText}>Mangler</Text>
           </View>
         )}
-        <Ionicons name="chevron-forward" size={18} color="rgba(15,31,42,0.45)" />
+        <Ionicons name="chevron-forward" size={18} color={finishJobColors.chevron} />
       </View>
     </TouchableOpacity>
   );
@@ -100,20 +100,20 @@ export default function FinishJobOverviewScreen() {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => rootNav?.goBack?.()} style={styles.iconBtn} activeOpacity={0.9}>
-            <Ionicons name="chevron-back" size={22} color="#0f1f2a" />
+            <Ionicons name="chevron-back" size={22} color={finishJobColors.text} />
           </TouchableOpacity>
 
-          <View style={{ flex: 1 }}>
+          <View style={styles.fill}>
             <Text style={styles.headerTitle} numberOfLines={1}>Dokumentér & afslut</Text>
             <Text style={styles.headerSub} numberOfLines={1}>
               {title}{!!boatName ? ` • ${boatName}` : ""}
             </Text>
           </View>
 
-          <View style={{ width: 38 }} />
+          <View style={styles.headerSpacer} />
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.fill} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {/* Info card */}
           <View style={styles.infoCard}>
             <View style={styles.infoRow}>
@@ -135,7 +135,7 @@ export default function FinishJobOverviewScreen() {
             </Text>
           </View>
 
-          <View style={{ marginTop: 14 }}>
+          <View style={styles.sectionMt14}>
             <StepCard
               icon="document-text-outline"
               title="Note (arbejdsseddel)"
@@ -165,12 +165,12 @@ export default function FinishJobOverviewScreen() {
             />
           </View>
 
-          <View style={{ height: 26 }} />
+          <View style={styles.bottomGap26} />
         </ScrollView>
 
         {/* Sticky CTA */}
         <View style={styles.bottomBar}>
-          <View style={{ flex: 1 }}>
+          <View style={styles.fill}>
             <Text style={styles.bottomTitle}>Gem i servicebogen</Text>
             <Text style={styles.bottomSub} numberOfLines={1}>
               {allDone ? "Klar til afslutning" : "Udfyld alle trin (note, materialer og dokumentation)"}
@@ -178,12 +178,12 @@ export default function FinishJobOverviewScreen() {
           </View>
 
           <TouchableOpacity
-            style={[styles.ctaBtn, (!allDone || saving) && { opacity: 0.6 }]}
+            style={[styles.ctaBtn, (!allDone || saving) && styles.ctaBtnDisabled]}
             onPress={onFinish}
             disabled={!allDone || saving}
             activeOpacity={0.9}
           >
-            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.ctaBtnText}>Gem & afslut</Text>}
+            {saving ? <ActivityIndicator color={finishJobColors.white} /> : <Text style={styles.ctaBtnText}>Gem & afslut</Text>}
           </TouchableOpacity>
         </View>
       </View>

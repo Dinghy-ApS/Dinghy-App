@@ -6,10 +6,33 @@ const BG = "#F3F6FA";
 const TEXT = "#0f1f2a";
 const MUTED = "#6b7280";
 const BORDER = "#e6eef4";
+const SUCCESS = "#1C8B4A";
+const WHITE = "#fff";
+const CHEVRON = "rgba(15,31,42,0.45)";
+const DANGER = "#9F1239";
+
+export const finishJobColors = {
+  primary: PRIMARY,
+  bg: BG,
+  text: TEXT,
+  muted: MUTED,
+  success: SUCCESS,
+  white: WHITE,
+  chevron: CHEVRON,
+  danger: DANGER,
+};
 
 export default StyleSheet.create({
   safe: { flex: 1, backgroundColor: BG },
   screen: { flex: 1, backgroundColor: BG },
+  fill: { flex: 1 },
+  fillCentered: { flex: 1, justifyContent: "center", alignItems: "center" },
+  headerSpacer: { width: 38 },
+  viewerHeaderSpacer: { width: 42 },
+  sectionMt14: { marginTop: 14 },
+  bottomGap26: { height: 26 },
+  ctaBtnDisabled: { opacity: 0.6 },
+  inputFlex: { flex: 1 },
 
   loader: {
     flex: 1,
@@ -255,6 +278,7 @@ export default StyleSheet.create({
     borderColor: "#D6E6FF",
   },
   mediaTypePillText: { fontWeight: "900", color: PRIMARY, fontSize: 12 },
+  mediaCaptionInput: { marginTop: 10 },
   mediaTrash: {
     width: 36,
     height: 36,
@@ -536,6 +560,9 @@ export default StyleSheet.create({
   modalTitle: { fontSize: 16, fontWeight: "900", color: "#0f1f2a" },
   modalSub: { marginTop: 6, color: "#6b7280", lineHeight: 18 },
   modalRow: { marginTop: 12, flexDirection: "row", justifyContent: "flex-end", gap: 10 },
+  modalInputTop: { marginTop: 12 },
+  modalSavingRow: { marginTop: 10, flexDirection: "row", gap: 10, alignItems: "center" },
+  modalSavingText: { color: MUTED },
   modalGhost: {
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -580,5 +607,8 @@ export default StyleSheet.create({
   },
   viewerTitle: { color: "#fff", fontWeight: "900" },
   viewerHint: { marginTop: 2, color: "rgba(255,255,255,0.75)", fontSize: 12 },
+  viewerFallbackSafe: { flex: 1, backgroundColor: "#000", justifyContent: "center", alignItems: "center" },
+  viewerFallbackContent: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20 },
+  viewerFallbackText: { color: "#fff", marginTop: 10, textAlign: "center" },
 
 });

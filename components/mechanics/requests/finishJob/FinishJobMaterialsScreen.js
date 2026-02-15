@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
-import styles from "../../../../styles/mechanics/requests/finishJobStyles";
+import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
 import { useFinishJob } from "./FinishJobContext";
 
 export default function FinishJobMaterialsScreen() {
@@ -18,16 +18,16 @@ export default function FinishJobMaterialsScreen() {
         {/* Header */}
         <View style={styles.subHeader}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.subIconBtn} activeOpacity={0.9}>
-            <Ionicons name="chevron-back" size={22} color="#0f1f2a" />
+            <Ionicons name="chevron-back" size={22} color={finishJobColors.text} />
           </TouchableOpacity>
 
-          <View style={{ flex: 1 }}>
+          <View style={styles.fill}>
             <Text style={styles.subHeaderTitle}>Materialer</Text>
             <Text style={styles.subHeaderSub}>{materialsDone ? "Udfyldt" : "Mangler"}</Text>
           </View>
 
           <TouchableOpacity onPress={addMaterial} style={styles.subAddBtn} activeOpacity={0.9} disabled={saving}>
-            <Ionicons name="add" size={18} color="#0f1f2a" />
+            <Ionicons name="add" size={18} color={finishJobColors.text} />
             <Text style={styles.subAddText}>Tilføj</Text>
           </TouchableOpacity>
         </View>
@@ -44,7 +44,7 @@ export default function FinishJobMaterialsScreen() {
                 <View style={styles.materialHeader}>
                   <Text style={styles.materialTitle}>Materiale {idx + 1}</Text>
                   <TouchableOpacity onPress={() => removeMaterial(m.id)} disabled={saving} activeOpacity={0.8}>
-                    <Ionicons name="trash-outline" size={18} color="#9F1239" />
+                    <Ionicons name="trash-outline" size={18} color={finishJobColors.danger} />
                   </TouchableOpacity>
                 </View>
 
@@ -75,7 +75,7 @@ export default function FinishJobMaterialsScreen() {
 
                 <View style={styles.grid3}>
                   <TextInput
-                    style={[styles.input, { flex: 1 }]}
+                    style={[styles.input, styles.inputFlex]}
                     placeholder="Farve HEX (valgfrit)"
                     value={m.color_hex}
                     onChangeText={(v) => updateMaterial(m.id, "color_hex", v)}
@@ -109,7 +109,7 @@ export default function FinishJobMaterialsScreen() {
             ))
           )}
 
-          <View style={{ height: 26 }} />
+          <View style={styles.bottomGap26} />
         </ScrollView>
       </View>
     </SafeAreaView>

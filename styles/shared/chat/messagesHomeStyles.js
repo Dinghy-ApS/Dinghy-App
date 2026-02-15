@@ -14,6 +14,7 @@ export const C = {
   primarySoftBorder: "#D7E9FF",
 
   danger: "#EF4444",
+  inputPlaceholder: "#94A3B8",
 };
 
 export default StyleSheet.create({
@@ -334,6 +335,10 @@ export default StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "rgba(15, 23, 42, 0.08)",
   },
+  notifHeaderActions: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
 
   notifTitle: {
     fontSize: 16,
@@ -361,6 +366,9 @@ export default StyleSheet.create({
     backgroundColor: "rgba(15, 23, 42, 0.06)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  notifCloseBtnWithMargin: {
+    marginLeft: 10,
   },
 
   notifLoading: { padding: 18, alignItems: "center" },
@@ -394,4 +402,5 @@ export default StyleSheet.create({
 
   notifRowTitle: { fontWeight: "900", color: C.text },
   notifRowBody: { marginTop: 2, color: "#334155", fontWeight: "700" },
+  notifRowContent: { flex: 1, minWidth: 0 },
 });

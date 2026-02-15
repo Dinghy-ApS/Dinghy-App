@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
-import styles from "../../../../styles/mechanics/requests/finishJobStyles";
+import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
 import { MEDIA_TYPES, useFinishJob } from "./FinishJobContext";
 
 function MediaPreview({ item }) {
@@ -16,13 +16,13 @@ function MediaPreview({ item }) {
           <Image source={{ uri: item.thumbUri }} style={styles.mediaImg} />
         ) : (
           <View style={styles.videoPreview}>
-            <Ionicons name="play" size={22} color="#fff" />
+            <Ionicons name="play" size={22} color={finishJobColors.white} />
             <Text style={styles.videoPreviewText}>Video</Text>
           </View>
         )}
 
         <View style={styles.playBadge}>
-          <Ionicons name="play" size={16} color="#fff" />
+          <Ionicons name="play" size={16} color={finishJobColors.white} />
         </View>
       </View>
     );
@@ -55,23 +55,23 @@ export default function FinishJobMediaScreen() {
         {/* Header */}
         <View style={styles.subHeader}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.subIconBtn} activeOpacity={0.9}>
-            <Ionicons name="chevron-back" size={22} color="#0f1f2a" />
+            <Ionicons name="chevron-back" size={22} color={finishJobColors.text} />
           </TouchableOpacity>
 
-          <View style={{ flex: 1 }}>
+          <View style={styles.fill}>
             <Text style={styles.subHeaderTitle}>Dokumentation</Text>
             <Text style={styles.subHeaderSub}>{badge}</Text>
           </View>
 
-          <View style={{ width: 38 }} />
+          <View style={styles.headerSpacer} />
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           <View style={styles.mediaHero}>
             <View style={styles.mediaHeroIcon}>
-              <Ionicons name="images-outline" size={18} color="#0A84FF" />
+              <Ionicons name="images-outline" size={18} color={finishJobColors.primary} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={styles.fill}>
               <Text style={styles.mediaHeroTitle}>Dokumentation</Text>
               <Text style={styles.mediaHeroSub}>
                 Tilføj tydelige billeder/videoer og vælg korrekt kategori.
@@ -96,7 +96,7 @@ export default function FinishJobMediaScreen() {
                 activeOpacity={0.9}
                 disabled={saving}
               >
-                <Ionicons name="images-outline" size={16} color="#0A84FF" />
+                <Ionicons name="images-outline" size={16} color={finishJobColors.primary} />
                 <Text style={styles.mediaTypeBtnText}>{t.label}</Text>
               </TouchableOpacity>
             ))}
@@ -142,12 +142,12 @@ export default function FinishJobMediaScreen() {
                         activeOpacity={0.9}
                         disabled={saving}
                       >
-                        <Ionicons name="trash-outline" size={16} color="#fff" />
+                        <Ionicons name="trash-outline" size={16} color={finishJobColors.white} />
                       </TouchableOpacity>
                     </View>
 
                     <TextInput
-                      style={[styles.input, { marginTop: 10 }]}
+                      style={[styles.input, styles.mediaCaptionInput]}
                       placeholder="Caption (valgfrit)"
                       value={x.caption}
                       onChangeText={(v) => setMediaCaption(x.id, v)}
@@ -159,7 +159,7 @@ export default function FinishJobMediaScreen() {
             </View>
           )}
 
-          <View style={{ height: 26 }} />
+          <View style={styles.bottomGap26} />
         </ScrollView>
       </View>
     </SafeAreaView>

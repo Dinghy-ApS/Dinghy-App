@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 
-import styles from "../../../../styles/mechanics/requests/finishJobStyles";
+import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
 
 let ExpoVideoModule = null;
 try {
@@ -53,8 +53,8 @@ export default function FinishJobMediaViewerScreen() {
 
   if (!uri) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#000", justifyContent: "center", alignItems: "center" }}>
-        <Text style={{ color: "#fff" }}>Mangler fil…</Text>
+      <SafeAreaView style={styles.viewerFallbackSafe}>
+        <Text style={styles.viewerFallbackText}>Mangler fil…</Text>
       </SafeAreaView>
     );
   }
@@ -70,9 +70,9 @@ export default function FinishJobMediaViewerScreen() {
             allowsPictureInPicture
           />
         ) : isVideo ? (
-          <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20 }}>
+          <View style={styles.viewerFallbackContent}>
             <Ionicons name="videocam-off-outline" size={40} color="rgba(255,255,255,0.8)" />
-            <Text style={{ color: "#fff", marginTop: 10, textAlign: "center" }}>
+            <Text style={styles.viewerFallbackText}>
               Video-afspilning er ikke tilgængelig i denne build.
             </Text>
           </View>
@@ -83,17 +83,17 @@ export default function FinishJobMediaViewerScreen() {
         {chrome ? (
           <View style={styles.viewerTopBar}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.viewerClose} activeOpacity={0.9}>
-              <Ionicons name="close" size={22} color="#fff" />
+              <Ionicons name="close" size={22} color={finishJobColors.white} />
             </TouchableOpacity>
 
-            <View style={{ flex: 1 }}>
+            <View style={styles.fill}>
               <Text style={styles.viewerTitle} numberOfLines={1}>
                 {isVideo ? "Video" : "Billede"} {label ? `• ${label}` : ""}
               </Text>
               <Text style={styles.viewerHint}>Tryk på skærmen for at skjule/vis kontrol</Text>
             </View>
 
-            <View style={{ width: 42 }} />
+            <View style={styles.viewerHeaderSpacer} />
           </View>
         ) : null}
       </Pressable>

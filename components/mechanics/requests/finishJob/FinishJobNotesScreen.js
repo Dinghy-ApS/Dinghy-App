@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
-import styles from "../../../../styles/mechanics/requests/finishJobStyles";
+import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
 import { useFinishJob } from "./FinishJobContext";
 
 export default function FinishJobNotesScreen() {
@@ -23,23 +23,23 @@ export default function FinishJobNotesScreen() {
         {/* Header */}
         <View style={styles.subHeader}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.subIconBtn} activeOpacity={0.9}>
-            <Ionicons name="chevron-back" size={22} color="#0f1f2a" />
+            <Ionicons name="chevron-back" size={22} color={finishJobColors.text} />
           </TouchableOpacity>
 
-          <View style={{ flex: 1 }}>
+          <View style={styles.fill}>
             <Text style={styles.subHeaderTitle}>Note</Text>
             <Text style={styles.subHeaderSub}>{badge}</Text>
           </View>
 
-          <View style={{ width: 38 }} />
+          <View style={styles.headerSpacer} />
         </View>
 
         <ScrollView contentContainerStyle={styles.notesContent} showsVerticalScrollIndicator={false}>
           <View style={styles.notesHero}>
             <View style={styles.notesHeroIcon}>
-              <Ionicons name="document-text-outline" size={18} color="#0A84FF" />
+              <Ionicons name="document-text-outline" size={18} color={finishJobColors.primary} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={styles.fill}>
               <Text style={styles.notesHeroTitle}>Arbejdsnote</Text>
               <Text style={styles.notesHeroSub}>
                 Skriv klart hvad der er udført, så dokumentationen er tydelig i servicebogen.
@@ -50,9 +50,9 @@ export default function FinishJobNotesScreen() {
           {/* Engine hours helper */}
           <View style={styles.inlineCard}>
             <View style={styles.inlineIconWrap}>
-              <Ionicons name="speedometer-outline" size={16} color="#0A84FF" />
+              <Ionicons name="speedometer-outline" size={16} color={finishJobColors.primary} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={styles.fill}>
               <Text style={styles.inlineTitle}>Motortimer</Text>
               <Text style={styles.inlineSub} numberOfLines={2}>
                 Indsættes som en linje i noten (fx “Motortimer: 512.5”).
@@ -65,7 +65,7 @@ export default function FinishJobNotesScreen() {
               activeOpacity={0.9}
               disabled={saving}
             >
-              <Ionicons name="add" size={18} color="#0A84FF" />
+              <Ionicons name="add" size={18} color={finishJobColors.primary} />
               <Text style={styles.inlineBtnText}>{engineHours != null ? "Redigér" : "Tilføj"}</Text>
             </TouchableOpacity>
           </View>
@@ -74,7 +74,7 @@ export default function FinishJobNotesScreen() {
           <View style={styles.notesSectionCard}>
             <View style={styles.notesSectionTitleRow}>
               <View style={styles.notesSectionIcon}>
-                <Ionicons name="create-outline" size={16} color="#0A84FF" />
+                <Ionicons name="create-outline" size={16} color={finishJobColors.primary} />
               </View>
               <Text style={styles.sectionTitle}>Arbejdsseddel (note)</Text>
             </View>
@@ -101,7 +101,7 @@ export default function FinishJobNotesScreen() {
               <Text style={styles.modalSub}>Skriv fx 512.5 (vi indsætter/opfører linjen i noten).</Text>
 
               <TextInput
-                style={[styles.input, { marginTop: 12 }]}
+                style={[styles.input, styles.modalInputTop]}
                 placeholder="Fx 512.5"
                 keyboardType="decimal-pad"
                 value={ehDraft}
@@ -126,9 +126,9 @@ export default function FinishJobNotesScreen() {
               </View>
 
               {saving ? (
-                <View style={{ marginTop: 10, flexDirection: "row", gap: 10, alignItems: "center" }}>
+                <View style={styles.modalSavingRow}>
                   <ActivityIndicator />
-                  <Text style={{ color: "#6b7280" }}>Gemmer…</Text>
+                  <Text style={styles.modalSavingText}>Gemmer…</Text>
                 </View>
               ) : null}
             </View>
