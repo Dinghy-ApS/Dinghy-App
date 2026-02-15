@@ -438,14 +438,33 @@ export async function placeBid({ jobId, uid, price, message }) {
   const p = parseInt(String(price).replace(/[^\d]/g, ""), 10);
   if (!Number.isFinite(p) || p <= 0) throw new Error("Ugyldig pris");
 
-  const { error } = await supabase.from("bids").insert({
-    service_request_id: jobId,
-    provider_id: uid,
-    price: p,
-    message: message?.trim() ? message.trim() : null,
-  });
+  const { data: bidRow, error } = await supabase
+    .from("bids")
+    .insert({
+      service_request_id: jobId,
+      provider_id: uid,
+      price: p,
+      message: message?.trim() ? message.trim() : null,
+    })
+    .select("id")
+    .single();
 
   if (error) throw error;
+
+  // Best-effort: bud-oprettelse må ikke fejle pga. notifikation.
+  if (bidRow?.id) {
+    try {
+      const { error: notifyErr } = await supabase.functions.invoke("notify-owner-new-bid", {
+        body: { bid_id: bidRow.id },
+      });
+      if (notifyErr) {
+        console.warn("[placeBid] notify-owner-new-bid fejl:", notifyErr.message || notifyErr);
+      }
+    } catch (e) {
+      console.warn("[placeBid] notify-owner-new-bid exception:", e?.message || e);
+    }
+  }
+
   return true;
 }
 

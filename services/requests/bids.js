@@ -32,6 +32,20 @@ export async function addBid(jobId, providerId, price, message) {
     .single();
 
   throwIfError(error, "Kunne ikke oprette bud");
+
+  if (data?.id) {
+    try {
+      const { error: notifyErr } = await supabase.functions.invoke("notify-owner-new-bid", {
+        body: { bid_id: data.id },
+      });
+      if (notifyErr) {
+        console.warn("[addBid] notify-owner-new-bid fejl:", notifyErr.message || notifyErr);
+      }
+    } catch (e) {
+      console.warn("[addBid] notify-owner-new-bid exception:", e?.message || e);
+    }
+  }
+
   return data;
 }
 

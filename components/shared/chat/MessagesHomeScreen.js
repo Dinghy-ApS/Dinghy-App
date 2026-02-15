@@ -660,6 +660,25 @@ export default function MessagesHomeScreen({
                               ? { chatId: convId, otherName, otherAvatar }
                               : { chatId: convId, otherAvatar }
                           );
+                          return;
+                        }
+
+                        if (item.type === "bid_received") {
+                          const jobId =
+                            dataObj?.job_id ??
+                            dataObj?.jobId ??
+                            dataObj?.service_request_id ??
+                            dataObj?.serviceRequestId ??
+                            null;
+
+                          if (jobId) {
+                            setNotifOpen(false);
+                            navigation.navigate("JobDetail", {
+                              jobId,
+                              viewAs: "owner",
+                              focus: "bids",
+                            });
+                          }
                         }
                       }}
                     >
