@@ -722,6 +722,24 @@ export default function MessagesHomeScreen({
                               viewAs: "owner",
                             });
                           }
+                          return;
+                        }
+
+                        if (item.type === "provider_job_match") {
+                          const jobId =
+                            dataObj?.job_id ??
+                            dataObj?.jobId ??
+                            dataObj?.service_request_id ??
+                            dataObj?.serviceRequestId ??
+                            null;
+
+                          if (jobId) {
+                            setNotifOpen(false);
+                            navigation.navigate("JobDetail", {
+                              jobId,
+                              viewAs: "provider",
+                            });
+                          }
                         }
                       }}
                     >

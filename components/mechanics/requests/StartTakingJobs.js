@@ -94,20 +94,29 @@ export default function StartTakingJobs({ navigation, route }) {
   }, []);
 
   // Modtag valgt placering fra MapPicker
+  const pickedLocation = route?.params?.pickedLocation;
+  const pickedTs = route?.params?._pickedTs;
   useEffect(() => {
-    const pl = route?.params?.pickedLocation;
+    const pl = pickedLocation;
     if (pl?.lat && pl?.lng) {
       setPicked({ lat: pl.lat, lng: pl.lng, label: pl.label || "" });
       if (pl.label) setAddress(pl.label);
       setShowIntro(false);
       setInlineError("");
+      navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
-  }, [route?.params?.pickedLocation]);
+  }, [pickedTs, pickedLocation, navigation]);
 
   const openMap = useCallback(() => {
-    const start = picked ? { lat: picked.lat, lng: picked.lng } : undefined;
-    navigation.navigate("MapPicker", { start, returnTo: "StartTakingJobs" });
-  }, [navigation, picked]);
+    const label = String(picked?.label || address || "").trim();
+    const start =
+      picked?.lat && picked?.lng ? { lat: picked.lat, lng: picked.lng, label } : undefined;
+    navigation.navigate("MapPicker", {
+      start,
+      returnTo: route?.name,
+      returnKey: route?.key,
+    });
+  }, [navigation, picked, address, route?.name, route?.key]);
 
   // Luk flow (uden logout)
   const closeFlow = useCallback(() => {

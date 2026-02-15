@@ -17,19 +17,41 @@ function buildAddressLabel(a) {
     .join(", ");
 }
 
+function toFiniteNumber(v) {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function findNavigatorKeyForRoute(state, routeKey) {
+  if (!state || !Array.isArray(state.routes) || !routeKey) return null;
+
+  for (const r of state.routes) {
+    if (r?.key === routeKey) {
+      return { navigatorKey: state.key };
+    }
+
+    const nested = findNavigatorKeyForRoute(r?.state, routeKey);
+    if (nested) return nested;
+  }
+
+  return null;
+}
+
 export default function MapPickerScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const start = route?.params?.start;
+  const startLat = toFiniteNumber(start?.lat);
+  const startLng = toFiniteNumber(start?.lng);
 
   const [region, setRegion] = useState({
-    latitude: start?.lat ?? 55.6761,
-    longitude: start?.lng ?? 12.5683,
+    latitude: startLat ?? 55.6761,
+    longitude: startLng ?? 12.5683,
     latitudeDelta: 0.05,
     longitudeDelta: 0.05,
   });
 
   const [pin, setPin] = useState(
-    start?.lat && start?.lng ? { latitude: start.lat, longitude: start.lng } : null
+    startLat != null && startLng != null ? { latitude: startLat, longitude: startLng } : null
   );
 
   const [reverseLoading, setReverseLoading] = useState(false);
@@ -51,13 +73,13 @@ export default function MapPickerScreen({ navigation, route }) {
 
   // Sync hvis MapPicker åbnes igen med nyt start
   useEffect(() => {
-    if (!(start?.lat && start?.lng)) return;
+    if (startLat == null || startLng == null) return;
 
-    setRegion((r) => ({ ...r, latitude: start.lat, longitude: start.lng }));
-    setPin({ latitude: start.lat, longitude: start.lng });
+    setRegion((r) => ({ ...r, latitude: startLat, longitude: startLng }));
+    setPin({ latitude: startLat, longitude: startLng });
     setAddr(String(start?.label || ""));
     didAutoReverseRef.current = false;
-  }, [start?.lat, start?.lng, start?.label]);
+  }, [startLat, startLng, start?.label]);
 
   // Best-effort: centrér på providerens gemte geo hvis ingen start
   useEffect(() => {
@@ -65,7 +87,7 @@ export default function MapPickerScreen({ navigation, route }) {
 
     (async () => {
       try {
-        if (start?.lat && start?.lng) return;
+        if (startLat != null && startLng != null) return;
 
         const { data: sData } = await supabase.auth.getSession();
         const uid = sData?.session?.user?.id;
@@ -80,10 +102,10 @@ export default function MapPickerScreen({ navigation, route }) {
         if (error || !prov) return;
 
         const g = prov.geo;
-        const lat = Number.isFinite(g?.lat) ? g.lat : Number.isFinite(g?.latitude) ? g.latitude : null;
-        const lng = Number.isFinite(g?.lng) ? g.lng : Number.isFinite(g?.longitude) ? g.longitude : null;
+        const lat = toFiniteNumber(g?.lat ?? g?.latitude);
+        const lng = toFiniteNumber(g?.lng ?? g?.longitude);
 
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        if (lat == null || lng == null) return;
         if (!alive) return;
 
         setRegion((r) => ({ ...r, latitude: lat, longitude: lng }));
@@ -101,7 +123,7 @@ export default function MapPickerScreen({ navigation, route }) {
     return () => {
       alive = false;
     };
-  }, [start?.lat, start?.lng]);
+  }, [startLat, startLng]);
 
   const reverse = useCallback(async (latitude, longitude) => {
     setReverseLoading(true);
@@ -132,35 +154,44 @@ export default function MapPickerScreen({ navigation, route }) {
   }, [pin?.latitude, pin?.longitude, addr, reverseLoading, reverse]);
 
   const setPinAndReverse = useCallback(
-    async (latitude, longitude) => {
-      setPin({ latitude, longitude });
+    (latitude, longitude) => {
+      const lat = toFiniteNumber(latitude);
+      const lng = toFiniteNumber(longitude);
+      if (lat == null || lng == null) return;
+
+      setPin({ latitude: lat, longitude: lng });
       didAutoReverseRef.current = true;
-      await reverse(latitude, longitude);
+      reverse(lat, lng);
     },
     [reverse]
   );
 
   const onPress = useCallback(
-    async (e) => {
-      if (e?.nativeEvent?.action === "marker-press") return;
-      const { latitude, longitude } = e.nativeEvent.coordinate;
-      await setPinAndReverse(latitude, longitude);
+    (e) => {
+      const latitude = toFiniteNumber(e?.nativeEvent?.coordinate?.latitude);
+      const longitude = toFiniteNumber(e?.nativeEvent?.coordinate?.longitude);
+      if (latitude == null || longitude == null) return;
+      setPinAndReverse(latitude, longitude);
     },
     [setPinAndReverse]
   );
 
   const onLongPress = useCallback(
-    async (e) => {
-      const { latitude, longitude } = e.nativeEvent.coordinate;
-      await setPinAndReverse(latitude, longitude);
+    (e) => {
+      const latitude = toFiniteNumber(e?.nativeEvent?.coordinate?.latitude);
+      const longitude = toFiniteNumber(e?.nativeEvent?.coordinate?.longitude);
+      if (latitude == null || longitude == null) return;
+      setPinAndReverse(latitude, longitude);
     },
     [setPinAndReverse]
   );
 
   const onMarkerDragEnd = useCallback(
-    async (e) => {
-      const { latitude, longitude } = e.nativeEvent.coordinate;
-      await setPinAndReverse(latitude, longitude);
+    (e) => {
+      const latitude = toFiniteNumber(e?.nativeEvent?.coordinate?.latitude);
+      const longitude = toFiniteNumber(e?.nativeEvent?.coordinate?.longitude);
+      if (latitude == null || longitude == null) return;
+      setPinAndReverse(latitude, longitude);
     },
     [setPinAndReverse]
   );
@@ -176,7 +207,7 @@ export default function MapPickerScreen({ navigation, route }) {
       const { latitude, longitude } = pos.coords;
 
       setRegion((r) => ({ ...r, latitude, longitude }));
-      await setPinAndReverse(latitude, longitude);
+      setPinAndReverse(latitude, longitude);
     } catch {
       Alert.alert("Fejl", "Kunne ikke hente din position.");
     }
@@ -204,38 +235,29 @@ export default function MapPickerScreen({ navigation, route }) {
 
       const payloadParams = { pickedLocation, _pickedTs: Date.now() };
 
-      // 1) Hvis vi fik returnKey: find navigator i parent-kæden der ejer den key og setParams dér.
+      // 1) Hvis vi fik returnKey: opdatér params på præcis route-instansen (også i nested navigators)
       if (returnKey) {
-        let nav = navigation;
-        for (let i = 0; i < 6 && nav; i++) {
-          try {
-            const st = nav.getState?.();
-            const routes = st?.routes || [];
-            if (routes.some((r) => r?.key === returnKey)) {
-              nav.dispatch({
-                ...CommonActions.setParams(payloadParams),
-                source: returnKey,
-              });
-              closeSelf();
-              return;
-            }
-          } catch {
-            // ignore
-          }
-          nav = nav.getParent?.();
-        }
+        const rootState = navigation.getState?.();
+        const owner = findNavigatorKeyForRoute(rootState, returnKey);
 
-        // fallback: prøv på current navigation alligevel
         try {
-          navigation.dispatch({
-            ...CommonActions.setParams(payloadParams),
-            source: returnKey,
-          });
+          if (owner?.navigatorKey) {
+            navigation.dispatch({
+              ...CommonActions.setParams(payloadParams),
+              source: returnKey,
+              target: owner.navigatorKey,
+            });
+          } else {
+            navigation.dispatch({
+              ...CommonActions.setParams(payloadParams),
+              source: returnKey,
+            });
+          }
+          closeSelf();
+          return;
         } catch {
-          // ignore
+          // prøv fallback nedenfor
         }
-        closeSelf();
-        return;
       }
 
       // 2) Fallback: behold “returnTo” flow (string/object) for andre steder MapPicker bruges

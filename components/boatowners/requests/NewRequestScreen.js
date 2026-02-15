@@ -320,14 +320,17 @@ export default function NewRequestScreen({ navigation, route }) {
     }, [ownerId, boatId])
   );
 
-  // MapPicker return
+  // MapPicker return (brug _pickedTs så samme koordinat stadig trigger)
+  const pickedLocation = route?.params?.pickedLocation;
+  const pickedTs = route?.params?._pickedTs;
   useEffect(() => {
-    const pl = route?.params?.pickedLocation;
+    const pl = pickedLocation;
     if (pl?.lat && pl?.lng) {
       setPicked(pl);
       if (pl?.label) setAddress(pl.label);
+      navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
-  }, [route?.params?.pickedLocation]);
+  }, [pickedTs, pickedLocation, navigation]);
 
   // Leaves
   const leaves = useMemo(() => {
@@ -380,9 +383,16 @@ export default function NewRequestScreen({ navigation, route }) {
   }, [address]);
 
   const openMap = useCallback(() => {
-    const start = picked ? { lat: picked.lat, lng: picked.lng } : undefined;
-    navigation.navigate("MapPicker", { start, returnTo: "NewRequest" });
-  }, [navigation, picked]);
+    const label = String(picked?.label || address || "").trim();
+    const start =
+      picked?.lat && picked?.lng ? { lat: picked.lat, lng: picked.lng, label } : undefined;
+
+    navigation.navigate("MapPicker", {
+      start,
+      returnTo: route?.name,
+      returnKey: route?.key,
+    });
+  }, [navigation, picked, address, route?.name, route?.key]);
 
   /* ✅ Dato: bloker fortid */
   const onChangeDate = useCallback(
