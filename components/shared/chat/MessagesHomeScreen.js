@@ -17,7 +17,7 @@ import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
-import { fetchConversationsForUser } from "../../../services/chatService";
+import { fetchConversationsForUser, markConversationRead } from "../../../services/chatService";
 import { registerAndUpsertPushToken } from "../../../services/notifications/push";
 import ProfileAvatar from "../requests/ProfileAvatar";
 
@@ -88,7 +88,11 @@ function toMs(v) {
 
 function getUnreadInfo(conv, myId) {
   const unreadCount = Number(conv?.unreadCount ?? conv?.unread_count ?? conv?.unread ?? 0) || 0;
+  const hasExplicitUnreadSource =
+    conv?.unreadCount != null || conv?.unread_count != null || conv?.unread != null;
+
   if (unreadCount > 0) return { isUnread: true, unreadCount };
+  if (hasExplicitUnreadSource) return { isUnread: false, unreadCount: 0 };
 
   const lastReadAt = conv?.lastReadAt ?? conv?.last_read_at ?? null;
   const lastMessageAt = conv?.lastMessageAt ?? conv?.last_message_at ?? null;
@@ -288,8 +292,36 @@ export default function MessagesHomeScreen({
     setRefreshing(false);
   }, [fetchOnce]);
 
+  const markConversationLocallyRead = useCallback((conversationId) => {
+    const convId = String(conversationId || "").trim();
+    if (!convId) return;
+
+    const now = new Date().toISOString();
+    setRows((prev) =>
+      (prev || []).map((row) => {
+        if (String(row?.id || "") !== convId) return row;
+        return {
+          ...row,
+          unreadCount: 0,
+          unread_count: 0,
+          unread: 0,
+          lastReadAt: now,
+          last_read_at: now,
+        };
+      })
+    );
+  }, []);
+
   const openChat = useCallback(
     (conv) => {
+      const convId = String(conv?.id || "").trim();
+      if (convId && myId) {
+        markConversationLocallyRead(convId);
+        markConversationRead(convId, myId).catch((e) => {
+          console.warn("[MessagesHome] markConversationRead error:", e?.message || e);
+        });
+      }
+
       const params =
         typeof toChatParams === "function"
           ? toChatParams(conv, myId)
@@ -302,7 +334,7 @@ export default function MessagesHomeScreen({
 
       navigation.navigate(chatRouteName, params);
     },
-    [navigation, chatRouteName, toChatParams, myId]
+    [navigation, chatRouteName, toChatParams, myId, markConversationLocallyRead]
   );
 
   const counts = useMemo(() => {
@@ -657,10 +689,24 @@ export default function MessagesHomeScreen({
 
                         if (item.type === "chat_message" && convId) {
                           setNotifOpen(false);
+                          markConversationLocallyRead(convId);
+                          if (myId) {
+                            markConversationRead(convId, myId).catch((e) => {
+                              console.warn("[MessagesHome] markConversationRead error:", e?.message || e);
+                            });
+                          }
                           const conv = rows.find((r) => String(r?.id) === String(convId));
-                          const otherName = conv ? otherLabelFromConv(conv) : null;
+                          const otherName =
+                            (conv ? otherLabelFromConv(conv) : null) ||
+                            dataObj?.sender_name ||
+                            dataObj?.senderName ||
+                            null;
                           const otherAvatar =
-                            conv?.otherAvatar || conv?.other_avatar || null;
+                            conv?.otherAvatar ||
+                            conv?.other_avatar ||
+                            dataObj?.sender_avatar ||
+                            dataObj?.senderAvatar ||
+                            null;
                           navigation.navigate(
                             chatRouteName,
                             otherName

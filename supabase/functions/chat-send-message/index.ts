@@ -11,6 +11,33 @@ function chunk<T>(arr: T[], size: number): T[][] {
   return out;
 }
 
+function pickAvatar(row: any): string | null {
+  const r = row && typeof row === "object" ? row : {};
+  const v =
+    r.avatar_url ??
+    r.avatarUrl ??
+    r.avatar_path ??
+    r.avatarPath ??
+    r.avatar_key ??
+    r.avatarKey ??
+    r.profile_image ??
+    r.profileImage ??
+    r.profile_image_url ??
+    r.profileImageUrl ??
+    r.image_url ??
+    r.imageUrl ??
+    r.photo_url ??
+    r.photoUrl ??
+    r.picture_url ??
+    r.pictureUrl ??
+    r.picture ??
+    r.photo ??
+    r.image ??
+    null;
+  const s = String(v ?? "").trim();
+  return s || null;
+}
+
 function buildPreview(textRaw: string): string {
   const t = String(textRaw || "").trim();
   if (!t) return "Ny besked";
@@ -95,7 +122,7 @@ serve(async (req) => {
     // 1) Membership + find recipient
     const { data: members, error: mErr } = await admin
       .from("conversation_members")
-      .select("profile_id")
+      .select("profile_id, role")
       .eq("conversation_id", conversationId);
 
     if (mErr) throw mErr;
@@ -117,6 +144,32 @@ serve(async (req) => {
       });
     }
 
+    const senderRole = String(
+      (members || []).find((m: any) => String(m?.profile_id) === String(senderId))?.role || ""
+    ).trim() || null;
+
+    const [{ data: conversationRow }, { data: senderProfile }, { data: senderProvider }, { data: senderOwner }] =
+      await Promise.all([
+        admin
+          .from("conversations")
+          .select("id, service_request_id")
+          .eq("id", conversationId)
+          .maybeSingle(),
+        admin.from("profiles").select("*").eq("id", senderId).maybeSingle(),
+        admin.from("providers").select("*").eq("profile_id", senderId).maybeSingle(),
+        admin.from("owners").select("*").eq("profile_id", senderId).maybeSingle(),
+      ]);
+
+    const jobId = conversationRow?.service_request_id || null;
+
+    const senderName =
+      String(
+        senderProfile?.full_name || senderProvider?.company_name || senderOwner?.org_name || "Modpart"
+      ).trim() || "Modpart";
+
+    const senderAvatar =
+      pickAvatar(senderProvider) || pickAvatar(senderOwner) || pickAvatar(senderProfile) || null;
+
     // 2) Insert message server-side
     const { data: msgRow, error: msgErr } = await admin
       .from("conversation_messages")
@@ -131,8 +184,22 @@ serve(async (req) => {
     if (msgErr) throw msgErr;
 
     // 3) Create in-app notification for recipient (passer jeres schema)
-    const notifTitle = "Ny besked";
+    const notifTitle = `Ny besked fra ${senderName}`;
     const notifBody = buildPreview(text);
+    const notificationData = {
+      type: "chat_message",
+      conversation_id: conversationId,
+      message_id: msgRow?.id,
+      sender_id: senderId,
+      sender_name: senderName,
+      sender_avatar: senderAvatar,
+      sender_role: senderRole,
+      recipient_id: recipientId,
+      job_id: jobId,
+      service_request_id: jobId,
+      preview: notifBody,
+      message_created_at: msgRow?.created_at ?? null,
+    };
 
     const { data: notifRow, error: nErr } = await admin
       .from("notifications")
@@ -141,7 +208,7 @@ serve(async (req) => {
         type: "chat_message",
         title: notifTitle,
         body: notifBody,
-        data: { conversation_id: conversationId, message_id: msgRow?.id },
+        data: notificationData,
       })
       .select("id")
       .single();
@@ -149,72 +216,115 @@ serve(async (req) => {
     if (nErr) throw nErr;
     const notificationId = notifRow?.id;
 
-    // 4) Fetch tokens and send Expo push
-    const { data: tokensRows, error: tErr } = await admin
-      .from("push_tokens")
-      .select("token")
-      .eq("user_id", recipientId)
-      .eq("enabled", true);
+    // 4) Fetch tokens and send Expo push + opdater notification status
+    let pushResult: Record<string, unknown> = { sent: 0, failed: 0, failures: [] };
+    try {
+      const { data: tokensRows, error: tErr } = await admin
+        .from("push_tokens")
+        .select("token")
+        .eq("user_id", recipientId)
+        .eq("enabled", true);
 
-    if (tErr) throw tErr;
+      if (tErr) {
+        await admin
+          .from("notifications")
+          .update({
+            status: "failed",
+            error: tErr.message || "Kunne ikke hente push tokens",
+            sent_at: new Date().toISOString(),
+          })
+          .eq("id", notificationId);
 
-    const tokens = (tokensRows || [])
-      .map((r: any) => String(r.token || "").trim())
-      .filter((t: string) => t.startsWith("ExponentPushToken"));
+        pushResult = { ok: false, reason: "Token lookup failed", error: tErr.message };
+      } else {
+        const tokens = (tokensRows || [])
+          .map((r: any) => String(r.token || "").trim())
+          .filter((t: string) => t.startsWith("ExponentPushToken"));
 
-    if (!tokens.length) {
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          message_id: msgRow?.id,
-          notification_id: notificationId,
-          push: { ok: false, reason: "No push tokens" },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }
+        if (!tokens.length) {
+          await admin
+            .from("notifications")
+            .update({
+              status: "failed",
+              error: "No push tokens",
+              sent_at: new Date().toISOString(),
+            })
+            .eq("id", notificationId);
 
-    const messages = tokens.map((to: string) => ({
-      to,
-      sound: "default",
-      title: notifTitle,
-      body: notifBody,
-      data: {
-        conversation_id: conversationId,
-        notification_id: notificationId,
-        message_id: msgRow?.id,
-      },
-    }));
+          pushResult = { ok: false, reason: "No push tokens" };
+        } else {
+          const messages = tokens.map((to: string) => ({
+            to,
+            sound: "default",
+            title: notifTitle,
+            body: notifBody,
+            data: {
+              ...notificationData,
+              notification_id: notificationId,
+            },
+          }));
 
-    let okCount = 0;
-    let failCount = 0;
-    const failures: unknown[] = [];
+          let okCount = 0;
+          let failCount = 0;
+          const failures: unknown[] = [];
 
-    for (const batch of chunk(messages, EXPO_MAX_CHUNK)) {
-      const res = await fetch(EXPO_PUSH_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "Accept-Encoding": "gzip, deflate",
-        },
-        body: JSON.stringify(batch),
-      });
+          for (const batch of chunk(messages, EXPO_MAX_CHUNK)) {
+            const res = await fetch(EXPO_PUSH_URL, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "Accept-Encoding": "gzip, deflate",
+              },
+              body: JSON.stringify(batch),
+            });
 
-      const json = await res.json().catch(() => ({}));
-      const dataArr: any[] = json?.data ?? [];
+            const json = await res.json().catch(() => ({}));
+            const dataArr: any[] = json?.data ?? [];
 
-      for (const item of dataArr) {
-        if (item?.status === "ok") okCount++;
-        else {
-          failCount++;
-          failures.push(item);
+            for (const item of dataArr) {
+              if (item?.status === "ok") okCount++;
+              else {
+                failCount++;
+                failures.push(item);
+              }
+            }
+
+            if (!res.ok) {
+              failCount += Math.max(0, batch.length - dataArr.length);
+            }
+          }
+
+          const statusOut = failCount === 0 ? "sent" : okCount > 0 ? "partial" : "failed";
+          const errMsg = failCount > 0 ? JSON.stringify(failures.slice(0, 5)) : null;
+
+          await admin
+            .from("notifications")
+            .update({
+              status: statusOut,
+              error: errMsg,
+              sent_at: new Date().toISOString(),
+            })
+            .eq("id", notificationId);
+
+          pushResult = { sent: okCount, failed: failCount, failures: failures.slice(0, 5) };
         }
       }
+    } catch (pushErr: any) {
+      await admin
+        .from("notifications")
+        .update({
+          status: "failed",
+          error: String(pushErr?.message || pushErr || "Push send failed"),
+          sent_at: new Date().toISOString(),
+        })
+        .eq("id", notificationId);
 
-      if (!res.ok) {
-        failCount += Math.max(0, batch.length - dataArr.length);
-      }
+      pushResult = {
+        ok: false,
+        reason: "Push send failed",
+        error: String(pushErr?.message || pushErr || "Push send failed"),
+      };
     }
 
     return new Response(
@@ -222,7 +332,7 @@ serve(async (req) => {
         ok: true,
         message_id: msgRow?.id,
         notification_id: notificationId,
-        push: { sent: okCount, failed: failCount, failures: failures.slice(0, 5) },
+        push: pushResult,
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );

@@ -135,6 +135,40 @@ export async function fetchConversationsForUser(userId) {
     unreadCount: Number(r.unread_count || 0),
   }));
 
+  // Preferér unread-counts fra notifications (matcher jeres aktuelle schema).
+  // Så virker "Ikke sete" uden last_read_at i conversation_members.
+  try {
+    const { data: unreadRows, error: unreadErr } = await supabase
+      .from("notifications")
+      .select("id, data")
+      .eq("user_id", userId)
+      .eq("type", "chat_message")
+      .is("read_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1000);
+
+    if (!unreadErr) {
+      const unreadByConv = new Map();
+
+      for (const n of unreadRows || []) {
+        const d = n?.data && typeof n.data === "object" ? n.data : null;
+        const convId = String(d?.conversation_id || d?.conversationId || "").trim();
+        if (!convId) continue;
+        unreadByConv.set(convId, (unreadByConv.get(convId) || 0) + 1);
+      }
+
+      for (const row of rows) {
+        const convId = String(row?.id || "");
+        const count = Number(unreadByConv.get(convId) || 0);
+        row.unreadCount = count;
+        row.unread_count = count;
+        row.unread = count;
+      }
+    }
+  } catch {
+    // fallback til RPC-felter
+  }
+
   // Fallback 1: nogle RPC-varianter returnerer ikke other_profile_id.
   // Hent modpart direkte fra conversation_members.
   const needsOtherId = rows.filter((r) => !r.otherId);
@@ -255,4 +289,24 @@ export async function fetchConversationsForUser(userId) {
   } catch {
     return rows;
   }
+}
+
+export async function markConversationRead(conversationId, userId) {
+  const convId = String(conversationId || "").trim();
+  if (!convId) return false;
+
+  const me = String(userId || "").trim() || (await getMyId());
+  if (!me) return false;
+
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read_at: now })
+    .eq("user_id", me)
+    .eq("type", "chat_message")
+    .is("read_at", null)
+    .eq("data->>conversation_id", convId);
+
+  if (error) throw error;
+  return true;
 }
