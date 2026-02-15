@@ -392,6 +392,11 @@ export default function OwnerProfileHomeScreen({ navigation }) {
 
         <Text style={styles.sectionTitle}>Din hverdag</Text>
         <MenuRow icon="boat-outline" label="Mine både" onPress={() => navigation.navigate("OwnerBoats")} />
+        <MenuRow
+          icon="compass-outline"
+          label="Bådejer onboarding"
+          onPress={() => navigation.navigate("NewRequest", { screen: "OwnerOnboardingStart", params: { fromProfile: true } })}
+        />
         <MenuRow icon="book-outline" label="Digital servicebog" onPress={() => navigation.navigate("OwnerServiceBookHome")} />
 
         <Text style={[styles.sectionTitle, { marginTop: 14 }]}>Historik</Text>
