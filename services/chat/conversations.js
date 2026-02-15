@@ -7,6 +7,16 @@ import { throwIfError, getMyId } from "./utils";
 function pickAvatar(row) {
   const r = row && typeof row === "object" ? row : {};
   return (
+    r.other_avatar ??
+    r.otherAvatar ??
+    r.other_avatar_url ??
+    r.otherAvatarUrl ??
+    r.other_avatar_path ??
+    r.otherAvatarPath ??
+    r.other_profile_image ??
+    r.otherProfileImage ??
+    r.other_profile_image_url ??
+    r.otherProfileImageUrl ??
     r.avatar_url ??
     r.avatarUrl ??
     r.avatar_path ??
@@ -113,7 +123,7 @@ export async function fetchConversationsForUser(userId) {
     otherId: r.other_profile_id || null,
     otherName: r.other_full_name || null,
     otherRole: r.other_role || null,
-    otherAvatar: null,
+    otherAvatar: pickAvatar(r),
 
     lastMessage: r.last_message || "",
     lastMessageAt: r.last_message_at || null,
@@ -124,6 +134,66 @@ export async function fetchConversationsForUser(userId) {
     lastReadAt: r.last_read_at || null,
     unreadCount: Number(r.unread_count || 0),
   }));
+
+  // Fallback 1: nogle RPC-varianter returnerer ikke other_profile_id.
+  // Hent modpart direkte fra conversation_members.
+  const needsOtherId = rows.filter((r) => !r.otherId);
+  if (needsOtherId.length) {
+    const convIds = Array.from(new Set(needsOtherId.map((r) => String(r.id)).filter(Boolean)));
+    try {
+      const { data: members } = await supabase
+        .from("conversation_members")
+        .select("conversation_id,profile_id,role")
+        .in("conversation_id", convIds);
+
+      const byConv = new Map();
+      for (const m of members || []) {
+        const cid = String(m?.conversation_id || "");
+        if (!cid) continue;
+        if (!byConv.has(cid)) byConv.set(cid, []);
+        byConv.get(cid).push(m);
+      }
+
+      for (const row of rows) {
+        if (row.otherId) continue;
+        const arr = byConv.get(String(row.id)) || [];
+        const other = arr.find((m) => String(m?.profile_id || "") !== String(userId));
+        if (!other) continue;
+        row.otherId = other.profile_id || null;
+        if (!row.otherRole && other.role) row.otherRole = other.role;
+      }
+    } catch {
+      // fortsæt til næste fallback
+    }
+  }
+
+  // Fallback 2: udled modpart ud fra job + rolle.
+  const stillMissingOtherId = rows.filter((r) => !r.otherId && r.jobId && r.otherRole);
+  if (stillMissingOtherId.length) {
+    const jobIds = Array.from(new Set(stillMissingOtherId.map((r) => String(r.jobId))));
+    try {
+      const { data: jobs } = await supabase
+        .from("service_requests")
+        .select("id,owner_id,provider_id,accepted_provider_id")
+        .in("id", jobIds);
+
+      const byJobId = new Map((jobs || []).map((j) => [String(j.id), j]));
+      for (const row of rows) {
+        if (row.otherId || !row.jobId || !row.otherRole) continue;
+        const j = byJobId.get(String(row.jobId));
+        if (!j) continue;
+        const providerId = j.accepted_provider_id || j.provider_id || null;
+        row.otherId =
+          row.otherRole === "provider"
+            ? providerId
+            : row.otherRole === "owner"
+            ? j.owner_id || null
+            : null;
+      }
+    } catch {
+      // ignore - vi fortsætter med de data vi har
+    }
+  }
 
   const otherIds = Array.from(
     new Set(
@@ -136,25 +206,50 @@ export async function fetchConversationsForUser(userId) {
   if (!otherIds.length) return rows;
 
   try {
-    const { data: profiles, error: pErr } = await supabase
-      .from("profiles")
-      .select("*")
-      .in("id", otherIds);
+    const [
+      { data: profiles, error: pErr },
+      { data: providers, error: prErr },
+      { data: owners, error: oErr },
+    ] = await Promise.all([
+      supabase.from("profiles").select("*").in("id", otherIds),
+      supabase.from("providers").select("*").in("profile_id", otherIds),
+      supabase.from("owners").select("*").in("profile_id", otherIds),
+    ]);
 
-    if (pErr || !Array.isArray(profiles)) return rows;
+    if (pErr && prErr && oErr) return rows;
 
-    const byId = new Map(
-      profiles
+    const profileById = new Map(
+      (profiles || [])
         .filter((p) => p?.id)
         .map((p) => [String(p.id), p])
     );
 
+    const providerById = new Map(
+      (providers || [])
+        .filter((p) => p?.profile_id)
+        .map((p) => [String(p.profile_id), p])
+    );
+    const ownerById = new Map(
+      (owners || [])
+        .filter((o) => o?.profile_id)
+        .map((o) => [String(o.profile_id), o])
+    );
+
     return rows.map((row) => {
-      const prof = row?.otherId ? byId.get(String(row.otherId)) : null;
+      const id = row?.otherId ? String(row.otherId) : null;
+      const prof = id ? profileById.get(id) : null;
+      const prov = id ? providerById.get(id) : null;
+      const own = id ? ownerById.get(id) : null;
+
+      const fallbackName =
+        row?.otherRole === "provider"
+          ? prov?.company_name || prof?.full_name || own?.org_name || null
+          : prof?.full_name || own?.org_name || prov?.company_name || null;
+
       return {
         ...row,
-        otherName: row.otherName || prof?.full_name || null,
-        otherAvatar: pickAvatar(prof),
+        otherName: row.otherName || fallbackName,
+        otherAvatar: pickAvatar(prov) || pickAvatar(own) || pickAvatar(prof) || null,
       };
     });
   } catch {

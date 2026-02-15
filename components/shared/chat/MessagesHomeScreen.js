@@ -92,10 +92,17 @@ function getUnreadInfo(conv, myId) {
 
   const lastReadAt = conv?.lastReadAt ?? conv?.last_read_at ?? null;
   const lastMessageAt = conv?.lastMessageAt ?? conv?.last_message_at ?? null;
+  const lastSenderId = conv?.lastSenderId ?? conv?.last_sender_id ?? null;
 
   if (lastReadAt && lastMessageAt) {
     const isUnread = toMs(lastMessageAt) > toMs(lastReadAt);
     return { isUnread, unreadCount: isUnread ? 1 : 0 };
+  }
+
+  // Fallback: hvis backend ikke leverer læsefelter endnu,
+  // marker som ulæst når seneste besked kommer fra modparten.
+  if (lastMessageAt && myId && lastSenderId && String(lastSenderId) !== String(myId)) {
+    return { isUnread: true, unreadCount: 1 };
   }
 
   return { isUnread: false, unreadCount: 0 };
@@ -562,7 +569,7 @@ export default function MessagesHomeScreen({
             activeOpacity={0.85}
           >
             <Text style={[styles.chipText, filter === "unread" && styles.chipTextActive]}>
-              Usete{counts.unread ? ` (${counts.unread})` : ""}
+              Ikke sete{counts.unread ? ` (${counts.unread})` : ""}
             </Text>
           </TouchableOpacity>
         </View>

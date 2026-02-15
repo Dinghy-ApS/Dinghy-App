@@ -561,16 +561,24 @@ export default function ChatScreen() {
 
         if (!otherId) return;
 
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", otherId)
-          .maybeSingle();
+        const [
+          { data: prof, error: profErr },
+          { data: prov, error: provErr },
+          { data: own, error: ownErr },
+        ] = await Promise.all([
+          supabase.from("profiles").select("*").eq("id", otherId).maybeSingle(),
+          supabase.from("providers").select("*").eq("profile_id", otherId).maybeSingle(),
+          supabase.from("owners").select("*").eq("profile_id", otherId).maybeSingle(),
+        ]);
 
-        if (!alive || error) return;
+        if (!alive || (profErr && provErr && ownErr)) return;
 
-        const fallbackName = normalizeName(data?.full_name);
-        const fallbackAvatar = normalizeAvatarValue(pickAvatar(data));
+        const fallbackName = normalizeName(
+          prof?.full_name || own?.org_name || prov?.company_name || null
+        );
+        const fallbackAvatar = normalizeAvatarValue(
+          pickAvatar(prov) || pickAvatar(own) || pickAvatar(prof)
+        );
         if (fallbackName) setResolvedOtherName(fallbackName);
         if (fallbackAvatar) setResolvedOtherAvatar(fallbackAvatar);
       } catch (e) {

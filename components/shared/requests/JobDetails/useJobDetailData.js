@@ -80,22 +80,26 @@ async function fetchProvidersMap(profileIds) {
         });
       }
 
-      // RPC'en indeholder ofte ikke avatar -> suppler fra profiles hvis muligt
+      // RPC'en indeholder ofte ikke avatar -> suppler fra providers/profiles hvis muligt
       const missingAvatarIds = ids.filter((id) => !map.get(id)?.avatar);
       if (missingAvatarIds.length) {
-        const { data: profs } = await supabase.from("profiles").select("*").in("id", missingAvatarIds);
+        const [{ data: provs }, { data: profs }] = await Promise.all([
+          supabase.from("providers").select("*").in("profile_id", missingAvatarIds),
+          supabase.from("profiles").select("*").in("id", missingAvatarIds),
+        ]);
 
         for (const id of missingAvatarIds) {
+          const pr = (provs || []).find((x) => String(x?.profile_id) === String(id));
           const p = (profs || []).find((x) => String(x?.id) === String(id));
-          if (!p) continue;
+          if (!pr && !p) continue;
 
           const cur = map.get(String(id));
           if (!cur) continue;
 
           map.set(String(id), {
             ...cur,
-            name: cur.name || p?.full_name || "Mekaniker",
-            avatar: cur.avatar || pickAvatar(p),
+            name: cur.name || pr?.company_name || p?.full_name || "Mekaniker",
+            avatar: cur.avatar || pickAvatar(pr) || pickAvatar(p),
           });
         }
       }
