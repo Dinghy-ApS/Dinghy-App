@@ -127,7 +127,7 @@ export default function FinishJobOverviewScreen() {
             </View>
 
             <Text style={styles.infoText}>
-              Udfyld alle trin nedenfor. Når de er ✅, kan du gemme i servicebogen.
+              Udfyld alle trin nedenfor. Når alle trin er udfyldt, kan du gemme i servicebogen.
             </Text>
 
             <Text style={styles.progressText}>

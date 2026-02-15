@@ -312,10 +312,10 @@ bidsHint: {
   /** ✅ Bid cards */
   bidCard: {
     borderWidth: 1,
-    borderColor: "#DCE7F5",
+    borderColor: "#E6EEF5",
     backgroundColor: "#FFFFFF",
     borderRadius: 16,
-    padding: 13,
+    padding: 14,
     shadowColor: "#0B2A4A",
     shadowOpacity: 0.05,
     shadowRadius: 10,
@@ -323,8 +323,10 @@ bidsHint: {
     elevation: 1,
   },
   bidCardAccepted: {
-    borderColor: "#BFE7CF",
-    backgroundColor: "#F2FBF6",
+    borderColor: "#D8E6F7",
+    backgroundColor: "#FFFFFF",
+    borderLeftWidth: 3,
+    borderLeftColor: "#22A06B",
   },
   bidCardRejected: {
     borderColor: RED_BORDER,
@@ -369,7 +371,7 @@ bidTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   minWidth: 120,
 },
   bidPrice: { fontWeight: "900", color: TEXT, fontSize: 18, letterSpacing: 0.2 },
-  bidPriceAccepted: { color: "#0B7A3C" },
+  bidPriceAccepted: { color: TEXT },
   bidPriceRejected: { color: RED },
 
 bidBadgesRow: {
@@ -400,8 +402,8 @@ bidBadgesRow: {
     borderColor: "#CFE2FF",
   },
   bidBadgeAccepted: {
-    backgroundColor: GREEN_BG,
-    borderColor: GREEN_BORDER,
+    backgroundColor: "#EEF9F3",
+    borderColor: "#BFE7CF",
   },
   bidBadgeRejected: {
     backgroundColor: RED_BG,
@@ -418,8 +420,8 @@ bidBadgesRow: {
   bidMessageBox: {
     marginTop: 10,
     borderWidth: 1,
-    borderColor: "#E7EEF8",
-    backgroundColor: "#F8FBFF",
+    borderColor: "#E8EEF5",
+    backgroundColor: "#F9FBFD",
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 8,

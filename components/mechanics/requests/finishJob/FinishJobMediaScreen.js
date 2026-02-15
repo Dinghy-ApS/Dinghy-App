@@ -67,6 +67,23 @@ export default function FinishJobMediaScreen() {
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.mediaHero}>
+            <View style={styles.mediaHeroIcon}>
+              <Ionicons name="images-outline" size={18} color="#0A84FF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.mediaHeroTitle}>Dokumentation</Text>
+              <Text style={styles.mediaHeroSub}>
+                Tilføj tydelige billeder/videoer og vælg korrekt kategori.
+              </Text>
+            </View>
+            <View style={[styles.badge, mediaDone ? styles.badgeOk : styles.badgeWarn]}>
+              <Text style={[styles.badgeText, mediaDone ? styles.badgeOkText : styles.badgeWarnText]}>
+                {badge}
+              </Text>
+            </View>
+          </View>
+
           <Text style={styles.sectionTitle}>Tilføj medier</Text>
           <Text style={styles.sectionHint}>Vælg kategori og tilføj billeder/videoer. Tryk på “type” på et medie for at skifte.</Text>
 
@@ -79,7 +96,7 @@ export default function FinishJobMediaScreen() {
                 activeOpacity={0.9}
                 disabled={saving}
               >
-                <Ionicons name="images-outline" size={16} color="#0f1f2a" />
+                <Ionicons name="images-outline" size={16} color="#0A84FF" />
                 <Text style={styles.mediaTypeBtnText}>{t.label}</Text>
               </TouchableOpacity>
             ))}

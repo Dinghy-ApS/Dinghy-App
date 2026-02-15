@@ -130,7 +130,7 @@ export function derivePermissions(job, role, uid, { reviewedFlag = false } = {})
  * - Owner åbent job -> "Se bud (x)" (scroll til bud)
  * - Provider åbent job -> "Byd"
  * - Assigned provider -> start/complete/chat
- * - Owner -> altid "Status" hvis der ikke er en mere vigtig CTA
+ * - Owner/Provider -> "Status" hvis der ikke er en mere vigtig CTA
  * - ellers fallback: rute/back
  */
 export function getPrimaryCta({ P, saving, hasLocation, role, bidsCount = 0 }) {
@@ -144,8 +144,10 @@ export function getPrimaryCta({ P, saving, hasLocation, role, bidsCount = 0 }) {
   if (P.canComplete) return { label: saving ? "Åbner…" : "Dokumentér & afslut", action: "complete" };
   if (P.canStart) return { label: saving ? "Starter…" : "Start", action: "start" };
 
-  // ✅ Owner: altid status (også efter paid/reviewed)
-  if (role === "owner" && P.canOpenStatus) return { label: "Status", action: "status" };
+  // ✅ Owner/Provider: altid status (også efter paid/reviewed)
+  if ((role === "owner" || role === "provider") && P.canOpenStatus) {
+    return { label: "Status", action: "status" };
+  }
 
   // Provider/andre: chat hvis muligt
   if (P.canOpenChat) return { label: "Chat", action: "chat" };

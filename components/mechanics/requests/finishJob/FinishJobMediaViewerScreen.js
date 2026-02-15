@@ -4,9 +4,15 @@ import { View, Text, TouchableOpacity, Image, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
-import { VideoView, useVideoPlayer } from "expo-video";
 
 import styles from "../../../../styles/mechanics/requests/finishJobStyles";
+
+let ExpoVideoModule = null;
+try {
+  ExpoVideoModule = require("expo-video");
+} catch {
+  ExpoVideoModule = null;
+}
 
 export default function FinishJobMediaViewerScreen() {
   const navigation = useNavigation();
@@ -18,13 +24,16 @@ export default function FinishJobMediaViewerScreen() {
 
   const [chrome, setChrome] = useState(true);
   const isVideo = kind === "video";
+  const VideoView = ExpoVideoModule?.VideoView || null;
+  const useVideoPlayer = ExpoVideoModule?.useVideoPlayer || null;
+  const canPlayVideo = Boolean(VideoView && useVideoPlayer);
 
-  // Player kun relevant hvis video – men hook skal stadig køre stabilt.
-  // Vi mount'er kun denne skærm når der ER en uri, så det er safe.
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = false;
-    p.play();
-  });
+  const player = canPlayVideo
+    ? useVideoPlayer(uri, (p) => {
+        p.loop = false;
+        p.play();
+      })
+    : null;
 
   useFocusEffect(() => {
     return () => {
@@ -36,11 +45,11 @@ export default function FinishJobMediaViewerScreen() {
 
   useEffect(() => {
     // når uri changes: autoplay
-    if (!isVideo) return;
+    if (!isVideo || !canPlayVideo) return;
     try {
       player?.play?.();
     } catch {}
-  }, [isVideo, player]);
+  }, [isVideo, player, canPlayVideo]);
 
   if (!uri) {
     return (
@@ -53,13 +62,20 @@ export default function FinishJobMediaViewerScreen() {
   return (
     <SafeAreaView style={styles.viewerSafe}>
       <Pressable style={styles.viewerBody} onPress={() => setChrome((v) => !v)}>
-        {isVideo ? (
+        {isVideo && canPlayVideo ? (
           <VideoView
             player={player}
             style={styles.viewerMedia}
             allowsFullscreen
             allowsPictureInPicture
           />
+        ) : isVideo ? (
+          <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20 }}>
+            <Ionicons name="videocam-off-outline" size={40} color="rgba(255,255,255,0.8)" />
+            <Text style={{ color: "#fff", marginTop: 10, textAlign: "center" }}>
+              Video-afspilning er ikke tilgængelig i denne build.
+            </Text>
+          </View>
         ) : (
           <Image source={{ uri }} style={styles.viewerMedia} resizeMode="contain" />
         )}

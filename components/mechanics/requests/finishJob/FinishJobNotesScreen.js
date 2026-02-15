@@ -1,6 +1,6 @@
 // components/mechanics/requests/finishJob/FinishJobNotesScreen.js
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -34,40 +34,64 @@ export default function FinishJobNotesScreen() {
           <View style={{ width: 38 }} />
         </View>
 
-        {/* Engine hours helper */}
-        <View style={styles.inlineCard}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.inlineTitle}>Motortimer</Text>
-            <Text style={styles.inlineSub} numberOfLines={2}>
-              Indsættes som en linje i noten (fx “Motortimer: 512.5”).
-            </Text>
+        <ScrollView contentContainerStyle={styles.notesContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.notesHero}>
+            <View style={styles.notesHeroIcon}>
+              <Ionicons name="document-text-outline" size={18} color="#0A84FF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.notesHeroTitle}>Arbejdsnote</Text>
+              <Text style={styles.notesHeroSub}>
+                Skriv klart hvad der er udført, så dokumentationen er tydelig i servicebogen.
+              </Text>
+            </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.inlineBtn}
-            onPress={() => setEhOpen(true)}
-            activeOpacity={0.9}
-            disabled={saving}
-          >
-            <Ionicons name="add" size={18} color="#0f1f2a" />
-            <Text style={styles.inlineBtnText}>{engineHours != null ? "Redigér" : "Tilføj"}</Text>
-          </TouchableOpacity>
-        </View>
+          {/* Engine hours helper */}
+          <View style={styles.inlineCard}>
+            <View style={styles.inlineIconWrap}>
+              <Ionicons name="speedometer-outline" size={16} color="#0A84FF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.inlineTitle}>Motortimer</Text>
+              <Text style={styles.inlineSub} numberOfLines={2}>
+                Indsættes som en linje i noten (fx “Motortimer: 512.5”).
+              </Text>
+            </View>
 
-        {/* Note input */}
-        <View style={{ flex: 1 }}>
-          <Text style={styles.sectionTitle}>Arbejdsseddel (note)</Text>
-          <Text style={styles.sectionHint}>Skriv hvad du har lavet. Du kan skrive meget — den her side er kun til noten.</Text>
+            <TouchableOpacity
+              style={styles.inlineBtn}
+              onPress={() => setEhOpen(true)}
+              activeOpacity={0.9}
+              disabled={saving}
+            >
+              <Ionicons name="add" size={18} color="#0A84FF" />
+              <Text style={styles.inlineBtnText}>{engineHours != null ? "Redigér" : "Tilføj"}</Text>
+            </TouchableOpacity>
+          </View>
 
-          <TextInput
-            style={[styles.input, styles.noteBig]}
-            placeholder="Fx: Monteret ny laderegulator, opdateret sikringer, testet spænding…"
-            multiline
-            value={notes}
-            onChangeText={setNotes}
-            editable={!saving}
-          />
-        </View>
+          {/* Note input */}
+          <View style={styles.notesSectionCard}>
+            <View style={styles.notesSectionTitleRow}>
+              <View style={styles.notesSectionIcon}>
+                <Ionicons name="create-outline" size={16} color="#0A84FF" />
+              </View>
+              <Text style={styles.sectionTitle}>Arbejdsseddel (note)</Text>
+            </View>
+            <Text style={styles.sectionHint}>
+              Skriv hvad du har lavet. Du kan skrive meget, men hold det gerne konkret.
+            </Text>
+
+            <TextInput
+              style={[styles.input, styles.noteBig]}
+              placeholder="Fx: Monteret ny laderegulator, opdateret sikringer, testet spænding…"
+              multiline
+              value={notes}
+              onChangeText={setNotes}
+              editable={!saving}
+            />
+          </View>
+        </ScrollView>
 
         {/* Engine hours modal */}
         <Modal visible={ehOpen} animationType="fade" transparent onRequestClose={() => setEhOpen(false)}>

@@ -41,6 +41,41 @@ export default function JobDetailScreen() {
 
   const [flash, setFlash] = useState("");
 
+  const navigateInChain = useCallback(
+    (screenName, params = undefined) => {
+      const navs = [];
+      let nav = navigation;
+      while (nav) {
+        navs.push(nav);
+        nav = nav.getParent?.();
+      }
+
+      // prøv current -> parents
+      for (const n of navs) {
+        try {
+          n.navigate(screenName, params);
+          return true;
+        } catch {
+          // prøv næste navigator
+        }
+      }
+
+      // fallback: prøv igen på root (sidste parent)
+      const rootNav = navs[navs.length - 1];
+      if (rootNav) {
+        try {
+          rootNav.navigate(screenName, params);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      return false;
+    },
+    [navigation]
+  );
+
   useEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
@@ -248,8 +283,11 @@ export default function JobDetailScreen() {
 
   const onComplete = useCallback(() => {
     if (!uid || !jobId) return;
-    navigation.navigate("FinishJob", { jobId });
-  }, [uid, jobId, navigation]);
+    const ok = navigateInChain("FinishJob", { jobId });
+    if (!ok) {
+      Alert.alert("Fejl", "Kunne ikke åbne afslutningsflowet. Prøv at åbne opgaven igen.");
+    }
+  }, [uid, jobId, navigateInChain]);
 
   const onCancelProvider = useCallback(() => {
     if (!uid || !jobId) return;
@@ -306,9 +344,12 @@ export default function JobDetailScreen() {
   }, [job]);
 
   const openStatus = useCallback(() => {
-  if (!jobId) return;
-  navigation.navigate("JobStatus", { jobId, viewAs: role });
-}, [navigation, jobId, role]);
+    if (!jobId) return;
+    const ok = navigateInChain("JobStatus", { jobId, viewAs: role });
+    if (!ok) {
+      Alert.alert("Fejl", "Kunne ikke åbne status lige nu.");
+    }
+  }, [jobId, role, navigateInChain]);
 
 
   const openChat = useCallback(() => {
@@ -407,6 +448,7 @@ const onPrimaryPress = useCallback(() => {
       toggleDesc={toggleDesc}
       onBack={onBack}
       onOpenMedia={onOpenMedia}
+      onOpenStatus={openStatus}
       openRoute={openRoute}
       openChat={openChat}
       onOpenBoat={onOpenBoat}

@@ -8,9 +8,24 @@ import FinishJobOverviewScreen from "./finishJob/FinishJobOverviewScreen";
 import FinishJobNotesScreen from "./finishJob/FinishJobNotesScreen";
 import FinishJobMaterialsScreen from "./finishJob/FinishJobMaterialsScreen";
 import FinishJobMediaScreen from "./finishJob/FinishJobMediaScreen";
-import FinishJobMediaViewerScreen from "./finishJob/FinishJobMediaViewerScreen";
+import { View, Text } from "react-native";
 
 const Stack = createNativeStackNavigator();
+
+function FinishJobMediaViewerLazy(props) {
+  try {
+    const Comp = require("./finishJob/FinishJobMediaViewerScreen").default;
+    return <Comp {...props} />;
+  } catch {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#000", justifyContent: "center", alignItems: "center", padding: 20 }}>
+        <Text style={{ color: "#fff", textAlign: "center" }}>
+          Video-viewer er ikke tilgængelig i denne build.
+        </Text>
+      </View>
+    );
+  }
+}
 
 export default function FinishJobScreen() {
   const navigation = useNavigation();
@@ -31,7 +46,7 @@ export default function FinishJobScreen() {
         <Stack.Screen name="FinishJobMedia" component={FinishJobMediaScreen} />
         <Stack.Screen
           name="FinishJobMediaViewer"
-          component={FinishJobMediaViewerScreen}
+          component={FinishJobMediaViewerLazy}
           options={{
             presentation: "fullScreenModal",
             animation: "fade",

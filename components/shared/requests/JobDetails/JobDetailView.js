@@ -117,6 +117,7 @@ export default function JobDetailView({
   toggleDesc,
   onBack,
   onOpenMedia,
+  onOpenStatus,
   openRoute,
   openChat,
   onOpenBoat,
@@ -390,6 +391,7 @@ export default function JobDetailView({
   };
 
   const showTopChat = Boolean(P?.canOpenChat && openChat);
+  const showTopStatus = Boolean(P?.canOpenStatus && onOpenStatus);
   const showTopCancel = Boolean(P?.canCancelAsProvider && onCancelProvider);
 
   // ✅ NYT: edit-ikon kun når allowed + handler findes
@@ -422,6 +424,17 @@ export default function JobDetailView({
             </TouchableOpacity>
 
             <View style={styles.topRightActions}>
+              {showTopStatus ? (
+                <TouchableOpacity
+                  onPress={onOpenStatus}
+                  style={[styles.circleBtn, styles.circleBtnPrimary]}
+                  activeOpacity={0.9}
+                  disabled={saving}
+                >
+                  <Ionicons name="time-outline" size={18} color={styles._iconPrimary.color} />
+                </TouchableOpacity>
+              ) : null}
+
               {showTopChat ? (
                 <TouchableOpacity
                   onPress={openChat}

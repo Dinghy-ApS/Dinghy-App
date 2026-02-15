@@ -2,7 +2,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Alert, Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import * as VideoThumbnails from "expo-video-thumbnails";
 
 import { supabase } from "../../../../supabase";
 import {
@@ -13,6 +12,14 @@ import {
 } from "../../../../services/requestsService";
 
 const STORAGE_BUCKET = "service-media";
+
+let VideoThumbnailsModule = null;
+try {
+  // Optional native module: flow skal stadig virke uden thumbnails.
+  VideoThumbnailsModule = require("expo-video-thumbnails");
+} catch {
+  VideoThumbnailsModule = null;
+}
 
 export const MEDIA_TYPES = [
   { key: "before", label: "Før" },
@@ -93,13 +100,15 @@ const _thumbCache = new Map();
 const _thumbInflight = new Map();
 async function getVideoThumbAsync(videoUri, { timeMs = 0 } = {}) {
   if (!videoUri) return null;
+  if (!VideoThumbnailsModule?.getThumbnailAsync) return null;
+
   const key = `${videoUri}::${timeMs}`;
   if (_thumbCache.has(key)) return _thumbCache.get(key);
   if (_thumbInflight.has(key)) return _thumbInflight.get(key);
 
   const p = (async () => {
     try {
-      const { uri } = await VideoThumbnails.getThumbnailAsync(videoUri, { time: timeMs });
+      const { uri } = await VideoThumbnailsModule.getThumbnailAsync(videoUri, { time: timeMs });
       if (uri) _thumbCache.set(key, uri);
       return uri || null;
     } catch {

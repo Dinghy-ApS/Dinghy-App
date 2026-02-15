@@ -227,6 +227,10 @@ export default function JobStatusScreen() {
   }, [navigation, isReviewed, isPaid, providerId, ownerId, jobId]);
 
   const goToHistory = useCallback(() => navigation.navigate("OwnerHistory"), [navigation]);
+  const goToProviderHistory = useCallback(
+    () => navigation.navigate("ProviderCompletedJobs"),
+    [navigation]
+  );
   const goToServiceBook = useCallback(() => navigation.navigate("OwnerServiceBookHome"), [navigation]);
 
   const steps = useMemo(() => {
@@ -245,6 +249,85 @@ export default function JobStatusScreen() {
       : hasAssigned
       ? "Budfasen er afsluttet – du har valgt en mekaniker."
       : "Budfasen starter, når opgaven er åbnet for bud.";
+
+    if (viewAs === "provider") {
+      return [
+        {
+          key: "created",
+          title: "Opgaven er oprettet",
+          subtitle: "Opgaven er oprettet af bådejeren og klar til bud.",
+          ts: createdTs,
+          state: "done",
+          icon: "checkmark-circle-outline",
+        },
+        {
+          key: "open",
+          title: "Åben for bud",
+          subtitle: isOpenPhase
+            ? "Du kan afgive eller opdatere dit bud, mens opgaven er åben."
+            : "Budfasen er lukket, og der er valgt en mekaniker.",
+          ts: isOpenPhase ? createdTs : "",
+          state: isOpenPhase ? "current" : "done",
+          icon: "pricetag-outline",
+        },
+        {
+          key: "assigned",
+          title: "Mekaniker valgt",
+          subtitle: "Når du er valgt, kan du koordinere med bådejeren i chatten.",
+          ts: acceptedTs,
+          state: hasAssigned ? (statusSlug === "assigned" ? "current" : "done") : "locked",
+          icon: "person-outline",
+          action: canChat ? { label: "Åbn chat", onPress: openChat, visible: true } : { visible: false },
+        },
+        {
+          key: "in_progress",
+          title: "Arbejdet er i gang",
+          subtitle: "Marker jobbet som startet, når du påbegynder arbejdet.",
+          ts: startedTs,
+          state: hasStarted ? (statusSlug === "in_progress" ? "current" : "done") : "locked",
+          icon: "play-outline",
+        },
+        {
+          key: "completed",
+          title: "Afsluttet & dokumenteret",
+          subtitle: "Når du afslutter, gemmes dokumentationen og opgaven går videre til betaling.",
+          ts: completedTs,
+          state: isCompleted ? (statusSlug === "completed" ? "current" : "done") : "locked",
+          icon: "checkmark-done-outline",
+        },
+        {
+          key: "payment",
+          title: isPaid ? "Betaling modtaget" : "Afventer betaling",
+          subtitle: isPaid
+            ? "Betalingen fra bådejeren er gennemført."
+            : "Bådejeren skal gennemføre betaling, før opgaven er helt afsluttet.",
+          ts: paidTs,
+          state: isPaid ? "done" : isCompleted ? "current" : "locked",
+          icon: "card-outline",
+        },
+        {
+          key: "review",
+          title: isReviewed ? "Anmeldt" : "Afventer anmeldelse",
+          subtitle: isReviewed
+            ? "Bådejeren har anmeldt opgaven."
+            : "Efter betaling kan bådejeren give en anmeldelse.",
+          ts: "",
+          state: isReviewed ? "done" : isPaid ? "current" : "locked",
+          icon: "star-outline",
+        },
+        {
+          key: "history",
+          title: "Afsluttede opgaver",
+          subtitle: "Du kan finde opgaven under Profil → Færdige jobs.",
+          ts: "",
+          state: isCompleted ? "done" : "locked",
+          icon: "list-outline",
+          action: isCompleted
+            ? { label: "Se færdige jobs", onPress: goToProviderHistory, visible: true }
+            : { visible: false },
+        },
+      ];
+    }
 
     return [
       {
@@ -274,7 +357,6 @@ export default function JobStatusScreen() {
         ts: acceptedTs,
         state: hasAssigned ? (statusSlug === "assigned" ? "current" : "done") : "locked",
         icon: "person-outline",
-        // ✅ Chat kun hvis ikke anmeldt
         action: canChat ? { label: "Åbn chat", onPress: openChat, visible: true } : { visible: false },
       },
       {
@@ -303,7 +385,6 @@ export default function JobStatusScreen() {
         ts: paidTs,
         state: isPaid ? "done" : isCompleted ? "current" : "locked",
         icon: "card-outline",
-        // ✅ FIX: Betal nu kun hvis det reelt kan betales (ikke når paid status findes)
         action:
           canPay
             ? { label: `Betal nu (${amountToPay != null ? DKK(amountToPay) : "—"})`, onPress: goToPayment, visible: true }
@@ -318,7 +399,6 @@ export default function JobStatusScreen() {
         ts: "",
         state: isReviewed ? "done" : isPaid ? "current" : "locked",
         icon: "star-outline",
-        // ✅ FIX: Review bliver tilgængelig når isPaid=true (og ikke anmeldt)
         action: canReview ? { label: "Giv anmeldelse", onPress: goToReview, visible: true } : { visible: false },
       },
       {
@@ -353,6 +433,7 @@ export default function JobStatusScreen() {
     goToPayment,
     goToReview,
     goToHistory,
+    goToProviderHistory,
     goToServiceBook,
   ]);
 
@@ -399,7 +480,11 @@ export default function JobStatusScreen() {
             {title}
           </Text>
           {!!createdLabel && <Text style={styles.subtle}>Oprettet: {createdLabel}</Text>}
-          <Text style={styles.progressText}>Følg din opgave fra “Åben” til “Betalt” og “Anmeldt”.</Text>
+          <Text style={styles.progressText}>
+            {viewAs === "provider"
+              ? "Følg opgaven fra budfase til betaling og anmeldelse."
+              : "Følg din opgave fra “Åben” til “Betalt” og “Anmeldt”."}
+          </Text>
         </View>
 
         <View style={styles.timeline}>
@@ -469,7 +554,9 @@ export default function JobStatusScreen() {
         <View style={styles.noteCard}>
           <Ionicons name="shield-checkmark-outline" size={18} color={styles._iconPrimary.color} />
           <Text style={styles.noteText}>
-            Status opdateres løbende af mekanikeren (start/afslut) og af dig (betaling/anmeldelse).
+            {viewAs === "provider"
+              ? "Status opdateres af dig (start/afslut) og af bådejeren (betaling/anmeldelse)."
+              : "Status opdateres løbende af mekanikeren (start/afslut) og af dig (betaling/anmeldelse)."}
           </Text>
         </View>
       </ScrollView>
