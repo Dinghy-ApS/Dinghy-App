@@ -18,7 +18,6 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import { fetchConversationsForUser, markConversationRead } from "../../../services/chatService";
-import { registerAndUpsertPushToken } from "../../../services/notifications/push";
 import ProfileAvatar from "../requests/ProfileAvatar";
 
 import defaultStyles, { C } from "../../../styles/shared/chat/messagesHomeStyles";
@@ -221,13 +220,6 @@ export default function MessagesHomeScreen({
       sub?.subscription?.unsubscribe?.();
     };
   }, []);
-
-  useEffect(() => {
-    if (!myId) return;
-    registerAndUpsertPushToken().catch((e) =>
-      console.warn("[Push] register error:", e?.message || e)
-    );
-  }, [myId]);
 
   const fetchOnce = useCallback(async () => {
     if (!sessionReady) return;

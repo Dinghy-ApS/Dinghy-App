@@ -14,6 +14,7 @@ import { Provider as PaperProvider } from "react-native-paper";
 /* Auth */
 import { getSession, onAuthStateChange, getUserRole } from "./services/authService";
 import { setupUserMessageLogging } from "./utils/userMessageLogger";
+import { registerAndUpsertPushToken } from "./services/notifications/push";
 
 /* Stripe */
 import { StripeProvider } from "@stripe/stripe-react-native";
@@ -122,6 +123,33 @@ const buildUser = async (session) => {
       sub?.unsubscribe?.();
     };
   }, []);
+
+  // Registrer push-token globalt, så vi ikke afhænger af at brugeren åbner beskedskærmen.
+  useEffect(() => {
+    if (!user?.id) return;
+
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await registerAndUpsertPushToken();
+        if (cancelled) return;
+
+        if (res?.ok) {
+          console.log("[Push] Expo token:", res.token);
+        } else {
+          console.warn("[Push] register skipped:", res?.reason || "Ukendt årsag");
+        }
+      } catch (e) {
+        if (cancelled) return;
+        console.warn("[Push] register error:", e?.message || e);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   if (initializing) {
     return (
