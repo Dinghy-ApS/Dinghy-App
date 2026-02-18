@@ -1,19 +1,19 @@
 // components/mechanics/requests/JobCard.js
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import RequestImage from "../../shared/requests/RequestImage";
 
 export default function JobCard({ job, onPress, styles, variant = "tile" }) {
   if (!job) return null;
 
   const title = job.service_name || job.title || "Opgave";
-  const meta = job.meta || "";
   const price = job.priceLabel || "—";
-
-  const showFlex =
-    String(job?.deadline_type || "").toLowerCase().includes("fleks") ||
-    String(job?.deadlineLabel || "").toLowerCase().includes("fleks") ||
-    String(job?.deadline_type || "").toLowerCase() === "flexible";
+  const infoRows = Array.isArray(job?.infoRows) ? job.infoRows.filter(Boolean) : [];
+  const fallbackMeta = String(job?.meta || "").trim();
+  const transportLabel = String(job?.transportLabel || "").trim();
+  const transportMode = String(job?.transportMode || "").trim();
+  const transportIcon = transportMode === "owner_delivers" ? "car-outline" : "home-outline";
 
   const imgValue = job?.image_url ?? job?.imageUrl ?? null;
 
@@ -28,9 +28,22 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
             placeholderText="HarborHub"
           />
 
-          {showFlex && (
-            <View style={styles.tileBadge}>
-              <Text style={styles.tileBadgeText}>Fleksibel</Text>
+          {!!transportLabel && (
+            <View style={[styles.tileBadge, transportMode === "owner_delivers" && styles.tileBadgeOwnerDelivers]}>
+              <Ionicons
+                name={transportIcon}
+                size={13}
+                color={transportMode === "owner_delivers" ? "#0B5FA5" : "#065F46"}
+              />
+              <Text
+                style={[
+                  styles.tileBadgeText,
+                  transportMode === "owner_delivers" && styles.tileBadgeTextOwnerDelivers,
+                ]}
+                numberOfLines={1}
+              >
+                {transportLabel}
+              </Text>
             </View>
           )}
         </View>
@@ -39,9 +52,26 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
           {title}
         </Text>
 
-        {!!meta && (
+        {!!infoRows.length && (
+          <View style={styles.tileInfoList}>
+            {infoRows.map((row) => (
+              <View key={String(row?.key || row?.label)} style={styles.tileInfoRow}>
+                <Ionicons
+                  name={String(row?.icon || "ellipse-outline")}
+                  size={13}
+                  color={styles._iconMeta?.color || "#6B7280"}
+                />
+                <Text style={styles.tileMeta} numberOfLines={1}>
+                  {String(row?.label || "")}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {!infoRows.length && !!fallbackMeta && (
           <Text style={styles.tileMeta} numberOfLines={2}>
-            {meta}
+            {fallbackMeta}
           </Text>
         )}
 

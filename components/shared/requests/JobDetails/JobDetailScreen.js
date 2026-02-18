@@ -67,6 +67,15 @@ function haversineKm(aLat, aLng, bLat, bLng) {
   return Number((R * c).toFixed(1));
 }
 
+function normalizePickedLocation(value) {
+  if (!value || typeof value !== "object") return null;
+  const lat = toNum(value.lat ?? value.latitude);
+  const lng = toNum(value.lng ?? value.longitude);
+  if (lat == null || lng == null) return null;
+  const label = String(value.label || value.address || "").trim();
+  return { lat, lng, label: label || "" };
+}
+
 export default function JobDetailScreen() {
   const route = useRoute();
   const navigation = useNavigation();
@@ -88,6 +97,7 @@ export default function JobDetailScreen() {
   const [weightPreset, setWeightPreset] = useState("balanced");
   const [benchmark, setBenchmark] = useState({ median: null, p75: null, sampleSize: 0, scope: "global" });
   const [reasonModalBidId, setReasonModalBidId] = useState(null);
+  const [bidDeliveryLocation, setBidDeliveryLocation] = useState(null);
 
   const navigateInChain = useCallback(
     (screenName, params = undefined) => {
@@ -147,6 +157,10 @@ export default function JobDetailScreen() {
   const job = useMemo(() => normalizeServiceRequest(jobRaw, catalogMap), [jobRaw, catalogMap]);
   const createdLabel = useMemo(() => formatDateTimeDa(jobRaw?.created_at), [jobRaw]);
 
+  useEffect(() => {
+    setBidDeliveryLocation(null);
+  }, [job?.id]);
+
   const inferredRole = useMemo(() => computeViewerRole(job, uid), [job, uid]);
   const role = useMemo(
     () => navViewAs || (inferredRole === "otherProvider" ? "provider" : inferredRole),
@@ -169,8 +183,38 @@ export default function JobDetailScreen() {
 
   const bidsCount = useMemo(() => (Array.isArray(bids) ? bids.length : 0), [bids]);
 
+  const ownerDeliversBoat = useMemo(
+    () => Boolean(job?.owner_delivers_boat ?? job?.ownerDeliversBoat),
+    [job?.owner_delivers_boat, job?.ownerDeliversBoat]
+  );
+  const ownerDeliveryDistanceKm = useMemo(() => {
+    const val = toNum(job?.owner_delivery_distance_km ?? job?.ownerDeliveryDistanceKm);
+    return val != null && val > 0 ? val : null;
+  }, [job?.owner_delivery_distance_km, job?.ownerDeliveryDistanceKm]);
+
   const title = job?.title || job?.payload?.title || job?.service_name || "Opgave";
   const locationLabel = job?.locationParsed?.label || "";
+
+  const pickedLocation = route?.params?.pickedLocation;
+  const pickedTs = route?.params?._pickedTs;
+
+  useEffect(() => {
+    const next = normalizePickedLocation(pickedLocation);
+    if (!next) return;
+    setBidDeliveryLocation(next);
+    navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
+  }, [pickedTs, pickedLocation, navigation]);
+
+  useEffect(() => {
+    if (!myBidRow?.id) return;
+    const next = normalizePickedLocation({
+      lat: myBidRow?.delivery_location_lat ?? myBidRow?.deliveryLocationLat ?? myBidRow?.delivery_location?.lat,
+      lng: myBidRow?.delivery_location_lng ?? myBidRow?.deliveryLocationLng ?? myBidRow?.delivery_location?.lng,
+      label: myBidRow?.delivery_location_label ?? myBidRow?.deliveryLocationLabel ?? myBidRow?.delivery_location?.label,
+    });
+    if (!next) return;
+    setBidDeliveryLocation((prev) => prev ?? next);
+  }, [myBidRow?.id]);
 
   const priceLabel = useMemo(() => {
     const accepted = moneyOrNull(job?.accepted_price);
@@ -372,18 +416,98 @@ export default function JobDetailScreen() {
     [navigation]
   );
 
+  const openBidDeliveryMap = useCallback(() => {
+    const start = bidDeliveryLocation
+      ? {
+          lat: bidDeliveryLocation.lat,
+          lng: bidDeliveryLocation.lng,
+          label: bidDeliveryLocation.label || "",
+        }
+      : undefined;
+
+    navigation.navigate("MapPicker", {
+      start,
+      returnTo: route?.name,
+      returnKey: route?.key,
+    });
+  }, [navigation, route?.name, route?.key, bidDeliveryLocation]);
+
   // ✅ Byd: hvis du allerede har et aktivt bud -> opdater det
   const onBid = useCallback(async () => {
     if (!uid) return Alert.alert("Ikke logget ind", "Log ind for at byde.");
     if (!job?.id) return;
 
+    const mustPickDeliveryLocation = role === "provider" && ownerDeliversBoat;
+    let deliveryLocationPayload = null;
+    let deliveryDistanceKmPayload = null;
+
+    if (mustPickDeliveryLocation) {
+      const toLat = toNum(bidDeliveryLocation?.lat);
+      const toLng = toNum(bidDeliveryLocation?.lng);
+      if (toLat == null || toLng == null) {
+        Alert.alert(
+          "Vælg afleveringslokation",
+          "Bådejeren afleverer båden i denne opgave. Vælg hvor båden skal afleveres, før du sender dit bud.",
+          [
+            { text: "Ikke nu", style: "cancel" },
+            { text: "Vælg på kort", onPress: openBidDeliveryMap },
+          ]
+        );
+        return;
+      }
+
+      const fromLat = toNum(job?.locationParsed?.lat);
+      const fromLng = toNum(job?.locationParsed?.lng);
+      const distanceKm = haversineKm(fromLat, fromLng, toLat, toLng);
+
+      if (ownerDeliveryDistanceKm != null && distanceKm == null) {
+        Alert.alert(
+          "Kunne ikke validere afstand",
+          "Vi kunne ikke beregne afstanden til afleveringsstedet. Vælg en lokation igen."
+        );
+        return;
+      }
+
+      if (ownerDeliveryDistanceKm != null && distanceKm != null && distanceKm > ownerDeliveryDistanceKm) {
+        Alert.alert(
+          "Lokation er for langt væk",
+          `Bådejeren afleverer max ${Math.round(
+            ownerDeliveryDistanceKm
+          )} km. Din valgte lokation er ca. ${distanceKm.toFixed(1)} km væk. Vælg en lokation tættere på.`,
+          [{ text: "Vælg ny lokation", onPress: openBidDeliveryMap }]
+        );
+        return;
+      }
+
+      deliveryLocationPayload = {
+        lat: toLat,
+        lng: toLng,
+        label: String(bidDeliveryLocation?.label || "").trim(),
+      };
+      deliveryDistanceKmPayload = distanceKm;
+    }
+
     setSaving(true);
     try {
       if (myBidRow?.id) {
-        await updateBid({ bidId: myBidRow.id, uid, price, message });
+        await updateBid({
+          bidId: myBidRow.id,
+          uid,
+          price,
+          message,
+          deliveryLocation: mustPickDeliveryLocation ? deliveryLocationPayload : null,
+          deliveryDistanceKm: mustPickDeliveryLocation ? deliveryDistanceKmPayload : null,
+        });
         navigation.setParams({ flash: "Bud opdateret" });
       } else {
-        await placeBid({ jobId: job.id, uid, price, message });
+        await placeBid({
+          jobId: job.id,
+          uid,
+          price,
+          message,
+          deliveryLocation: mustPickDeliveryLocation ? deliveryLocationPayload : null,
+          deliveryDistanceKm: mustPickDeliveryLocation ? deliveryDistanceKmPayload : null,
+        });
         navigation.setParams({ flash: "Bud sendt" });
       }
 
@@ -395,7 +519,21 @@ export default function JobDetailScreen() {
     } finally {
       setSaving(false);
     }
-  }, [uid, job, myBidRow, price, message, reload, setSaving, navigation]);
+  }, [
+    uid,
+    job,
+    role,
+    ownerDeliversBoat,
+    ownerDeliveryDistanceKm,
+    bidDeliveryLocation,
+    myBidRow,
+    price,
+    message,
+    openBidDeliveryMap,
+    reload,
+    setSaving,
+    navigation,
+  ]);
 
   // ✅ Træk tilbage
   const onWithdrawMyBid = useCallback(() => {
@@ -628,6 +766,10 @@ const onPrimaryPress = useCallback(() => {
       locationLabel={locationLabel}
       priceLabel={priceLabel}
       deadlineLabel={job?.deadlineLabel}
+      role={role}
+      ownerDeliversBoat={ownerDeliversBoat}
+      ownerDeliveryDistanceKm={ownerDeliveryDistanceKm}
+      bidDeliveryLocation={bidDeliveryLocation}
       P={P}
       saving={saving}
       price={price}
@@ -671,6 +813,7 @@ const onPrimaryPress = useCallback(() => {
       onEditRequest={onEditRequest}
       canWithdrawMyBid={canWithdrawMyBid}
       onWithdrawMyBid={onWithdrawMyBid}
+      onOpenBidDeliveryMap={openBidDeliveryMap}
     />
   );
 }

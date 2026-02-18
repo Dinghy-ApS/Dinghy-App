@@ -73,6 +73,21 @@ function bidStatusLabel(s) {
   return "Aktiv";
 }
 
+function bidDeliveryInfo(bid) {
+  const lat = Number(bid?.delivery_location_lat ?? bid?.deliveryLocationLat ?? bid?.delivery_location?.lat);
+  const lng = Number(bid?.delivery_location_lng ?? bid?.deliveryLocationLng ?? bid?.delivery_location?.lng);
+  const label = String(
+    bid?.delivery_location_label ?? bid?.deliveryLocationLabel ?? bid?.delivery_location?.label ?? ""
+  ).trim();
+  const distanceKm = Number(bid?.delivery_distance_km ?? bid?.deliveryDistanceKm);
+
+  return {
+    hasCoords: Number.isFinite(lat) && Number.isFinite(lng),
+    label: label || "",
+    distanceKm: Number.isFinite(distanceKm) ? distanceKm : null,
+  };
+}
+
 /** ✅ Safeguards: accept kun hvis bid er ACTIVE */
 async function acceptBidSafe(jobId, bidId) {
   // Først: hent bid og check status (blokkerer også RPC hvis den er “for løs”)
@@ -209,12 +224,14 @@ export default function BidDetailScreen() {
         await Promise.all([
           supabase
             .from("service_requests")
-            .select("id,status,accepted_bid_id,accepted_provider_id,accepted_price,accepted_at")
+            .select(
+              "id,status,accepted_bid_id,accepted_provider_id,accepted_price,accepted_at,owner_delivers_boat,owner_delivery_distance_km"
+            )
             .eq("id", jobId)
             .maybeSingle(),
           supabase
             .from("bids")
-            .select("id,service_request_id,provider_id,price,message,status,created_at,updated_at")
+            .select("*")
             .eq("id", bidId)
             .eq("service_request_id", jobId)
             .maybeSingle(),
@@ -410,6 +427,8 @@ export default function BidDetailScreen() {
     provider?.reviewCount && provider?.reviewCount > 0
       ? `(${provider.reviewCount} anmeldelser)`
       : "";
+  const delivery = bidDeliveryInfo(bid);
+  const ownerDeliversBoat = Boolean(job?.owner_delivers_boat ?? job?.ownerDeliversBoat);
 
   return (
     <View style={s.screen}>
@@ -463,6 +482,16 @@ export default function BidDetailScreen() {
             <Text style={s.messageTitle}>Besked</Text>
             <Text style={s.messageText}>{bid.message ? bid.message : "Ingen besked"}</Text>
           </View>
+
+          {ownerDeliversBoat && (delivery.label || delivery.hasCoords) ? (
+            <View style={s.messageBox}>
+              <Text style={s.messageTitle}>Afleveringslokation</Text>
+              <Text style={s.messageText}>{delivery.label || "Lokation valgt i kort"}</Text>
+              {Number.isFinite(delivery.distanceKm) ? (
+                <Text style={s.messageMeta}>Afstand fra bådens lokation: {delivery.distanceKm.toFixed(1)} km</Text>
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         {!jobIsOpen ? (

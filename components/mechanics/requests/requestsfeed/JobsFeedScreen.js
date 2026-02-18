@@ -381,13 +381,24 @@ export default function JobsFeedScreen({ navigation }) {
       .map((j) => {
         const loc = j.locationParsed;
         const place = loc?.label ? shortLocationLabel(loc.label) : "";
+        const ownerDeliversBoat = Boolean(j?.owner_delivers_boat ?? j?.ownerDeliversBoat);
+        const ownerDeliveryDistanceKm = Number(j?.owner_delivery_distance_km ?? j?.ownerDeliveryDistanceKm);
 
-        const metaBits = [];
-        if (place) metaBits.push(place);
-        if (j.deadlineLabel) metaBits.push(`Deadline: ${j.deadlineLabel}`);
-
+        const infoRows = [];
+        if (place) infoRows.push({ key: "place", icon: "location-outline", label: place });
+        if (j.deadlineLabel) infoRows.push({ key: "deadline", icon: "calendar-outline", label: j.deadlineLabel });
         const boatName = j?.boat?.name ? String(j.boat.name) : "";
-        if (boatName) metaBits.push(`Båd: ${boatName}`);
+        if (boatName) infoRows.push({ key: "boat", icon: "boat-outline", label: `Båd: ${boatName}` });
+
+        const transportLabel = ownerDeliversBoat
+          ? "Bådejer afleverer"
+          : "Mekaniker kommer";
+        const transportHint =
+          ownerDeliversBoat && Number.isFinite(ownerDeliveryDistanceKm) && ownerDeliveryDistanceKm > 0
+            ? `Aflevering op til ${Math.round(ownerDeliveryDistanceKm)} km`
+            : ownerDeliversBoat
+            ? "Aflevering efter aftale"
+            : "Arbejde ved bådens lokation";
 
         const accepted = moneyOrNull(j.accepted_price);
         const budget = moneyOrNull(j.budget);
@@ -402,7 +413,11 @@ export default function JobsFeedScreen({ navigation }) {
           ...j,
           service_type: serviceKey ?? j.service_type, // keep consistent
           priceLabel,
-          meta: metaBits.filter(Boolean).join(" • "),
+          meta: infoRows.map((x) => x.label).filter(Boolean).join(" • "),
+          infoRows,
+          transportLabel,
+          transportHint,
+          transportMode: ownerDeliversBoat ? "owner_delivers" : "mechanic_comes",
           desc: j.description || "",
           rootId: rootIdFromServiceType(serviceKey ?? j.service_type),
         };
@@ -668,7 +683,9 @@ export default function JobsFeedScreen({ navigation }) {
                         longitude: x.locationParsed.lng,
                       }}
                       title={x.service_name || x.title || "Opgave"}
-                      description={`${x.priceLabel}${x.deadlineLabel ? ` • ${x.deadlineLabel}` : ""}`}
+                      description={`${x.priceLabel}${x.deadlineLabel ? ` • ${x.deadlineLabel}` : ""}${
+                        x.transportHint ? ` • ${x.transportHint}` : ""
+                      }`}
                       onCalloutPress={() => openDetails(x.id)}
                     />
                   ))}

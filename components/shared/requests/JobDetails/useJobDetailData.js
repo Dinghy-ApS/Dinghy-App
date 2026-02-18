@@ -164,7 +164,7 @@ function hydrateBid(row) {
 async function listAllBidsForJob(jobId) {
   const { data, error } = await supabase
     .from("bids")
-    .select("id,service_request_id,provider_id,price,message,status,created_at,updated_at")
+    .select("*")
     .eq("service_request_id", jobId)
     .order("created_at", { ascending: false });
 

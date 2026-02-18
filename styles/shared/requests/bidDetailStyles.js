@@ -125,6 +125,7 @@ export default StyleSheet.create({
   },
   messageTitle: { fontWeight: "900", color: colors.text, marginBottom: 6 },
   messageText: { fontWeight: "700", color: "#334155", lineHeight: 18 },
+  messageMeta: { marginTop: 8, fontWeight: "800", color: colors.muted },
 
   locked: {
     marginTop: 14,

@@ -246,6 +246,26 @@ function toBool(value) {
   return false;
 }
 
+function normalizeBidDeliveryLocation(value) {
+  if (!value || typeof value !== "object") return null;
+
+  const lat = toFiniteOrNull(value.lat ?? value.latitude);
+  const lng = toFiniteOrNull(value.lng ?? value.longitude);
+  if (lat == null || lng == null) return null;
+
+  const label = String(value.label || value.address || "").trim();
+  return {
+    location: {
+      lat,
+      lng,
+      label: label || "",
+    },
+    lat,
+    lng,
+    label: label || null,
+  };
+}
+
 /** ---------- normalize (kolonner + payload fallback) ---------- */
 export function normalizeServiceRequest(sr, catalogMap = {}) {
   if (!sr || typeof sr !== "object") return null;
@@ -460,11 +480,14 @@ export async function listBidsForJob(jobId) {
   return Array.isArray(data) ? data : [];
 }
 
-export async function placeBid({ jobId, uid, price, message }) {
+export async function placeBid({ jobId, uid, price, message, deliveryLocation, deliveryDistanceKm }) {
   if (!jobId || !uid) throw new Error("Missing jobId/uid");
 
   const p = parseInt(String(price).replace(/[^\d]/g, ""), 10);
   if (!Number.isFinite(p) || p <= 0) throw new Error("Ugyldig pris");
+
+  const normalizedDeliveryLocation = normalizeBidDeliveryLocation(deliveryLocation);
+  const normalizedDeliveryDistanceKm = toFiniteOrNull(deliveryDistanceKm);
 
   const { data: bidRow, error } = await supabase
     .from("bids")
@@ -473,6 +496,11 @@ export async function placeBid({ jobId, uid, price, message }) {
       provider_id: uid,
       price: p,
       message: message?.trim() ? message.trim() : null,
+      delivery_location: normalizedDeliveryLocation?.location ?? null,
+      delivery_location_lat: normalizedDeliveryLocation?.lat ?? null,
+      delivery_location_lng: normalizedDeliveryLocation?.lng ?? null,
+      delivery_location_label: normalizedDeliveryLocation?.label ?? null,
+      delivery_distance_km: normalizedDeliveryDistanceKm,
     })
     .select("id")
     .single();

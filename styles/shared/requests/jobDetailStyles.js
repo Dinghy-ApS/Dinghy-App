@@ -176,6 +176,41 @@ export default StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: "900", color: TEXT },
   sectionText: { marginTop: 8, color: "#374151", lineHeight: 20 },
 
+  transportCard: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#DBEAFE",
+    borderRadius: 16,
+    backgroundColor: "#F8FBFF",
+    padding: 12,
+    gap: 8,
+  },
+  transportModePill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  transportModePillMechanicComes: {
+    backgroundColor: "#ECFDF5",
+    borderColor: "#BBF7D0",
+  },
+  transportModePillOwnerDelivers: {
+    backgroundColor: "#EFF6FF",
+    borderColor: "#BFDBFE",
+  },
+  transportModePillText: {
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  transportModePillTextMechanicComes: { color: "#065F46" },
+  transportModePillTextOwnerDelivers: { color: "#0B5FA5" },
+  transportHintText: { color: "#334155", fontWeight: "700", lineHeight: 18 },
+
   linkBtn: { marginTop: 10, alignSelf: "flex-start", paddingVertical: 6 },
   linkBtnText: { color: TEXT, fontWeight: "900", textDecorationLine: "underline" },
 
@@ -430,6 +465,67 @@ bidBadgesRow: {
     color: "#374151",
     fontWeight: "700",
     lineHeight: 18,
+  },
+  bidDeliveryBox: {
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+  },
+  bidDeliveryHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 4,
+  },
+  bidDeliveryTitle: {
+    fontWeight: "900",
+    color: "#0B5FA5",
+    flex: 1,
+  },
+  bidDeliveryDistance: {
+    fontWeight: "900",
+    color: "#0B5FA5",
+    fontSize: 12,
+  },
+
+  transportBidCard: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+    borderRadius: 14,
+    padding: 12,
+  },
+  transportBidHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 6,
+  },
+  transportBidTitle: {
+    fontWeight: "900",
+    color: "#0B5FA5",
+  },
+  transportBidText: {
+    color: "#334155",
+    fontWeight: "700",
+    lineHeight: 18,
+  },
+  transportBidBtn: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#FFFFFF",
+  },
+  transportBidBtnText: {
+    color: "#0B5FA5",
+    fontWeight: "900",
   },
 
   /** Secondary actions */

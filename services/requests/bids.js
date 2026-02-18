@@ -12,6 +12,31 @@ function parseDkkToInt(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+function toFiniteOrNull(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeBidDeliveryLocation(value) {
+  if (!value || typeof value !== "object") return null;
+
+  const lat = toFiniteOrNull(value.lat ?? value.latitude);
+  const lng = toFiniteOrNull(value.lng ?? value.longitude);
+  if (lat == null || lng == null) return null;
+
+  const label = String(value.label || value.address || "").trim();
+  return {
+    location: {
+      lat,
+      lng,
+      label: label || "",
+    },
+    lat,
+    lng,
+    label: label || null,
+  };
+}
+
 /** -------------------- BIDS -------------------- */
 
 export async function addBid(jobId, providerId, price, message) {
@@ -53,7 +78,8 @@ export async function addBid(jobId, providerId, price, message) {
  * Opdater eksisterende aktivt bud (samme række)
  * - forhindrer flere aktive bud fra samme provider på samme job
  */
-export async function updateBid({ bidId, uid, price, message }) {
+export async function updateBid(args = {}) {
+  const { bidId, uid, price, message, deliveryLocation, deliveryDistanceKm } = args;
   if (!bidId) throw new Error("Mangler bidId.");
   if (!uid) throw new Error("Mangler uid.");
 
@@ -66,6 +92,18 @@ export async function updateBid({ bidId, uid, price, message }) {
     status: "active",
     updated_at: new Date().toISOString(),
   };
+
+  if (Object.prototype.hasOwnProperty.call(args, "deliveryLocation")) {
+    const normalizedDeliveryLocation = normalizeBidDeliveryLocation(deliveryLocation);
+    payload.delivery_location = normalizedDeliveryLocation?.location ?? null;
+    payload.delivery_location_lat = normalizedDeliveryLocation?.lat ?? null;
+    payload.delivery_location_lng = normalizedDeliveryLocation?.lng ?? null;
+    payload.delivery_location_label = normalizedDeliveryLocation?.label ?? null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(args, "deliveryDistanceKm")) {
+    payload.delivery_distance_km = toFiniteOrNull(deliveryDistanceKm);
+  }
 
   const { data, error } = await supabase
     .from(T.bids)

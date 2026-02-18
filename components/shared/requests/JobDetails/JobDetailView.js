@@ -5,7 +5,6 @@ import {
   Text,
   ActivityIndicator,
   TouchableOpacity,
-  Alert,
   ScrollView,
   TextInput,
   StatusBar,
@@ -34,6 +33,23 @@ function bidStatusLabel(s) {
   if (st === "rejected") return "Afvist";
   if (st === "withdrawn") return "Tilbagetrukket";
   return "Aktiv";
+}
+
+function bidDeliveryInfo(bid) {
+  const lat = Number(bid?.delivery_location_lat ?? bid?.deliveryLocationLat ?? bid?.delivery_location?.lat);
+  const lng = Number(bid?.delivery_location_lng ?? bid?.deliveryLocationLng ?? bid?.delivery_location?.lng);
+  const label = String(
+    bid?.delivery_location_label ?? bid?.deliveryLocationLabel ?? bid?.delivery_location?.label ?? ""
+  ).trim();
+  const distanceKm = Number(bid?.delivery_distance_km ?? bid?.deliveryDistanceKm);
+
+  return {
+    hasCoords: Number.isFinite(lat) && Number.isFinite(lng),
+    lat: Number.isFinite(lat) ? lat : null,
+    lng: Number.isFinite(lng) ? lng : null,
+    label: label || "",
+    distanceKm: Number.isFinite(distanceKm) ? distanceKm : null,
+  };
 }
 
 function StarsInline({ rating }) {
@@ -107,6 +123,10 @@ export default function JobDetailView({
   createdLabel,
   locationLabel,
   priceLabel,
+  role,
+  ownerDeliversBoat,
+  ownerDeliveryDistanceKm,
+  bidDeliveryLocation,
   P,
   saving,
   price,
@@ -157,6 +177,7 @@ export default function JobDetailView({
   // ✅ NYT (withdraw)
   canWithdrawMyBid,
   onWithdrawMyBid,
+  onOpenBidDeliveryMap,
 }) {
   const bidsYRef = useRef(0);
 
@@ -252,6 +273,13 @@ export default function JobDetailView({
     return parts.join("\n\n").trim();
   }, [selectedServicesText, descriptionText]);
 
+  const isProviderView = role === "provider";
+  const hideLocationSectionForTransport = Boolean(isProviderView && ownerDeliversBoat);
+  const selectedBidDeliveryLabel = String(bidDeliveryLocation?.label || "").trim();
+  const hasSelectedBidDeliveryLocation =
+    Number.isFinite(Number(bidDeliveryLocation?.lat)) && Number.isFinite(Number(bidDeliveryLocation?.lng));
+  const selectedBidDeliverySummary = selectedBidDeliveryLabel || (hasSelectedBidDeliveryLocation ? "Lokation valgt på kort" : "");
+
   useEffect(() => {
     registerScrollToBids?.(() => {
       const y = Math.max(0, bidsYRef.current - 14);
@@ -310,6 +338,7 @@ export default function JobDetailView({
     const reviewCount = b?.provider?.reviewCount ?? b?.rating_count ?? 0;
 
     const bidPrice = DKK(b?.price);
+    const delivery = bidDeliveryInfo(b);
 
     return (
       <TouchableOpacity
@@ -397,6 +426,21 @@ export default function JobDetailView({
           <View style={styles.bidMessageBox}>
             <Text style={styles.bidMessage} numberOfLines={2}>
               {b.message}
+            </Text>
+          </View>
+        ) : null}
+
+        {ownerDeliversBoat && (delivery.label || delivery.hasCoords) ? (
+          <View style={[styles.bidMessageBox, styles.bidDeliveryBox]}>
+            <View style={styles.bidDeliveryHeader}>
+              <Ionicons name="location-outline" size={14} color={styles._iconPrimary.color} />
+              <Text style={styles.bidDeliveryTitle}>Afleveringssted</Text>
+              {Number.isFinite(delivery.distanceKm) ? (
+                <Text style={styles.bidDeliveryDistance}>{delivery.distanceKm.toFixed(1)} km</Text>
+              ) : null}
+            </View>
+            <Text style={styles.bidMessage} numberOfLines={2}>
+              {delivery.label || "Lokation valgt i kort"}
             </Text>
           </View>
         ) : null}
@@ -588,6 +632,61 @@ export default function JobDetailView({
             </View>
           </View>
 
+          <View style={styles.divider} />
+          <View style={styles.section}>
+            <View style={styles.sectionTitleRow}>
+              <Ionicons name="swap-horizontal-outline" size={18} color={styles._iconMuted.color} />
+              <Text style={styles.sectionTitle}>Transport</Text>
+            </View>
+
+            <View style={styles.transportCard}>
+              <View
+                style={[
+                  styles.transportModePill,
+                  ownerDeliversBoat ? styles.transportModePillOwnerDelivers : styles.transportModePillMechanicComes,
+                ]}
+              >
+                <Ionicons
+                  name={ownerDeliversBoat ? "car-outline" : "home-outline"}
+                  size={14}
+                  color={ownerDeliversBoat ? "#0B5FA5" : "#065F46"}
+                />
+                <Text
+                  style={[
+                    styles.transportModePillText,
+                    ownerDeliversBoat
+                      ? styles.transportModePillTextOwnerDelivers
+                      : styles.transportModePillTextMechanicComes,
+                  ]}
+                >
+                  {ownerDeliversBoat ? "Bådejer afleverer båden" : "Mekaniker kommer til båden"}
+                </Text>
+              </View>
+
+              {ownerDeliversBoat ? (
+                <>
+                  <Text style={styles.transportHintText}>
+                    {Number.isFinite(Number(ownerDeliveryDistanceKm))
+                      ? `Bådejeren afleverer max ${Math.round(ownerDeliveryDistanceKm)} km fra bådens lokation.`
+                      : "Bådejeren afleverer efter aftale med mekanikeren."}
+                  </Text>
+
+                  {isProviderView ? (
+                    <Text style={styles.transportHintText}>
+                      {selectedBidDeliverySummary
+                        ? `Valgt afleveringssted: ${selectedBidDeliverySummary}`
+                        : "Vælg afleveringssted på kortet før du sender dit bud."}
+                    </Text>
+                  ) : null}
+                </>
+              ) : (
+                <Text style={styles.transportHintText}>
+                  Mekanikeren kører til bådens lokation for at udføre opgaven.
+                </Text>
+              )}
+            </View>
+          </View>
+
           {!!descriptionCombinedText && (
             <>
               <View style={styles.divider} />
@@ -639,7 +738,7 @@ export default function JobDetailView({
             </>
           )}
 
-          {!!job.locationParsed && (
+          {!!job.locationParsed && !hideLocationSectionForTransport && (
             <>
               <View style={styles.divider} />
               <View style={styles.section}>
@@ -709,6 +808,31 @@ export default function JobDetailView({
                     ) : null}
                   </View>
                 )}
+
+                {ownerDeliversBoat ? (
+                  <View style={styles.transportBidCard}>
+                    <View style={styles.transportBidHeader}>
+                      <Ionicons name="location-outline" size={16} color={styles._iconPrimary.color} />
+                      <Text style={styles.transportBidTitle}>Afleveringslokation</Text>
+                    </View>
+                    <Text style={styles.transportBidText}>
+                      {selectedBidDeliverySummary
+                        ? selectedBidDeliverySummary
+                        : "Vælg hvor bådejeren skal aflevere båden, før du sender buddet."}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={onOpenBidDeliveryMap}
+                      style={styles.transportBidBtn}
+                      activeOpacity={0.9}
+                      disabled={saving}
+                    >
+                      <Ionicons name="map-outline" size={16} color={styles._iconPrimary.color} />
+                      <Text style={styles.transportBidBtnText}>
+                        {selectedBidDeliverySummary ? "Skift lokation" : "Vælg lokation på kort"}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
 
                 <TextInput
                   ref={priceRef}
