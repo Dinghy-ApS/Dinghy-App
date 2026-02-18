@@ -171,6 +171,7 @@ const buildUser = async (session) => {
               screenOptions={{
                 headerShadowVisible: false,
                 headerBackTitleVisible: false,
+                headerBackButtonDisplayMode: "minimal",
                 headerTitleAlign: "center",
               }}
             >

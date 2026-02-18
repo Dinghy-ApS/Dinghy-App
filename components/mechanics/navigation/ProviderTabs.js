@@ -57,7 +57,13 @@ const withSafeArea =
 
 function JobsFeedStack({ initialRouteName }) {
   return (
-    <JobsStack.Navigator initialRouteName={initialRouteName}>
+    <JobsStack.Navigator
+      initialRouteName={initialRouteName}
+      screenOptions={{
+        headerBackTitleVisible: false,
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    >
       <JobsStack.Screen name="StartTakingJobs" component={StartTakingJobs} options={{ headerShown: false }} />
       <JobsStack.Screen name="JobsFeed" component={JobsFeedScreen} options={{ headerShown: false }} />
       <JobsStack.Screen name="ProviderFilters" component={ProviderFiltersHomeScreen} options={{ title: "Filtre" }} />
@@ -77,7 +83,12 @@ function JobsFeedStack({ initialRouteName }) {
 
 function ProviderMessagesStack() {
   return (
-    <MsgStack.Navigator>
+    <MsgStack.Navigator
+      screenOptions={{
+        headerBackTitleVisible: false,
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    >
       <MsgStack.Screen name="MessagesHome" component={ProviderMessagesHomeScreen} options={{ headerShown: false }} />
       <MsgStack.Screen name="Chat" component={ChatScreen} options={{ title: "Chat" }} />
     </MsgStack.Navigator>
