@@ -15,6 +15,6 @@ export function isOwnerEmailVerificationRequired() {
   const raw =
     extra.EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION ??
     process.env.EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION ??
-    "false";
+    "true";
   return toBool(raw);
 }
