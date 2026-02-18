@@ -25,6 +25,7 @@ import { supabase } from "../../../supabase";
 import { getBoats } from "../../../services/boatsService";
 import { addRequest } from "../../../services/requestsService";
 import { getAvailableServices } from "../../../services/providersService";
+import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 
 import styles, { colors } from "../../../styles/boatowners/requests/newRequestStyles";
 
@@ -81,6 +82,8 @@ const MAX_MEDIA = 10;
 const DISTANCE_PRESETS = [10, 30, 50, 100];
 const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
 const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
+const ADDRESS_SUGGEST_MIN_QUERY = 3;
+const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
 
 function guessExtFromUri(uri, fallback = "jpg") {
   const clean = String(uri || "").split("?")[0];
@@ -257,8 +260,14 @@ export default function NewRequestScreen({ navigation, route }) {
   // Placering
   const [picked, setPicked] = useState(null);
   const [address, setAddress] = useState("");
+  const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
+  const [addressSuggestError, setAddressSuggestError] = useState("");
+  const [resolvingAddress, setResolvingAddress] = useState(false);
   const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
   const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
+  const suppressAddressSuggestRef = useRef(false);
+  const addressSuggestReqRef = useRef(0);
   const defaultRequestPrefsRef = useRef({
     picked: null,
     address: "",
@@ -346,8 +355,11 @@ export default function NewRequestScreen({ navigation, route }) {
           ...(ownerDefaultsRow || {}),
         });
         if (defaults.location) {
+          suppressAddressSuggestRef.current = true;
           setPicked(defaults.location);
           if (defaults.location.label) setAddress(defaults.location.label);
+          setAddressSuggestions([]);
+          setAddressSuggestError("");
         }
         setTransportMode(defaults.transportMode);
         setDeliveryDistanceKm(defaults.deliveryDistanceKm);
@@ -417,8 +429,11 @@ export default function NewRequestScreen({ navigation, route }) {
     const lat = toFiniteOrNull(pl?.lat);
     const lng = toFiniteOrNull(pl?.lng);
     if (lat != null && lng != null) {
+      suppressAddressSuggestRef.current = true;
       setPicked({ lat, lng, label: pl?.label || "" });
       if (pl?.label) setAddress(pl.label);
+      setAddressSuggestions([]);
+      setAddressSuggestError("");
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
   }, [pickedTs, pickedLocation, navigation]);
@@ -457,21 +472,116 @@ export default function NewRequestScreen({ navigation, route }) {
     });
   };
 
-  // Geocode
+  const applyAddressSuggestion = useCallback((suggestion) => {
+    const lat = toFiniteOrNull(suggestion?.lat);
+    const lng = toFiniteOrNull(suggestion?.lng);
+    if (lat == null || lng == null) return false;
+
+    const label = String(suggestion?.label || "").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    suppressAddressSuggestRef.current = true;
+    setAddress(label);
+    setPicked({ lat, lng, label });
+    setAddressSuggestions([]);
+    setAddressSuggestError("");
+    return true;
+  }, []);
+
+  const onChangeAddress = useCallback(
+    (text) => {
+      const next = String(text || "");
+      setAddress(next);
+      setAddressSuggestError("");
+
+      const currentLabel = String(picked?.label || "").trim();
+      if (picked && next.trim() !== currentLabel) {
+        setPicked(null);
+      }
+
+      if (!next.trim()) {
+        setAddressSuggestions([]);
+      }
+    },
+    [picked]
+  );
+
+  useEffect(() => {
+    const q = String(address || "").trim();
+
+    if (suppressAddressSuggestRef.current) {
+      suppressAddressSuggestRef.current = false;
+      return;
+    }
+
+    if (q.length < ADDRESS_SUGGEST_MIN_QUERY) {
+      setAddressSuggestions([]);
+      setAddressSuggestLoading(false);
+      setAddressSuggestError("");
+      return;
+    }
+
+    const reqId = addressSuggestReqRef.current + 1;
+    addressSuggestReqRef.current = reqId;
+    setAddressSuggestLoading(true);
+    setAddressSuggestError("");
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchAddressSuggestions(q, { limit: 6, preferDenmark: true });
+        if (addressSuggestReqRef.current !== reqId) return;
+        setAddressSuggestions(results);
+      } catch (err) {
+        if (addressSuggestReqRef.current !== reqId) return;
+        setAddressSuggestions([]);
+        setAddressSuggestError("Kunne ikke hente adresseforslag lige nu.");
+      } finally {
+        if (addressSuggestReqRef.current === reqId) {
+          setAddressSuggestLoading(false);
+        }
+      }
+    }, ADDRESS_SUGGEST_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [address]);
+
+  // Geocode / brug foreslået adresse
   const geocodeAddress = useCallback(async () => {
-    if (!address.trim()) return Alert.alert("Adresse mangler", "Skriv en adresse.");
+    const query = address.trim();
+    if (!query) return Alert.alert("Adresse mangler", "Skriv en adresse.");
+
+    const queryLower = query.toLowerCase();
+    const exact = addressSuggestions.find((s) => {
+      const l = String(s?.label || "").trim().toLowerCase();
+      const short = String(s?.shortLabel || "").trim().toLowerCase();
+      return l === queryLower || short === queryLower;
+    });
+
+    setResolvingAddress(true);
     try {
-      const res = await Location.geocodeAsync(address.trim());
+      if (exact && applyAddressSuggestion(exact)) {
+        Alert.alert("OK", "Placering sat ud fra adressen.");
+        return;
+      }
+
+      const top = await searchAddressSuggestions(query, { limit: 1, preferDenmark: true });
+      if (top[0] && applyAddressSuggestion(top[0])) {
+        Alert.alert("OK", "Placering sat ud fra adressen.");
+        return;
+      }
+
+      const res = await Location.geocodeAsync(query);
       if (!res?.length) {
         return Alert.alert("Ikke fundet", "Kunne ikke finde adressen. Vælg på kortet i stedet.");
       }
       const { latitude, longitude } = res[0];
-      setPicked({ lat: latitude, lng: longitude, label: address.trim() });
+      const fallback = { lat: latitude, lng: longitude, label: query };
+      applyAddressSuggestion(fallback);
       Alert.alert("OK", "Placering sat ud fra adressen.");
     } catch {
       Alert.alert("Fejl", "Kunne ikke slå adressen op. Vælg på kortet.");
+    } finally {
+      setResolvingAddress(false);
     }
-  }, [address]);
+  }, [address, addressSuggestions, applyAddressSuggestion]);
 
   const openMap = useCallback(() => {
     const label = String(picked?.label || address || "").trim();
@@ -684,6 +794,11 @@ export default function NewRequestScreen({ navigation, route }) {
     setDate(startOfDay(new Date()));
     setShowDatePicker(false);
     setMediaAssets([]);
+    setAddressSuggestions([]);
+    setAddressSuggestError("");
+    setAddressSuggestLoading(false);
+    setResolvingAddress(false);
+    suppressAddressSuggestRef.current = true;
     setPicked(defaults.picked ? { ...defaults.picked } : null);
     setAddress(defaults.address || "");
     setTransportMode(defaults.transportMode || TRANSPORT_MECHANIC_COMES);
@@ -912,24 +1027,77 @@ export default function NewRequestScreen({ navigation, route }) {
                 <View style={styles.inputRow}>
                   <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
                   <TextInput
-                    placeholder="Fx Svanemøllehavnen, København"
+                    placeholder="Fx Nøjsomhedsvej 9, København Ø"
                     value={address}
-                    onChangeText={setAddress}
+                    onChangeText={onChangeAddress}
                     style={styles.input}
                     returnKeyType="done"
+                    autoCorrect={false}
+                    autoCapitalize="none"
                   />
                 </View>
               </View>
+              <Text style={styles.addressHintText}>
+                Skriv adresse og vælg et forslag, eller vælg placering direkte på kortet.
+              </Text>
+
+              {addressSuggestLoading ? (
+                <View style={styles.addressSuggestStateRow}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.addressSuggestStateText}>Søger adresser…</Text>
+                </View>
+              ) : null}
+
+              {!!addressSuggestError ? (
+                <Text style={styles.addressSuggestErrorText}>{addressSuggestError}</Text>
+              ) : null}
+
+              {addressSuggestions.length > 0 ? (
+                <View style={styles.addressSuggestionsList}>
+                  {addressSuggestions.map((item, idx) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[
+                        styles.addressSuggestionRow,
+                        idx === addressSuggestions.length - 1 && styles.addressSuggestionRowLast,
+                      ]}
+                      activeOpacity={0.9}
+                      onPress={() => applyAddressSuggestion(item)}
+                    >
+                      <View style={styles.addressSuggestionIconWrap}>
+                        <Ionicons name="location-outline" size={15} color={styles._iconPrimary.color} />
+                      </View>
+                      <View style={styles.addressSuggestionTextWrap}>
+                        <Text style={styles.addressSuggestionTitle} numberOfLines={1}>
+                          {item.shortLabel || item.label}
+                        </Text>
+                        {item.shortLabel && item.shortLabel !== item.label ? (
+                          <Text style={styles.addressSuggestionSubtitle} numberOfLines={1}>
+                            {item.label}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
 
               <View style={styles.mapBtnRow}>
                 <TouchableOpacity
                   onPress={geocodeAddress}
+                  disabled={resolvingAddress}
                   style={[styles.outlineBtn, styles.btnBig]}
                   activeOpacity={0.9}
                 >
                   <View style={styles.btnRow}>
-                    <Ionicons name="pin-outline" size={18} color={styles._iconPrimary.color} />
-                    <Text style={styles.outlineBtnText}>Brug adressen</Text>
+                    {resolvingAddress ? (
+                      <ActivityIndicator size="small" color={styles._iconPrimary.color} />
+                    ) : (
+                      <Ionicons name="pin-outline" size={18} color={styles._iconPrimary.color} />
+                    )}
+                    <Text style={styles.outlineBtnText}>
+                      {resolvingAddress ? "Finder adresse…" : "Brug adressen"}
+                    </Text>
                   </View>
                 </TouchableOpacity>
 
