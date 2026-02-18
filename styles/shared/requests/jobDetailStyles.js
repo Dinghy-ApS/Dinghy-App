@@ -167,6 +167,11 @@ export default StyleSheet.create({
   },
   factLabel: { marginTop: 8, fontSize: 12, color: MUTED, fontWeight: "800" },
   factValue: { marginTop: 4, color: TEXT, fontWeight: "900" },
+  factValueMulti: {
+    textAlign: "center",
+    lineHeight: 24,
+    minHeight: 48,
+  },
   factDivider: { width: 1, height: 42, backgroundColor: BORDER, opacity: 0.9 },
 
   divider: { marginTop: 18, height: 1, backgroundColor: "#EEF2F7" },

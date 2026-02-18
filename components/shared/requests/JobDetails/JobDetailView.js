@@ -114,6 +114,22 @@ function formatDetailAddress(label) {
   return compact || tokens.slice(0, 2).join(", ");
 }
 
+function compactTypeLabel(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "—";
+
+  const parts = raw
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  const unique = dedupeCaseInsensitive(parts);
+  if (!unique.length) return raw;
+  if (unique.length <= 2) return unique.join(" • ");
+
+  return `${unique[0]} • ${unique[1]} +${unique.length - 2}`;
+}
+
 function StarsInline({ rating }) {
   const r = Number(rating || 0);
   if (!r) return <Text style={styles.bidMuted}>—</Text>;
@@ -345,6 +361,10 @@ export default function JobDetailView({
   const compactLocationLabel = useMemo(
     () => formatDetailAddress(job?.locationParsed?.label || locationLabel || ""),
     [job?.locationParsed?.label, locationLabel]
+  );
+  const compactTypeLabelValue = useMemo(
+    () => compactTypeLabel(selectedServicesText || job?.service_name || ""),
+    [selectedServicesText, job?.service_name]
   );
   const canToggleDescription = descriptionLineCount > DESCRIPTION_COLLAPSED_LINES;
 
@@ -688,7 +708,9 @@ export default function JobDetailView({
                 <Ionicons name="calendar-outline" size={18} color={styles._iconPrimary.color} />
               </View>
               <Text style={styles.factLabel}>Deadline</Text>
-              <Text style={styles.factValue}>{deadlineLabel || "—"}</Text>
+              <Text style={[styles.factValue, styles.factValueMulti]} numberOfLines={2}>
+                {deadlineLabel || "—"}
+              </Text>
             </View>
 
             <View style={styles.factDivider} />
@@ -697,9 +719,9 @@ export default function JobDetailView({
               <View style={styles.factIconWrap}>
                 <Ionicons name="construct-outline" size={18} color={styles._iconPrimary.color} />
               </View>
-              <Text style={styles.factLabel}>Type</Text>
-              <Text style={styles.factValue} numberOfLines={1}>
-                {job.service_name || "—"}
+              <Text style={styles.factLabel}>Type af opgave</Text>
+              <Text style={[styles.factValue, styles.factValueMulti]} numberOfLines={2}>
+                {compactTypeLabelValue}
               </Text>
             </View>
           </View>
