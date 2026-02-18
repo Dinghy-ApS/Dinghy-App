@@ -18,8 +18,10 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
 
   const location = data?.location && typeof data.location === "object" ? data.location : null;
   const imageUrl = data?.image_url ?? data?.imageUrl ?? data?.image ?? null;
-  const specificTime = data?.specific_time ?? data?.specificTime ?? null;
   const extraPayload = data?.payload && typeof data.payload === "object" ? data.payload : {};
+  const payloadWithoutSpecificTime = { ...extraPayload };
+  delete payloadWithoutSpecificTime.specific_time;
+  delete payloadWithoutSpecificTime.specificTime;
   const ownerDeliversBoat = toBool(
     data?.owner_delivers_boat ??
       data?.ownerDeliversBoat ??
@@ -46,7 +48,6 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
     status: data?.status ?? "open",
     deadline_type: deadlineType,
     deadline_at: deadlineAt,
-    specific_time: specificTime,
     image_url: imageUrl,
     location,
     owner_delivers_boat: ownerDeliversBoat,
@@ -58,7 +59,7 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
   return {
     ...row,
     payload: {
-      ...extraPayload,
+      ...payloadWithoutSpecificTime,
       ...row,
     },
   };
@@ -80,7 +81,6 @@ export function normalizeRequestRowForUI(r) {
     acceptedAt: r.accepted_at ?? r.acceptedAt ?? null,
     deadlineType: r.deadline_type ?? r.deadlineType ?? null,
     deadline: r.deadline_type === "Fleksibel" || !r.deadline_at ? "flexible" : r.deadline_at,
-    specificTime: r.specific_time ?? r.specificTime ?? null,
     imageUrl: r.image_url ?? r.imageUrl ?? null,
     ownerDeliversBoat: toBool(
       r.owner_delivers_boat ?? r.ownerDeliversBoat ?? r.payload?.owner_delivers_boat ?? false

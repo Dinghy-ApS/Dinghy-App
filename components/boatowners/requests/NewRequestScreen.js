@@ -15,7 +15,6 @@ import {
   ActionSheetIOS,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Checkbox from "expo-checkbox";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import Slider from "@react-native-community/slider";
 import * as ImagePicker from "expo-image-picker";
@@ -200,7 +199,7 @@ function SectionHeader({ icon, title }) {
 }
 
 export default function NewRequestScreen({ navigation, route }) {
-  const steps = ["Placering & båd", "Service", "Budget & tid", "Detaljer"];
+  const steps = ["Placering & båd", "Service", "Budget & deadline", "Detaljer"];
   const [step, setStep] = useState(0);
 
   // Stepper
@@ -234,8 +233,6 @@ export default function NewRequestScreen({ navigation, route }) {
   const [description, setDescription] = useState("");
   const [budget, setBudget] = useState("");
   const [selectedOption, setSelectedOption] = useState("Fleksibel");
-  const [isSpecificTime, setIsSpecificTime] = useState(false);
-  const [selectedTime, setSelectedTime] = useState("");
 
   // ✅ Dato: default = i dag (startOfDay)
   const [date, setDate] = useState(() => startOfDay(new Date()));
@@ -613,9 +610,6 @@ export default function NewRequestScreen({ navigation, route }) {
           if (isPastDay(date)) return false;
         }
 
-        // (valgfrit) hvis specifikt tidsrum kræves:
-        if (isSpecificTime && !selectedTime) return false;
-
         return true;
       }
 
@@ -630,8 +624,6 @@ export default function NewRequestScreen({ navigation, route }) {
       budget,
       selectedOption,
       date,
-      isSpecificTime,
-      selectedTime,
     ]
   );
 
@@ -665,7 +657,6 @@ export default function NewRequestScreen({ navigation, route }) {
         if (selectedOption !== "Fleksibel" && isPastDay(date)) {
           return Alert.alert("Tjek trin 3", "Du kan ikke vælge en dato der er gået. Vælg i dag eller frem.");
         }
-        if (isSpecificTime && !selectedTime) return Alert.alert("Tjek trin 3", "Vælg et tidsrum.");
         return Alert.alert("Tjek trin 3", "Udfyld felterne.");
       }
     }
@@ -690,8 +681,6 @@ export default function NewRequestScreen({ navigation, route }) {
     setDescription("");
     setBudget("");
     setSelectedOption("Fleksibel");
-    setIsSpecificTime(false);
-    setSelectedTime("");
     setDate(startOfDay(new Date()));
     setShowDatePicker(false);
     setMediaAssets([]);
@@ -719,9 +708,6 @@ export default function NewRequestScreen({ navigation, route }) {
     if (selectedOption !== "Fleksibel") {
       if (isPastDay(date)) {
         return Alert.alert("Ugyldig dato", "Du kan ikke oprette en serviceopgave til en dato der er gået.");
-      }
-      if (isSpecificTime && !selectedTime) {
-        return Alert.alert("Manglende tidsrum", "Vælg et tidsrum, når du har valgt “specifikt tidsrum”.");
       }
     }
 
@@ -760,7 +746,6 @@ export default function NewRequestScreen({ navigation, route }) {
         budget: normalizedBudget,
         deadline: deadlineISO,
         deadlineType: selectedOption,
-        specificTime: isSpecificTime ? selectedTime : null,
         status: "open",
         image_url: null,
         location,
@@ -1226,7 +1211,7 @@ export default function NewRequestScreen({ navigation, route }) {
         {/* STEP 3 */}
         {step === 2 && (
           <View style={styles.card}>
-            <SectionHeader icon="cash-outline" title="Budget & tid" />
+            <SectionHeader icon="cash-outline" title="Budget & deadline" />
 
             <Text style={styles.label}>Budget (DKK)</Text>
             <View style={styles.inputWrapper}>
@@ -1323,36 +1308,6 @@ export default function NewRequestScreen({ navigation, route }) {
                   // ✅ vigtig: bloker fortid i selve pickeren
                   minimumDate={minDate}
                 />
-              </View>
-            )}
-
-            <View style={styles.checkboxContainer}>
-              <Checkbox value={isSpecificTime} onValueChange={setIsSpecificTime} color={colors.primary} />
-              <Text style={styles.checkboxLabel}>Det skal være et specifikt tidsrum</Text>
-            </View>
-
-            {isSpecificTime && (
-              <View style={styles.timeRow}>
-                {[
-                  { label: "Morgen", sub: "Før 10", icon: "sunny-outline" },
-                  { label: "Middag", sub: "10-14", icon: "partly-sunny-outline" },
-                  { label: "Eftermiddag", sub: "14-18", icon: "cloud-outline" },
-                  { label: "Aften", sub: "Efter 18", icon: "moon-outline" },
-                ].map((t) => {
-                  const active = selectedTime === t.label;
-                  return (
-                    <TouchableOpacity
-                      key={t.label}
-                      style={[styles.timeButton, active && styles.timeButtonSelected]}
-                      onPress={() => setSelectedTime(t.label)}
-                      activeOpacity={0.9}
-                    >
-                      <Ionicons name={t.icon} size={18} color={active ? colors.primary : styles._iconMuted.color} />
-                      <Text style={[styles.timeLabel, active && styles.timeLabelActive]}>{t.label}</Text>
-                      <Text style={styles.timeSub}>{t.sub}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
               </View>
             )}
           </View>

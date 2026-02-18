@@ -14,7 +14,6 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import Checkbox from "expo-checkbox";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
@@ -200,9 +199,6 @@ export default function EditRequestScreen({ navigation, route }) {
     [date]
   );
 
-  const [isSpecificTime, setIsSpecificTime] = useState(false);
-  const [selectedTime, setSelectedTime] = useState("");
-
   const [picked, setPicked] = useState(null); // { lat, lng, label }
   const [address, setAddress] = useState("");
 
@@ -314,10 +310,6 @@ export default function EditRequestScreen({ navigation, route }) {
           const d = startOfDay(new Date(rawDate));
           if (!Number.isNaN(d.getTime())) setDate(isPastDay(d) ? startOfDay(new Date()) : d);
         }
-
-        const st = sr?.specific_time ?? sr?.payload?.specificTime ?? "";
-        setIsSpecificTime(Boolean(st));
-        setSelectedTime(st ? String(st) : "");
 
         const loc = sr?.location ?? sr?.payload?.location ?? null;
         if (loc?.lat && loc?.lng) {
@@ -570,7 +562,6 @@ export default function EditRequestScreen({ navigation, route }) {
           budget: normalizedBudget,
           deadline_type: selectedOption,
           deadline_at: deadlineISO,
-          specific_time: isSpecificTime ? (selectedTime || null) : null,
           location,
           media: nextMedia,
           image_url: firstImagePath,
@@ -603,8 +594,6 @@ export default function EditRequestScreen({ navigation, route }) {
     serviceType,
     serviceName,
     description,
-    isSpecificTime,
-    selectedTime,
     navigation,
   ]);
 
@@ -796,16 +785,16 @@ export default function EditRequestScreen({ navigation, route }) {
           ) : null}
         </View>
 
-        {/* Budget & tid */}
+        {/* Budget & deadline */}
         <View style={styles.card}>
           <SectionHeader
             icon="cash-outline"
-            title="Budget & tid"
+            title="Budget & deadline"
             open={openKey === "budget"}
             onPress={() => toggleSection("budget")}
             subtitle={`${budget ? `${Number(budget).toLocaleString("da-DK")} kr.` : "—"} • ${
               selectedOption === "Fleksibel" ? "Fleksibel" : `${selectedOption} ${date.toLocaleDateString("da-DK")}`
-            }${isSpecificTime && selectedTime ? ` • ${selectedTime}` : ""}`}
+            }`}
           />
           {openKey === "budget" ? (
             <View style={styles.cardBody}>
@@ -887,36 +876,6 @@ export default function EditRequestScreen({ navigation, route }) {
                   />
                 </View>
               )}
-
-              <View style={styles.checkboxRow}>
-                <Checkbox value={isSpecificTime} onValueChange={setIsSpecificTime} color={colors.primary} />
-                <Text style={styles.checkboxText}>Det skal være et specifikt tidsrum</Text>
-              </View>
-
-              {isSpecificTime ? (
-                <View style={styles.timeGrid}>
-                  {[
-                    { label: "Morgen", sub: "Før 10", icon: "sunny-outline" },
-                    { label: "Middag", sub: "10-14", icon: "partly-sunny-outline" },
-                    { label: "Eftermiddag", sub: "14-18", icon: "cloud-outline" },
-                    { label: "Aften", sub: "Efter 18", icon: "moon-outline" },
-                  ].map((t) => {
-                    const active = selectedTime === t.label;
-                    return (
-                      <TouchableOpacity
-                        key={t.label}
-                        onPress={() => setSelectedTime(t.label)}
-                        activeOpacity={0.9}
-                        style={[styles.timeBtn, active && styles.timeBtnActive]}
-                      >
-                        <Ionicons name={t.icon} size={18} color={active ? colors.primary : styles._iconMuted.color} />
-                        <Text style={[styles.timeLabel, active && styles.timeLabelActive]}>{t.label}</Text>
-                        <Text style={styles.timeSub}>{t.sub}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              ) : null}
             </View>
           ) : null}
         </View>

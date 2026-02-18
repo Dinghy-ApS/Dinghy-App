@@ -94,14 +94,11 @@ function ymd(d) {
   return `${y}-${m}-${day}`;
 }
 
-// Vælg “event-dato” for et job: payload.specificTime → payload.deadline → updated_at → created_at
+// Vælg “event-dato” for et job: payload.deadline → updated_at → created_at
 function pickEventDate(job) {
   const p = job?.payload && typeof job.payload === "object" ? job.payload : null;
 
   return (
-    toDateMaybe(p?.specificTime) ||
-    toDateMaybe(p?.specific_time) ||
-    toDateMaybe(job?.specific_time) ||
     toDateMaybe(p?.deadline) ||
     toDateMaybe(job?.deadline) ||
     toDateMaybe(job?.updated_at) ||

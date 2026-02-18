@@ -24,11 +24,8 @@ function normalizePatchForDb(patch) {
     payload.deadline_at = payload.deadline === "flexible" ? null : payload.deadline;
     delete payload.deadline;
   }
-
-  if (payload.specificTime !== undefined && payload.specific_time === undefined) {
-    payload.specific_time = payload.specificTime;
-    delete payload.specificTime;
-  }
+  delete payload.specificTime;
+  delete payload.specific_time;
 
   if (payload.imageUrl !== undefined && payload.image_url === undefined) {
     payload.image_url = payload.imageUrl;
@@ -90,6 +87,10 @@ export async function updateServiceRequestAsOwner({ jobId, ownerId, patch }) {
   if (!ownerId) throw new Error("Mangler ownerId.");
 
   const safePatch = normalizePatchForDb(patch);
+  const incomingPayload =
+    safePatch.payload && typeof safePatch.payload === "object" ? { ...safePatch.payload } : {};
+  delete incomingPayload.specificTime;
+  delete incomingPayload.specific_time;
 
   // Backwards compat payload merge (så alt der læser payload stadig virker)
   const payloadCompat = {
@@ -100,13 +101,12 @@ export async function updateServiceRequestAsOwner({ jobId, ownerId, patch }) {
     budget: safePatch.budget ?? null,
     deadlineType: safePatch.deadline_type ?? null,
     deadline: safePatch.deadline_at ?? null,
-    specificTime: safePatch.specific_time ?? null,
     location: safePatch.location ?? null,
     image_url: safePatch.image_url ?? null,
   };
 
   safePatch.payload = {
-    ...(safePatch.payload && typeof safePatch.payload === "object" ? safePatch.payload : {}),
+    ...incomingPayload,
     ...payloadCompat,
   };
 

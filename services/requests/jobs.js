@@ -82,16 +82,8 @@ export function formatDeadline(job) {
     job?.payload?.deadlineAt ||
     job?.payload?.deadline;
 
-  const specific =
-    job?.specific_time ||
-    job?.specificTime ||
-    job?.payload?.specific_time ||
-    job?.payload?.specificTime;
-
   const date = formatDateDa(at);
-  if (!date && !specific) return "";
-  if (date && specific) return `${date} • ${specific}`;
-  return date || String(specific || "");
+  return date || "";
 }
 
 export function shortLocationLabel(label) {
@@ -410,7 +402,7 @@ export async function getServiceCatalogMap({ force = false } = {}) {
 
 /** ---------- queries ---------- */
 const BASE_SELECT =
-  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, specific_time, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, accepted_price, accepted_at, started_at, completed_at, bids_count";
+  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, accepted_price, accepted_at, started_at, completed_at, bids_count";
 
 const BOAT_SELECT = "boat:boats (id, owner_id, name, model, type, year, length, width, draft)";
 
