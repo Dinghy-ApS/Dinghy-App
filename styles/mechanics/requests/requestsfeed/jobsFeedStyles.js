@@ -198,16 +198,16 @@ export default StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: "rgba(236,253,245,0.96)",
+    backgroundColor: "#EEF6FF",
     borderWidth: 1,
-    borderColor: "#BBF7D0",
+    borderColor: "#D7E9FF",
   },
   tileBadgeOwnerDelivers: {
-    backgroundColor: "rgba(239,246,255,0.97)",
-    borderColor: "#BFDBFE",
+    backgroundColor: "#EEF6FF",
+    borderColor: "#D7E9FF",
   },
-  tileBadgeText: { fontWeight: "900", color: "#065F46", fontSize: 12 },
-  tileBadgeTextOwnerDelivers: { color: "#0B5FA5" },
+  tileBadgeText: { fontWeight: "900", color: COLORS.primary, fontSize: 12 },
+  tileBadgeTextOwnerDelivers: { color: COLORS.primary },
 
   tileTitle: {
     marginTop: 10,

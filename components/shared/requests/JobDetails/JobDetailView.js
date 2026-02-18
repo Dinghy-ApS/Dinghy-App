@@ -743,7 +743,7 @@ export default function JobDetailView({
                 <Ionicons
                   name={ownerDeliversBoat ? "car-outline" : "home-outline"}
                   size={14}
-                  color={ownerDeliversBoat ? "#0B5FA5" : "#065F46"}
+                  color={styles._iconPrimary?.color || "#0A84FF"}
                 />
                 <Text
                   style={[

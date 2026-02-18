@@ -33,15 +33,9 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
               <Ionicons
                 name={transportIcon}
                 size={13}
-                color={transportMode === "owner_delivers" ? "#0B5FA5" : "#065F46"}
+                color={styles._iconPrimary?.color || "#0A84FF"}
               />
-              <Text
-                style={[
-                  styles.tileBadgeText,
-                  transportMode === "owner_delivers" && styles.tileBadgeTextOwnerDelivers,
-                ]}
-                numberOfLines={1}
-              >
+              <Text style={[styles.tileBadgeText, transportMode === "owner_delivers" && styles.tileBadgeTextOwnerDelivers]} numberOfLines={1}>
                 {transportLabel}
               </Text>
             </View>

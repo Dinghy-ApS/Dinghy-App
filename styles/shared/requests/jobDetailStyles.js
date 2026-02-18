@@ -208,8 +208,8 @@ export default StyleSheet.create({
     paddingVertical: 6,
   },
   transportModePillMechanicComes: {
-    backgroundColor: "#ECFDF5",
-    borderColor: "#BBF7D0",
+    backgroundColor: "#EFF6FF",
+    borderColor: "#BFDBFE",
   },
   transportModePillOwnerDelivers: {
     backgroundColor: "#EFF6FF",
@@ -219,8 +219,8 @@ export default StyleSheet.create({
     fontWeight: "900",
     fontSize: 12,
   },
-  transportModePillTextMechanicComes: { color: "#065F46" },
-  transportModePillTextOwnerDelivers: { color: "#0B5FA5" },
+  transportModePillTextMechanicComes: { color: PRIMARY },
+  transportModePillTextOwnerDelivers: { color: PRIMARY },
   transportHintText: { color: "#334155", fontWeight: "700", lineHeight: 18 },
 
   linkBtn: { marginTop: 10, alignSelf: "flex-start", paddingVertical: 6 },
