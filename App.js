@@ -12,7 +12,13 @@ import Constants from "expo-constants";
 import { Provider as PaperProvider } from "react-native-paper";
 
 /* Auth */
-import { getSession, onAuthStateChange, getUserRole } from "./services/authService";
+import {
+  getSession,
+  onAuthStateChange,
+  getUserRole,
+  logout,
+  isOwnerEmailVerificationRequired,
+} from "./services/authService";
 import { setupUserMessageLogging } from "./utils/userMessageLogger";
 import { registerAndUpsertPushToken } from "./services/notifications/push";
 
@@ -28,6 +34,7 @@ import { linking as linkingConfig } from "./navigation/linking";
 /* Shared (auth) */
 import LoginScreen from "./components/shared/profile/LoginScreen";
 import SignUpScreen from "./components/shared/profile/SignUpScreen";
+import VerifyEmailScreen from "./components/shared/profile/VerifyEmailScreen";
 import PasswordResetScreen from "./components/shared/profile/PasswordResetScreen";
 import NewPasswordScreen from "./components/shared/profile/NewPasswordScreen";
 
@@ -61,6 +68,7 @@ setupUserMessageLogging();
 export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState(null);
+  const requireOwnerEmailVerification = isOwnerEmailVerificationRequired();
 
   useEffect(() => {
     let cancelled = false;
@@ -69,15 +77,26 @@ export default function App() {
     // Kun den seneste må opdatere state.
     let runId = 0;
 
- const normalizeRole = (r) => (r === "owner" || r === "provider" ? r : null);
+    const normalizeRole = (r) => (r === "owner" || r === "provider" ? r : null);
 
-const buildUser = async (session) => {
-  if (!session?.user) return null;
+    const buildUser = async (session) => {
+      if (!session?.user) return null;
 
-  const u = session.user;
-  const role = normalizeRole(await getUserRole(u.id));
-  return { ...u, role };
-};
+      const u = session.user;
+      const role = normalizeRole(await getUserRole(u.id));
+      const emailVerified = !!u?.email_confirmed_at;
+
+      if (requireOwnerEmailVerification && role === "owner" && !emailVerified) {
+        try {
+          await logout();
+        } catch {
+          // ignore logout errors
+        }
+        return null;
+      }
+
+      return { ...u, role };
+    };
 
     const handleSession = async (session) => {
       const myRun = ++runId;
@@ -122,7 +141,7 @@ const buildUser = async (session) => {
       cancelled = true;
       sub?.unsubscribe?.();
     };
-  }, []);
+  }, [requireOwnerEmailVerification]);
 
   // Registrer push-token globalt, så vi ikke afhænger af at brugeren åbner beskedskærmen.
   useEffect(() => {
@@ -530,6 +549,11 @@ const buildUser = async (session) => {
                     name="SignUp"
                     component={SignUpScreen}
                     options={{ title: "Opret konto" }}
+                  />
+                  <Stack.Screen
+                    name="VerifyEmail"
+                    component={VerifyEmailScreen}
+                    options={{ title: "Bekræft e-mail" }}
                   />
                   <Stack.Screen
                     name="PasswordReset"

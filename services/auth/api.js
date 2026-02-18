@@ -33,14 +33,18 @@ export async function signUpUser(email, password, fullName, role, phone) {
   throwIfError(error);
 
   const userId = data?.user?.id || data?.session?.user?.id || null;
+  const hasActiveSession = !!data?.session?.access_token;
 
-  // IMPORTANT: gør profile-oprettelse non-blocking.
-  if (userId) {
+  // IMPORTANT: Ved email verification er der ofte ingen session endnu.
+  // I det tilfælde vil profile-write ramme RLS (anon), så vi udsætter til første login.
+  if (userId && hasActiveSession) {
     ensureProfileRow(userId, { fullName, role, phone, email: cleanEmail }).catch((e) => {
       console.warn("[auth] ensureProfileRow on signup failed:", e?.message || e);
     });
-  } else {
+  } else if (!userId) {
     console.warn("[auth] signup returned no userId (can happen with email confirmation flows).");
+  } else {
+    console.log("[auth] signup has no active session; deferring profile row creation until login.");
   }
 
   // NEW: Hvis signup gav en aktiv session, så log ud igen (for at tvinge login-flow)

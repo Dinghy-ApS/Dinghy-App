@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -7,22 +7,56 @@ import {
   Alert,
   ActivityIndicator,
   Linking,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import {
-  resendSignupVerification,
-  getSession,
-  getCurrentUser,
-} from "../../../services/authService";
-
+import { resendSignupVerification } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/loginStyles";
 
-export default function VerifyEmailScreen({ navigation, route }) {
-  const emailFromRoute = route?.params?.email || "";
-  const email = useMemo(() => (emailFromRoute || "").trim(), [emailFromRoute]);
+const PENDING_VERIFY_EMAIL_KEY = "pending_verify_email";
 
+export default function VerifyEmailScreen({ navigation, route }) {
+  const emailFromRoute = String(route?.params?.email || "").trim();
+  const email = useMemo(() => emailFromRoute, [emailFromRoute]);
+
+  const [storedEmail, setStoredEmail] = useState("");
+  const [loadingStoredEmail, setLoadingStoredEmail] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+
+  const finalEmail = String(email || storedEmail || "").trim();
+
+  useEffect(() => {
+    if (!email) return;
+    AsyncStorage.setItem(PENDING_VERIFY_EMAIL_KEY, email).catch(() => {});
+  }, [email]);
+
+  useEffect(() => {
+    let alive = true;
+
+    (async () => {
+      try {
+        if (email) {
+          if (alive) setStoredEmail(email);
+          return;
+        }
+        const saved = await AsyncStorage.getItem(PENDING_VERIFY_EMAIL_KEY);
+        if (!alive) return;
+        setStoredEmail(String(saved || "").trim());
+      } catch {
+        if (alive) setStoredEmail("");
+      } finally {
+        if (alive) setLoadingStoredEmail(false);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [email]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -30,16 +64,16 @@ export default function VerifyEmailScreen({ navigation, route }) {
     return () => clearInterval(t);
   }, [cooldown]);
 
-  const openMailApp = async () => {
+  const openMailApp = useCallback(async () => {
     try {
       await Linking.openURL("mailto:");
-    } catch (e) {
+    } catch {
       Alert.alert("Kunne ikke åbne mail", "Åbn din mail-app manuelt og tjek indbakken.");
     }
-  };
+  }, []);
 
-  const handleResend = async () => {
-    if (!email) {
+  const handleResend = useCallback(async () => {
+    if (!finalEmail) {
       Alert.alert("Mangler e-mail", "Gå tilbage og indtast din e-mail igen.");
       return;
     }
@@ -47,7 +81,7 @@ export default function VerifyEmailScreen({ navigation, route }) {
 
     try {
       setIsSubmitting(true);
-      await resendSignupVerification(email);
+      await resendSignupVerification(finalEmail);
       setCooldown(30);
       Alert.alert("Sendt", "Vi har sendt en ny bekræftelsesmail. Tjek også spam/uønsket.");
     } catch (e) {
@@ -55,91 +89,127 @@ export default function VerifyEmailScreen({ navigation, route }) {
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }, [cooldown, finalEmail]);
 
-  const handleIHaveVerified = async () => {
-    try {
-      setIsSubmitting(true);
-
-      // Korrekt check: email_confirmed_at (ikke bare "har session")
-      let u = null;
-      try {
-        u = await getCurrentUser();
-      } catch (_) {
-        // fallback hvis getCurrentUser ikke findes/fejler
-        u = null;
-      }
-
-      if (!u) {
-        // fallback: hvis der ingen user er, har vi heller ingen verified status
-        const session = await getSession();
-        if (!session?.user) {
-          Alert.alert(
-            "Ikke bekræftet endnu",
-            "Jeg kan ikke se en aktiv bruger endnu. Klik på linket i mailen og prøv igen."
-          );
-          return;
-        }
-        u = session.user;
-      }
-
-      if (!u?.email_confirmed_at) {
-        Alert.alert(
-          "Ikke bekræftet endnu",
-          "Din e-mail er endnu ikke bekræftet. Klik på linket i mailen og prøv igen."
-        );
-        return;
-      }
-
-      // Hvis verified, så tager App.js over og sender brugeren videre
-      Alert.alert("OK", "Din e-mail er bekræftet. Du bliver sendt videre.");
-    } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke opdatere status. Prøv igen.");
-    } finally {
-      setIsSubmitting(false);
+  const handleIHaveVerified = useCallback(async () => {
+    if (finalEmail) {
+      await AsyncStorage.removeItem(PENDING_VERIFY_EMAIL_KEY).catch(() => {});
+      navigation.replace("LoginScreen", { email: finalEmail });
+      return;
     }
-  };
+    navigation.replace("LoginScreen");
+  }, [finalEmail, navigation]);
+
+  if (loadingStoredEmail) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={local.center}>
+          <ActivityIndicator />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      <Image source={require("../../../assets/logo.png")} style={styles.logoImage} />
-
-      <Text style={[styles.signUpText, { textAlign: "center" }]}>
-        Tjek din e-mail og bekræft din konto.
-        {email ? `\n\nE-mail: ${email}` : ""}
-      </Text>
-
-      <TouchableOpacity
-        style={[styles.loginButton, isSubmitting && styles.loginButtonDisabled]}
-        onPress={openMailApp}
-        disabled={isSubmitting}
+    <SafeAreaView style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {isSubmitting ? <ActivityIndicator /> : <Text style={styles.loginText}>Åbn mail</Text>}
-      </TouchableOpacity>
+        <View style={styles.card}>
+          <Image source={require("../../../assets/logo.png")} style={[styles.logoImage, local.logo]} />
 
-      <TouchableOpacity
-        style={[styles.loginButton, (isSubmitting || cooldown > 0) && styles.loginButtonDisabled]}
-        onPress={handleResend}
-        disabled={isSubmitting || cooldown > 0}
-      >
-        {isSubmitting ? (
-          <ActivityIndicator />
-        ) : (
-          <Text style={styles.loginText}>
-            {cooldown > 0 ? `Send igen (${cooldown}s)` : "Send igen"}
+          <Text style={local.title}>Bekræft din e-mail</Text>
+          <Text style={local.body}>
+            Vi har sendt et bekræftelseslink til:
+            {"\n"}
+            <Text style={local.email}>{finalEmail || "din e-mail"}</Text>
+            {"\n\n"}
+            Åbn linket i mailen, og log derefter ind.
           </Text>
-        )}
-      </TouchableOpacity>
 
-      <TouchableOpacity onPress={handleIHaveVerified} disabled={isSubmitting}>
-        <Text style={styles.forgotPassword}>Jeg har bekræftet</Text>
-      </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.primaryButton, isSubmitting && styles.buttonDisabledOpacity]}
+            onPress={openMailApp}
+            disabled={isSubmitting}
+            activeOpacity={0.85}
+          >
+            {isSubmitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Åbn mail</Text>}
+          </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => navigation.replace("LoginScreen")} disabled={isSubmitting}>
-        <Text style={styles.signUpText}>
-          Tilbage til <Text style={{ fontWeight: "bold" }}>Log ind</Text>
-        </Text>
-      </TouchableOpacity>
-    </View>
+          <TouchableOpacity
+            style={[
+              local.secondaryButton,
+              (isSubmitting || cooldown > 0) && styles.buttonDisabledOpacity,
+            ]}
+            onPress={handleResend}
+            disabled={isSubmitting || cooldown > 0}
+            activeOpacity={0.85}
+          >
+            <Text style={local.secondaryButtonText}>
+              {cooldown > 0 ? `Send igen (${cooldown}s)` : "Send bekræftelsesmail igen"}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleIHaveVerified}
+            disabled={isSubmitting}
+            activeOpacity={0.85}
+            style={styles.linkButton}
+          >
+            <Text style={styles.linkText}>Jeg har bekræftet, gå til log ind</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
+
+const local = StyleSheet.create({
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logo: {
+    width: 180,
+    height: 180,
+  },
+  title: {
+    width: "100%",
+    textAlign: "center",
+    color: "#0B1220",
+    fontSize: 24,
+    fontWeight: "900",
+    marginBottom: 10,
+  },
+  body: {
+    width: "100%",
+    textAlign: "center",
+    color: "#334155",
+    fontSize: 15,
+    lineHeight: 22,
+    marginBottom: 18,
+  },
+  email: {
+    color: "#0B1220",
+    fontWeight: "800",
+  },
+  secondaryButton: {
+    width: "100%",
+    height: 52,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+    marginTop: 10,
+  },
+  secondaryButtonText: {
+    color: "#0B6EEF",
+    fontWeight: "800",
+    fontSize: 15,
+  },
+});

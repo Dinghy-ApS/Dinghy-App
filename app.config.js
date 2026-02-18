@@ -81,10 +81,12 @@ module.exports = {
     EXPO_PUBLIC_SENTRY_DSN: process.env.EXPO_PUBLIC_SENTRY_DSN,
     EXPO_PUBLIC_SENTRY_ENV:
       process.env.EXPO_PUBLIC_SENTRY_ENV || (process.env.NODE_ENV === "production" ? "production" : "development"),
+    EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION:
+      process.env.EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION || "false",
 
-  EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
-  EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-  AUTH_WEB_BASE: "https://www.harborhub.me",
+    EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+    AUTH_WEB_BASE: "https://www.harborhub.me",
 
     eas: {
       projectId: "79b76a7f-7967-4be5-9620-25cdbca013c4",

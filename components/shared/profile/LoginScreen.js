@@ -17,8 +17,15 @@ import {
   findNodeHandle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { signIn } from "../../../services/authService";
+import {
+  signIn,
+  getUserRole,
+  logout,
+  isEmailVerified,
+  isOwnerEmailVerificationRequired,
+} from "../../../services/authService";
 import { signInWithAppleNative } from "../../../services/auth/socialAuth";
 
 import styles from "../../../styles/shared/profile/loginStyles";
@@ -39,7 +46,7 @@ try {
   AppleAuthentication = null;
 }
 
-export default function LoginScreen({ navigation }) {
+export default function LoginScreen({ navigation, route }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -49,6 +56,7 @@ export default function LoginScreen({ navigation }) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [prefilledFromStorage, setPrefilledFromStorage] = useState(false);
 
   // ✅ Split loading states (så loader sidder på korrekt knap)
   const [isEmailSubmitting, setIsEmailSubmitting] = useState(false);
@@ -62,6 +70,11 @@ export default function LoginScreen({ navigation }) {
 
   // ✅ Lås hele skærmen mens en flow kører, så man ikke kan trykke på andet
   const anyLoading = isEmailSubmitting || isAppleSubmitting;
+  const PENDING_VERIFY_EMAIL_KEY = "pending_verify_email";
+  const requireOwnerEmailVerification = useMemo(
+    () => isOwnerEmailVerificationRequired(),
+    []
+  );
 
   const logoSize = useMemo(() => {
     const s = Math.round(height * 0.28);
@@ -97,6 +110,35 @@ export default function LoginScreen({ navigation }) {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    const routeEmail = route?.params?.email;
+    const cleanRouteEmail = String(routeEmail || "").trim();
+    if (cleanRouteEmail) {
+      setEmail(cleanRouteEmail);
+      return;
+    }
+
+    if (prefilledFromStorage) return;
+
+    let alive = true;
+    (async () => {
+      try {
+        const saved = await AsyncStorage.getItem(PENDING_VERIFY_EMAIL_KEY);
+        if (!alive) return;
+        const cleanSaved = String(saved || "").trim();
+        if (cleanSaved) setEmail(cleanSaved);
+      } catch {
+        // ignore storage read errors
+      } finally {
+        if (alive) setPrefilledFromStorage(true);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [route?.params?.email, prefilledFromStorage]);
 
   // ✅ Lyt på keyboard events, så vi kan skifte layout når keyboard er åbent
   useEffect(() => {
@@ -149,6 +191,28 @@ export default function LoginScreen({ navigation }) {
         return;
       }
 
+      const u = session.user || null;
+      const metaRole = String(u?.user_metadata?.role || "").trim().toLowerCase();
+      const profileRole = u?.id ? await getUserRole(u.id) : null;
+      const role = profileRole || (metaRole === "owner" || metaRole === "provider" ? metaRole : null);
+
+      if (requireOwnerEmailVerification && role === "owner" && !isEmailVerified(u)) {
+        await AsyncStorage.setItem(PENDING_VERIFY_EMAIL_KEY, cleanEmail);
+        try {
+          await logout();
+        } catch {
+          // ignore signout errors; guard is still in app bootstrap
+        }
+
+        Alert.alert(
+          "Bekræft din e-mail",
+          "Du skal bekræfte din e-mail, før du kan logge ind som bådejer.",
+          [{ text: "OK", onPress: () => navigation.navigate("VerifyEmail", { email: cleanEmail, role: "owner" }) }]
+        );
+        return;
+      }
+
+      await AsyncStorage.removeItem(PENDING_VERIFY_EMAIL_KEY);
       Alert.alert("Succes", "Du er logget ind!");
     } catch (error) {
       captureError(error);

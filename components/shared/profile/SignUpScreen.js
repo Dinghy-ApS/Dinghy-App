@@ -19,11 +19,13 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
 
-import { signUpUser } from "../../../services/authService";
+import { signUpUser, isOwnerEmailVerificationRequired } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/signUpStyles";
 
 // ✅ RIGTIG import (named export)
 import { PhoneNumberInput } from "react-native-paper-phone-number-input";
+
+const PENDING_VERIFY_EMAIL_KEY = "pending_verify_email";
 
 export default function SignUpScreen({ navigation }) {
   const [email, setEmail] = useState("");
@@ -42,6 +44,10 @@ export default function SignUpScreen({ navigation }) {
 
   const accessoryId = useMemo(
     () => (Platform.OS === "ios" ? "signupPhoneDone" : undefined),
+    []
+  );
+  const requireOwnerEmailVerification = useMemo(
+    () => isOwnerEmailVerificationRequired(),
     []
   );
 
@@ -89,9 +95,18 @@ export default function SignUpScreen({ navigation }) {
     try {
       setLoading(true);
 
-      await signUpUser(cleanEmail, password, cleanName, role, cleanPhone);
+      const signUpData = await signUpUser(cleanEmail, password, cleanName, role, cleanPhone);
+      const signedUser = signUpData?.user || signUpData?.session?.user || null;
+      const ownerEmailVerified = !!signedUser?.email_confirmed_at;
 
-      await AsyncStorage.removeItem("pending_verify_email");
+      if (role === "owner" && requireOwnerEmailVerification && !ownerEmailVerified) {
+        await AsyncStorage.setItem(PENDING_VERIFY_EMAIL_KEY, cleanEmail);
+        Keyboard.dismiss();
+        navigation.replace("VerifyEmail", { email: cleanEmail, role: "owner" });
+        return;
+      }
+
+      await AsyncStorage.removeItem(PENDING_VERIFY_EMAIL_KEY);
 
       Keyboard.dismiss();
       navigation.replace("LoginScreen", { email: cleanEmail });
@@ -101,7 +116,7 @@ export default function SignUpScreen({ navigation }) {
     } finally {
       setLoading(false);
     }
-  }, [validate, email, password, name, role, phone, navigation]);
+  }, [validate, email, password, name, role, phone, navigation, requireOwnerEmailVerification]);
 
   return (
     <SafeAreaView style={styles.safe}>
