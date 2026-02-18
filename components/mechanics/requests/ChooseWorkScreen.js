@@ -377,6 +377,7 @@ export default function ChooseWorkScreen({ navigation }) {
         total={3}
         title="Vælg dine ydelser"
         subtitle="Vælg mindst én - du kan altid ændre det senere."
+        onBack={() => navigation.navigate("StartTakingJobs")}
         onClose={() => navigation.navigate("StartTakingJobs")}
         helpText="Har du spørgsmål?"
         onHelp={() =>

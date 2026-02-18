@@ -236,6 +236,16 @@ function pickDefined(obj, keys) {
   return undefined;
 }
 
+function toBool(value) {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value === 1;
+  if (typeof value === "string") {
+    const x = value.trim().toLowerCase();
+    return x === "1" || x === "true" || x === "yes";
+  }
+  return false;
+}
+
 /** ---------- normalize (kolonner + payload fallback) ---------- */
 export function normalizeServiceRequest(sr, catalogMap = {}) {
   if (!sr || typeof sr !== "object") return null;
@@ -286,6 +296,20 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
       ? pickDefined(sr, ["accepted_bid_id", "acceptedBidId"])
       : pickDefined(payload, ["accepted_bid_id", "acceptedBidId"]) ?? null;
 
+  const ownerDeliversBoatRaw =
+    pickDefined(sr, ["owner_delivers_boat", "ownerDeliversBoat"]) !== undefined
+      ? pickDefined(sr, ["owner_delivers_boat", "ownerDeliversBoat"])
+      : pickDefined(payload, ["owner_delivers_boat", "ownerDeliversBoat"]);
+  const owner_delivers_boat = toBool(ownerDeliversBoatRaw);
+
+  const ownerDeliveryDistanceRaw =
+    pickDefined(sr, ["owner_delivery_distance_km", "ownerDeliveryDistanceKm"]) !== undefined
+      ? pickDefined(sr, ["owner_delivery_distance_km", "ownerDeliveryDistanceKm"])
+      : pickDefined(payload, ["owner_delivery_distance_km", "ownerDeliveryDistanceKm"]);
+  const owner_delivery_distance_km = owner_delivers_boat
+    ? toFiniteOrNull(ownerDeliveryDistanceRaw)
+    : null;
+
   return {
     ...sr,
     payload,
@@ -298,9 +322,13 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
 
     budget,
     accepted_price,
+    owner_delivers_boat,
+    owner_delivery_distance_km,
 
     acceptedProviderId,
     acceptedBidId,
+    ownerDeliversBoat: owner_delivers_boat,
+    ownerDeliveryDistanceKm: owner_delivery_distance_km,
 
     deadlineLabel: formatDeadline({ ...sr, payload }),
     locationParsed: extractLocation({ ...sr, payload }),
@@ -362,7 +390,7 @@ export async function getServiceCatalogMap({ force = false } = {}) {
 
 /** ---------- queries ---------- */
 const BASE_SELECT =
-  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, specific_time, image_url, media, location, accepted_price, accepted_at, started_at, completed_at, bids_count";
+  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, specific_time, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, accepted_price, accepted_at, started_at, completed_at, bids_count";
 
 const BOAT_SELECT = "boat:boats (id, owner_id, name, model, type, year, length, width, draft)";
 

@@ -12,6 +12,7 @@ export default function OnboardingHeader({
   onHelp,
 }) {
   const showProgress = typeof step === "number" && step > 0;
+  const showBack = typeof onBack === "function";
 
   return (
     <View style={S.wrap}>
@@ -19,9 +20,9 @@ export default function OnboardingHeader({
         <TouchableOpacity
           onPress={onBack || onClose}
           style={S.iconBtn}
-          accessibilityLabel={onBack ? "Tilbage" : "Luk"}
+          accessibilityLabel={showBack ? "Tilbage" : "Luk"}
         >
-          <Text style={S.icon}>✕</Text>
+          <Text style={[S.icon, showBack && S.iconBack]}>{showBack ? "‹" : "✕"}</Text>
         </TouchableOpacity>
 
         {!!helpText && (
@@ -68,6 +69,7 @@ const S = StyleSheet.create({
     borderColor: "#E5E7EB",
   },
   icon: { fontSize: 18, fontWeight: "900", color: "#111827" },
+  iconBack: { fontSize: 26, lineHeight: 28 },
 
   helpPill: {
     paddingHorizontal: 14,

@@ -1,6 +1,16 @@
 // services/requests/normalize.js
 import { toIntOrNull, toIsoOrNull } from "./helpers";
 
+function toBool(v) {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v === 1;
+  if (typeof v === "string") {
+    const x = v.trim().toLowerCase();
+    return x === "1" || x === "true" || x === "yes";
+  }
+  return false;
+}
+
 export function toServiceRequestInsert(ownerId, boatId, data) {
   const deadlineType = data?.deadlineType ?? data?.deadline_type ?? "Fleksibel";
   const deadlineAt =
@@ -10,6 +20,20 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
   const imageUrl = data?.image_url ?? data?.imageUrl ?? data?.image ?? null;
   const specificTime = data?.specific_time ?? data?.specificTime ?? null;
   const extraPayload = data?.payload && typeof data.payload === "object" ? data.payload : {};
+  const ownerDeliversBoat = toBool(
+    data?.owner_delivers_boat ??
+      data?.ownerDeliversBoat ??
+      data?.payload?.owner_delivers_boat ??
+      data?.payload?.ownerDeliversBoat
+  );
+  const ownerDeliveryDistanceKm = ownerDeliversBoat
+    ? toIntOrNull(
+        data?.owner_delivery_distance_km ??
+          data?.ownerDeliveryDistanceKm ??
+          data?.payload?.owner_delivery_distance_km ??
+          data?.payload?.ownerDeliveryDistanceKm
+      )
+    : null;
 
   const row = {
     owner_id: ownerId || null,
@@ -25,6 +49,8 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
     specific_time: specificTime,
     image_url: imageUrl,
     location,
+    owner_delivers_boat: ownerDeliversBoat,
+    owner_delivery_distance_km: ownerDeliveryDistanceKm,
   };
 
   Object.keys(row).forEach((k) => row[k] === undefined && delete row[k]);
@@ -56,6 +82,16 @@ export function normalizeRequestRowForUI(r) {
     deadline: r.deadline_type === "Fleksibel" || !r.deadline_at ? "flexible" : r.deadline_at,
     specificTime: r.specific_time ?? r.specificTime ?? null,
     imageUrl: r.image_url ?? r.imageUrl ?? null,
+    ownerDeliversBoat: toBool(
+      r.owner_delivers_boat ?? r.ownerDeliversBoat ?? r.payload?.owner_delivers_boat ?? false
+    ),
+    ownerDeliveryDistanceKm:
+      toIntOrNull(
+        r.owner_delivery_distance_km ??
+          r.ownerDeliveryDistanceKm ??
+          r.payload?.owner_delivery_distance_km ??
+          null
+      ) ?? null,
     bidsCount: typeof r.bids_count === "number" ? r.bids_count : r.bidsCount ?? 0,
     isReviewed,
     reviewGiven: isReviewed,

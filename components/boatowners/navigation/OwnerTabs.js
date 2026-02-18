@@ -14,6 +14,7 @@ import OwnerMessagesHomeScreen from "../chat/OwnerMessagesHomeScreen";
 import OwnerProfileHomeScreen from "../profile/OwnerProfileHomeScreen";
 import OwnerStartOnboardingScreen from "../onboarding/OwnerStartOnboardingScreen";
 import OwnerNeedsOnboardingScreen from "../onboarding/OwnerNeedsOnboardingScreen";
+import OwnerReadyOnboardingScreen from "../onboarding/OwnerReadyOnboardingScreen";
 import { getOwnerOnboardingState, isOwnerOnboardingComplete } from "../../../services/profile/ownerOnboardingService";
 
 const Tab = createBottomTabNavigator();
@@ -50,6 +51,11 @@ function NewRequestStack({ initialRouteName }) {
       <RequestStack.Screen
         name="OwnerOnboardingNeeds"
         component={OwnerNeedsOnboardingScreen}
+        options={{ headerShown: false }}
+      />
+      <RequestStack.Screen
+        name="OwnerOnboardingReady"
+        component={OwnerReadyOnboardingScreen}
         options={{ headerShown: false }}
       />
       <RequestStack.Screen name="NewRequest" component={NewRequestSA} options={{ headerShown: false }} />
@@ -150,7 +156,9 @@ export default function OwnerTabs() {
         options={({ route }) => {
           const focusedRoute = getFocusedRouteNameFromRoute(route) ?? initialRoute;
           const hideTab =
-            focusedRoute === "OwnerOnboardingStart" || focusedRoute === "OwnerOnboardingNeeds";
+            focusedRoute === "OwnerOnboardingStart" ||
+            focusedRoute === "OwnerOnboardingNeeds" ||
+            focusedRoute === "OwnerOnboardingReady";
 
           return {
             title: "Ny opgave",

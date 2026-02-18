@@ -1,102 +1,84 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   SafeAreaView,
   ScrollView,
 } from "react-native";
-import Slider from "@react-native-community/slider";
-import * as Location from "expo-location";
 import { Feather } from "@expo/vector-icons";
 
-import styles, { sliderColors } from "../../../styles/mechanics/requests/startTakingJobsStyles";
+import { supabase } from "../../../supabase";
+import { getBoats } from "../../../services/boatsService";
+import styles from "../../../styles/mechanics/requests/startTakingJobsStyles";
 import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
-import {
-  getOwnerOnboardingState,
-  saveOwnerOnboardingPatch,
-} from "../../../services/profile/ownerOnboardingService";
 
 const TOTAL_STEPS = 3;
-const PRESET_KM = [10, 30, 50, 100];
+
+function findNavigatorWithRoute(nav, routeName) {
+  let n = nav;
+  while (n) {
+    const st = n.getState?.();
+    const names = st?.routeNames || [];
+    if (Array.isArray(names) && names.includes(routeName)) return n;
+    n = n.getParent?.();
+  }
+  return null;
+}
 
 export default function OwnerStartOnboardingScreen({ navigation, route }) {
   const [showIntro, setShowIntro] = useState(true);
+  const [ownerId, setOwnerId] = useState(null);
+  const [boatsCount, setBoatsCount] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-  const [km, setKm] = useState(30);
-  const [address, setAddress] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [geocoding, setGeocoding] = useState(false);
-  const [picked, setPicked] = useState(null); // {lat,lng,label}
-  const [inlineError, setInlineError] = useState("");
-  const [loadingPrefill, setLoadingPrefill] = useState(true);
-
-  const kmLabel = useMemo(() => `${Math.round(km)} km`, [km]);
+  const refreshBoats = useCallback(async (uidArg) => {
+    const uid = uidArg || ownerId;
+    if (!uid) {
+      setBoatsCount(0);
+      return;
+    }
+    try {
+      const boats = await getBoats(uid);
+      setBoatsCount(Array.isArray(boats) ? boats.length : 0);
+    } catch {
+      setBoatsCount(0);
+    }
+  }, [ownerId]);
 
   useEffect(() => {
     let alive = true;
 
     (async () => {
       try {
-        const state = await getOwnerOnboardingState();
+        const { data, error } = await supabase.auth.getUser();
+        if (error) throw error;
+        const uid = data?.user?.id ?? null;
         if (!alive) return;
-
-        if (state?.distance_km != null) setKm(Number(state.distance_km) || 30);
-        if (state?.home_base_label) setAddress(String(state.home_base_label));
-        if (state?.home_base_lat != null && state?.home_base_lng != null) {
-          setPicked({
-            lat: Number(state.home_base_lat),
-            lng: Number(state.home_base_lng),
-            label: String(state.home_base_label || ""),
-          });
-        }
+        setOwnerId(uid);
+        await refreshBoats(uid);
       } catch {
-        // ignore prefill errors
+        if (!alive) return;
+        setOwnerId(null);
+        setBoatsCount(0);
       } finally {
-        if (alive) setLoadingPrefill(false);
+        if (alive) setLoading(false);
       }
     })();
 
     return () => {
       alive = false;
     };
-  }, []);
+  }, [refreshBoats]);
 
-  useEffect(() => {
-    const pl = route?.params?.pickedLocation;
-    if (pl?.lat && pl?.lng) {
-      setPicked({ lat: pl.lat, lng: pl.lng, label: pl.label || "" });
-      if (pl.label) setAddress(pl.label);
-      setShowIntro(false);
-      setInlineError("");
-    }
-  }, [route?.params?.pickedLocation]);
-
-  const geocodeAddress = useCallback(async (addr) => {
-    try {
-      if (!addr?.trim()) return null;
-      const results = await Location.geocodeAsync(addr.trim());
-      if (!results?.length) return null;
-      const { latitude, longitude } = results[0];
-      return { lat: latitude, lng: longitude };
-    } catch {
-      return null;
-    }
-  }, []);
-
-  const openMap = useCallback(() => {
-    const start = picked ? { lat: picked.lat, lng: picked.lng, label: picked.label } : undefined;
-    navigation.navigate("MapPicker", {
-      start,
-      returnTo: "OwnerOnboardingStart",
-      returnKey: route?.key,
-    });
-  }, [navigation, picked, route?.key]);
+  useFocusEffect(
+    useCallback(() => {
+      refreshBoats();
+    }, [refreshBoats])
+  );
 
   const exitToOwnerHome = useCallback(() => {
     if (route?.params?.fromProfile && navigation.canGoBack()) {
@@ -106,59 +88,6 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
     navigation.navigate("NewRequest");
   }, [navigation, route?.params?.fromProfile]);
 
-  const validate = useCallback(() => {
-    if (!picked?.lat || !picked?.lng || !(picked?.label || address.trim())) {
-      setInlineError("Vælg hjemmehavn/base på kortet.");
-      return false;
-    }
-    setInlineError("");
-    return true;
-  }, [picked, address]);
-
-  const onNext = useCallback(async () => {
-    if (!validate()) return;
-
-    setSaving(true);
-    setGeocoding(true);
-
-    try {
-      let base = null;
-      let label = (picked?.label || address || "").trim();
-
-      if (picked?.lat && picked?.lng) {
-        base = { lat: Number(picked.lat), lng: Number(picked.lng) };
-      } else {
-        const geo = await geocodeAddress(address);
-        if (!geo) {
-          setInlineError("Kunne ikke finde adressen. Vælg placeringen på kortet i stedet.");
-          openMap();
-          return;
-        }
-        base = geo;
-      }
-
-      if (!label) label = `${base.lat.toFixed(5)}, ${base.lng.toFixed(5)}`;
-
-      await saveOwnerOnboardingPatch({
-        home_base_label: label,
-        home_base_lat: base.lat,
-        home_base_lng: base.lng,
-        distance_km: Math.round(km),
-      });
-
-      navigation.navigate("OwnerOnboardingNeeds");
-    } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke gemme onboarding.");
-    } finally {
-      setSaving(false);
-      setGeocoding(false);
-    }
-  }, [validate, picked, address, km, geocodeAddress, openMap, navigation]);
-
-  const onStart = useCallback(() => {
-    setShowIntro(false);
-  }, []);
-
   const openHelp = useCallback(() => {
     navigation.navigate("OnboardingHelp", {
       contactUrl: "https://www.harborhub.me/kontakt.html",
@@ -166,7 +95,36 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
     });
   }, [navigation]);
 
-  if (loadingPrefill) {
+  const onStart = useCallback(() => {
+    setShowIntro(false);
+  }, []);
+
+  const backToIntro = useCallback(() => {
+    setShowIntro(true);
+  }, []);
+
+  const openBoatForm = useCallback(() => {
+    const navWithForm = findNavigatorWithRoute(navigation, "OwnerBoatForm");
+    if (navWithForm) {
+      navWithForm.navigate("OwnerBoatForm", { boatId: null, from: "OwnerOnboardingStart" });
+      return;
+    }
+    navigation.navigate("OwnerBoatForm", { boatId: null, from: "OwnerOnboardingStart" });
+  }, [navigation]);
+
+  const onNext = useCallback(() => {
+    if (boatsCount > 0) {
+      navigation.navigate("OwnerOnboardingNeeds");
+      return;
+    }
+
+    Alert.alert("Tilføj en båd", "Du skal oprette mindst én båd for at fortsætte onboarding.", [
+      { text: "Annuller", style: "cancel" },
+      { text: "Opret båd nu", onPress: openBoatForm },
+    ]);
+  }, [boatsCount, navigation, openBoatForm]);
+
+  if (loading) {
     return (
       <View style={styles.screen}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
@@ -199,8 +157,8 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
                 <Text style={styles.stepNumText}>1</Text>
               </View>
               <View style={styles.stepTextWrap}>
-                <Text style={styles.stepTitle}>Tilføj din båd</Text>
-                <Text style={styles.stepDesc}>Indtast grundinfo om båden.</Text>
+                <Text style={styles.stepTitle}>Opret båd</Text>
+                <Text style={styles.stepDesc}>Tilføj din båd.</Text>
               </View>
               <View style={styles.stepIcon}>
                 <Feather name="anchor" size={18} color={styles._primary.color} />
@@ -214,11 +172,11 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
                 <Text style={styles.stepNumText}>2</Text>
               </View>
               <View style={styles.stepTextWrap}>
-                <Text style={styles.stepTitle}>Vælg behov & præferencer</Text>
-                <Text style={styles.stepDesc}>Fortæl hvad du typisk skal have hjælp til.</Text>
+                <Text style={styles.stepTitle}>Standard detaljer</Text>
+                <Text style={styles.stepDesc}>Vælg lokation og transport-præference.</Text>
               </View>
               <View style={styles.stepIcon}>
-                <Feather name="tool" size={18} color={styles._primary.color} />
+                <Feather name="settings" size={18} color={styles._primary.color} />
               </View>
             </View>
 
@@ -230,7 +188,7 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
               </View>
               <View style={styles.stepTextWrap}>
                 <Text style={styles.stepTitle}>Gå live</Text>
-                <Text style={styles.stepDesc}>Du kan nu oprette og tilgå opgaver.</Text>
+                <Text style={styles.stepDesc}>Opret din første opgave, så mekanikere kan byde.</Text>
               </View>
               <View style={styles.stepIcon}>
                 <Feather name="check-circle" size={18} color={styles._primary.color} />
@@ -240,12 +198,8 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
 
           <View style={{ height: 14 }} />
 
-          <TouchableOpacity onPress={onStart} style={styles.primaryBtn} disabled={saving}>
+          <TouchableOpacity onPress={onStart} style={styles.primaryBtn}>
             <Text style={styles.primaryBtnText}>Kom i gang</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={exitToOwnerHome} style={styles.secondaryBtn} disabled={saving}>
-            <Text style={styles.secondaryBtnText}>Ikke nu</Text>
           </TouchableOpacity>
         </ScrollView>
       </SafeAreaView>
@@ -254,123 +208,45 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <OnboardingHeader
-          step={1}
-          total={TOTAL_STEPS}
-          title="Hvor ligger din båd?"
-          subtitle="Vælg din hjemmehavn/base og hvor langt du typisk kan flytte båden eller transportere den."
-          onClose={exitToOwnerHome}
-          helpText="Har du spørgsmål?"
-          onHelp={openHelp}
-        />
+      <OnboardingHeader
+        step={1}
+        total={TOTAL_STEPS}
+        title="Opret din første båd"
+        subtitle="Du skal have mindst én båd, før du kan gå videre."
+        onBack={backToIntro}
+        onClose={exitToOwnerHome}
+        helpText="Har du spørgsmål?"
+        onHelp={openHelp}
+      />
 
-        <ScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
-          {!!inlineError && (
-            <View style={styles.inlineError}>
-              <Text style={styles.inlineErrorText}>{inlineError}</Text>
-            </View>
-          )}
+      <ScrollView contentContainerStyle={styles.formContent} showsVerticalScrollIndicator={false}>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Mine både</Text>
+          <Text style={styles.sectionSub}>
+            {boatsCount > 0
+              ? `Du har ${boatsCount} ${boatsCount === 1 ? "båd" : "både"} klar.`
+              : "Du har endnu ikke oprettet en båd."}
+          </Text>
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Hjemmehavn / Base</Text>
-            <Text style={styles.sectionSub}>Din præcise placering deles først efter en aftale.</Text>
-
-            <Text style={[styles.label, { marginTop: 14 }]}>Adresse</Text>
-            <View style={styles.inputRow}>
-              <TextInput
-                placeholder="Fx Skovshoved Havn, 2920 Charlottenlund"
-                value={address}
-                onChangeText={(t) => {
-                  setAddress(t);
-                  if (inlineError) setInlineError("");
-                }}
-                autoCapitalize="none"
-                style={styles.input}
-                returnKeyType="done"
-                editable={!saving}
-              />
-            </View>
-
-            <TouchableOpacity onPress={openMap} style={styles.mapBtn} disabled={saving}>
-              <Text style={styles.mapBtnText}>{picked ? "Redigér placering på kort" : "Vælg på kort"}</Text>
+          {boatsCount === 0 ? (
+            <TouchableOpacity onPress={openBoatForm} style={[styles.mapBtn, { marginTop: 14 }]}>
+              <Text style={styles.mapBtnText}>Tilføj båd</Text>
             </TouchableOpacity>
+          ) : null}
+        </View>
 
-            {(picked?.label || address) ? (
-              <View style={styles.pickedRow}>
-                <Text style={styles.pickedLabel}>
-                  {picked?.label ? `Valgt: ${picked.label}` : `Adresse: ${address}`}
-                </Text>
-              </View>
-            ) : null}
+        <View style={{ height: 16 }} />
 
-            {geocoding && (
-              <View style={styles.geoRow}>
-                <ActivityIndicator />
-                <Text style={styles.geoText}>Finder position for adressen…</Text>
-              </View>
-            )}
-          </View>
+        <TouchableOpacity
+          onPress={onNext}
+          style={[styles.primaryBtn, boatsCount === 0 && { opacity: 0.55 }]}
+          disabled={boatsCount === 0}
+        >
+          <Text style={styles.primaryBtnText}>Næste</Text>
+        </TouchableOpacity>
 
-          <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.sectionTitle}>Afstand</Text>
-              <View style={styles.kmPill}>
-                <Text style={styles.kmPillText}>{kmLabel}</Text>
-              </View>
-            </View>
-
-            <Text style={styles.sectionSub}>
-              Hvor langt er du typisk villig til at flytte båden/transportere den?
-            </Text>
-
-            <Slider
-              value={km}
-              onValueChange={(v) => {
-                setKm(v);
-                if (inlineError) setInlineError("");
-              }}
-              minimumValue={0}
-              maximumValue={200}
-              step={1}
-              minimumTrackTintColor={sliderColors.minimumTrack}
-              maximumTrackTintColor={sliderColors.maximumTrack}
-              thumbTintColor={sliderColors.thumb}
-              accessibilityLabel="Afstand i kilometer"
-              disabled={saving}
-            />
-
-            <View style={styles.presetRow}>
-              {PRESET_KM.map((v) => {
-                const on = Math.round(km) === v;
-                return (
-                  <TouchableOpacity
-                    key={v}
-                    onPress={() => setKm(v)}
-                    style={[styles.presetPill, on && styles.presetPillOn]}
-                    disabled={saving}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={[styles.presetPillText, on && styles.presetPillTextOn]}>{v} km</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-
-          <View style={{ height: 16 }} />
-
-          <TouchableOpacity onPress={onNext} disabled={saving} style={[styles.primaryBtn, saving && { opacity: 0.7 }]}>
-            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Næste</Text>}
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={exitToOwnerHome} style={styles.secondaryBtn} disabled={saving}>
-            <Text style={styles.secondaryBtnText}>Ikke nu</Text>
-          </TouchableOpacity>
-
-          <View style={{ height: 18 }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        <View style={{ height: 18 }} />
+      </ScrollView>
     </SafeAreaView>
   );
 }

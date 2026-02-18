@@ -96,11 +96,11 @@ function applyAllFilters({ items, provider, filters }) {
   const providerLng = Number(provider?.geo?.lng);
   const providerKm = Number(provider?.km);
 
-const hasRadius =
-  Number.isFinite(providerLat) &&
-  Number.isFinite(providerLng) &&
-  Number.isFinite(providerKm) &&
-  providerKm >= 0; // ✅ 0 km betyder "0 km radius"
+  const hasRadius =
+    Number.isFinite(providerLat) &&
+    Number.isFinite(providerLng) &&
+    Number.isFinite(providerKm) &&
+    providerKm >= 0; // ✅ 0 km betyder "0 km radius"
 
 
   const providerServices =
@@ -482,8 +482,28 @@ export default function JobsFeedScreen({ navigation }) {
     navigation.navigate("ProviderFilters");
   }, [navigation]);
 
-  const showRadiusHint =
-    !(provider?.geo?.lat && provider?.geo?.lng) || !Number.isFinite(Number(provider?.km));
+  const hasRadiusConfigured =
+    Number.isFinite(Number(provider?.geo?.lat)) &&
+    Number.isFinite(Number(provider?.geo?.lng)) &&
+    Number.isFinite(Number(provider?.km)) &&
+    Number(provider?.km) >= 0;
+
+  const hasServicePreferences =
+    Array.isArray(provider?.services) && provider.services.length > 0;
+
+  const feedTip = useMemo(() => {
+    if (hasRadiusConfigured && hasServicePreferences) return "";
+
+    if (!hasRadiusConfigured && !hasServicePreferences) {
+      return "Tip: Du ser alle opgaver. Vælg radius for at se opgaver tæt på dig, og vælg serviceydelser så feedet matcher det, du kan udføre.";
+    }
+
+    if (!hasRadiusConfigured) {
+      return "Tip: Vælg radius for at se opgaver tæt på dig.";
+    }
+
+    return "Tip: Vælg serviceydelser så feedet matcher de opgaver, du kan udføre.";
+  }, [hasRadiusConfigured, hasServicePreferences]);
 
   const searchSummary = useMemo(() => {
     const where = filters.where?.trim() ? filters.where.trim() : "Hvor som helst";
@@ -577,12 +597,10 @@ export default function JobsFeedScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          {showRadiusHint && (
+          {!!feedTip && (
             <View style={styles.notice}>
               <Ionicons name="information-circle-outline" size={18} color="#0A84FF" />
-              <Text style={styles.noticeText}>
-                Tip: Sæt “Sted & radius” i filtre for at se opgaver tæt på dig.
-              </Text>
+              <Text style={styles.noticeText}>{feedTip}</Text>
             </View>
           )}
         </View>

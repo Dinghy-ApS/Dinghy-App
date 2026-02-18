@@ -1,500 +1,453 @@
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
-  FlatList,
-  ActivityIndicator,
-  Alert,
   TextInput,
-  LayoutAnimation,
+  TouchableOpacity,
+  Alert,
+  KeyboardAvoidingView,
   Platform,
-  UIManager,
+  ActivityIndicator,
   SafeAreaView,
+  ScrollView,
+  StyleSheet,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Feather } from "@expo/vector-icons";
+import Slider from "@react-native-community/slider";
+import * as Location from "expo-location";
+import { Ionicons } from "@expo/vector-icons";
 
-import styles from "../../../styles/mechanics/requests/chooseWorkStyles";
-import { getAvailableServices } from "../../../services/providersService";
+import styles, { sliderColors } from "../../../styles/mechanics/requests/startTakingJobsStyles";
 import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
 import {
   getOwnerOnboardingState,
   saveOwnerOnboardingPatch,
 } from "../../../services/profile/ownerOnboardingService";
 
-if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
+const TOTAL_STEPS = 3;
+const DISTANCE_PRESETS = [10, 30, 50, 100];
+const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
+const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
+
+function toFiniteOrNull(v) {
+  if (v == null) return null;
+  if (typeof v === "string" && v.trim() === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
-const STORAGE_KEY = "hh.ownerNeedsSelection";
-const COLOR_PRIMARY = "#0A84FF";
-const COLOR_MUTED = "#64748B";
-
-const NEED_CATEGORIES = [
-  { key: "motor", title: "Motor", match: ["engine", "motor"] },
-  { key: "skrog", title: "Skrog", match: ["hull", "skrog"] },
-  { key: "el", title: "El", match: ["electrical", "el"] },
-  { key: "vedligehold", title: "Vedligehold", match: ["cleaning", "maintenance", "misc", "klargøring"] },
-  { key: "vinter", title: "Vinterklargøring", match: ["winter", "vinter"] },
-  { key: "nav", title: "Navigation/Elektronik", match: ["nav", "navigation", "elektronik"] },
-];
-
-function isLeaf(node) {
-  return !!node && !!node.id && !!node.name && !Array.isArray(node.children);
-}
-
-function flattenLeaves(nodes, acc = []) {
-  if (!Array.isArray(nodes)) return acc;
-  for (const n of nodes) {
-    if (!n) continue;
-    if (Array.isArray(n.children) && n.children.length > 0) {
-      flattenLeaves(n.children, acc);
-    } else if (isLeaf(n)) {
-      acc.push({ id: String(n.id), name: String(n.name) });
-    }
-  }
-  return acc;
-}
-
-function collectLeafIds(node) {
-  if (!node) return [];
-  if (Array.isArray(node.children) && node.children.length > 0) {
-    return flattenLeaves(node.children).map((x) => x.id);
-  }
-  return node.id ? [String(node.id)] : [];
-}
-
-function norm(s) {
-  return String(s || "").trim().toLowerCase();
-}
-
-function filterCatalog(catalog, query) {
-  const q = norm(query);
-  if (!q) return Array.isArray(catalog) ? catalog : [];
-
-  const walk = (node) => {
-    if (!node) return null;
-    const name = norm(node.name);
-    const selfMatch = name.includes(q);
-
-    if (Array.isArray(node.children)) {
-      if (selfMatch) return node;
-      const kids = node.children.map((c) => walk(c)).filter(Boolean);
-      if (kids.length === 0) return null;
-      return { ...node, children: kids };
-    }
-
-    if (isLeaf(node)) return selfMatch ? node : null;
-    return null;
-  };
-
-  return (Array.isArray(catalog) ? catalog : []).map((c) => walk(c)).filter(Boolean);
-}
-
-function normalizeCatalogShape(data) {
-  if (!Array.isArray(data)) return [];
-  const hasAnyChildren = data.some((x) => Array.isArray(x?.children));
-  if (hasAnyChildren) return data;
-
-  return [
-    {
-      id: "all_services",
-      name: "Ydelser",
-      children: data.map((x) => ({
-        id: String(x.id),
-        name: String(x.name || x.title || x.id),
-      })),
-    },
-  ];
-}
-
-function iconForCategoryFeather(name) {
-  const n = String(name || "").toLowerCase();
-  if (n.includes("motor")) return "settings";
-  if (n.includes("skrog")) return "shield";
-  if (n === "el" || n.includes("el ")) return "zap";
-  if (n.includes("vinter")) return "cloud-snow";
-  if (n.includes("navigation") || n.includes("elektronik")) return "radio";
-  return "tool";
-}
-
-function buildOwnerNeedsCatalog(rawCatalog) {
-  const roots = Array.isArray(rawCatalog) ? rawCatalog : [];
-
-  const findBestRoot = (matchTerms) =>
-    roots.find((r) => {
-      const id = norm(r?.id);
-      const name = norm(r?.name);
-      return matchTerms.some((m) => id.includes(m) || name.includes(m));
-    }) || null;
-
-  return NEED_CATEGORIES.map((cfg) => {
-    const matchedRoot = findBestRoot(cfg.match);
-    const leaves = matchedRoot ? flattenLeaves(matchedRoot.children || []) : [];
-
-    const deduped = [];
-    const seen = new Set();
-    for (const l of leaves) {
-      const id = String(l.id);
-      if (seen.has(id)) continue;
-      seen.add(id);
-      deduped.push({ id, name: String(l.name || id) });
-    }
-
-    return {
-      id: `owner_${cfg.key}`,
-      name: cfg.title,
-      children: deduped,
-    };
-  });
-}
-
-export default function OwnerNeedsOnboardingScreen({ navigation }) {
-  const [loading, setLoading] = useState(true);
-  const [catalog, setCatalog] = useState([]);
-  const [expanded, setExpanded] = useState({});
-  const [selected, setSelected] = useState({});
+export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
+  const [address, setAddress] = useState("");
   const [saving, setSaving] = useState(false);
-  const [query, setQuery] = useState("");
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
+  const [picked, setPicked] = useState(null); // {lat,lng,label}
+  const [inlineError, setInlineError] = useState("");
+  const [loadingPrefill, setLoadingPrefill] = useState(true);
+  const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
+
+  const deliveryLabel = useMemo(() => `${Math.round(deliveryDistanceKm)} km`, [deliveryDistanceKm]);
 
   useEffect(() => {
-    let cancelled = false;
+    let alive = true;
 
     (async () => {
       try {
-        const [services, state] = await Promise.all([
-          getAvailableServices().catch(() => []),
-          getOwnerOnboardingState().catch(() => ({})),
-        ]);
+        const state = await getOwnerOnboardingState();
+        if (!alive) return;
 
-        const shaped = normalizeCatalogShape(services);
-        const needsCatalog = buildOwnerNeedsCatalog(shaped);
+        const label = String(state?.default_location_label || state?.home_base_label || "").trim();
+        const lat = toFiniteOrNull(state?.default_location_lat ?? state?.home_base_lat);
+        const lng = toFiniteOrNull(state?.default_location_lng ?? state?.home_base_lng);
 
-        if (!cancelled) setCatalog(needsCatalog);
-
-        const fromMetadata = Array.isArray(state?.selected_needs) ? state.selected_needs : [];
-        const selectedObj = {};
-        fromMetadata.forEach((id) => {
-          selectedObj[String(id)] = true;
-        });
-
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (!cancelled && raw) {
-          const fromStorage = JSON.parse(raw);
-          if (fromStorage && typeof fromStorage === "object") {
-            Object.assign(selectedObj, fromStorage);
-          }
+        if (label) setAddress(label);
+        if (lat != null && lng != null) {
+          setPicked({ lat, lng, label });
         }
 
-        if (!cancelled) setSelected(selectedObj);
+        const mode =
+          String(state?.default_transport_mode || "").trim().toLowerCase() === TRANSPORT_OWNER_DELIVERS
+            ? TRANSPORT_OWNER_DELIVERS
+            : TRANSPORT_MECHANIC_COMES;
+        setTransportMode(mode);
+
+        const savedDistance = toFiniteOrNull(state?.default_delivery_distance_km ?? state?.distance_km);
+        if (savedDistance != null && savedDistance > 0) setDeliveryDistanceKm(Math.round(savedDistance));
       } catch {
-        if (!cancelled) setCatalog([]);
+        // ignore prefill errors
       } finally {
-        if (!cancelled) setLoading(false);
+        if (alive) setLoadingPrefill(false);
       }
     })();
 
     return () => {
-      cancelled = true;
+      alive = false;
     };
   }, []);
 
-  const selectedCount = useMemo(() => Object.values(selected).filter(Boolean).length, [selected]);
-  const anyExpanded = useMemo(() => Object.values(expanded).some(Boolean), [expanded]);
+  const pickedLocation = route?.params?.pickedLocation;
+  const pickedTs = route?.params?._pickedTs;
+  useEffect(() => {
+    const pl = pickedLocation;
+    const lat = toFiniteOrNull(pl?.lat);
+    const lng = toFiniteOrNull(pl?.lng);
+    if (lat != null && lng != null) {
+      setPicked({ lat, lng, label: pl?.label || "" });
+      if (pl?.label) setAddress(pl.label);
+      setInlineError("");
+      navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
+    }
+  }, [pickedTs, pickedLocation, navigation]);
 
-  const onToggleLeaf = useCallback((leafId) => {
-    setSelected((prev) => {
-      const next = { ...prev, [leafId]: !prev[leafId] };
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
+  const geocodeAddress = useCallback(async (addr) => {
+    try {
+      if (!addr?.trim()) return null;
+      const results = await Location.geocodeAsync(addr.trim());
+      if (!results?.length) return null;
+      const { latitude, longitude } = results[0];
+      return { lat: latitude, lng: longitude };
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const openMap = useCallback(() => {
+    const lat = toFiniteOrNull(picked?.lat);
+    const lng = toFiniteOrNull(picked?.lng);
+    const start = lat != null && lng != null ? { lat, lng, label: picked?.label || address || "" } : undefined;
+    navigation.navigate("MapPicker", {
+      start,
+      returnTo: "OwnerOnboardingNeeds",
+      returnKey: route?.key,
     });
-  }, []);
+  }, [navigation, picked?.lat, picked?.lng, picked?.label, address, route?.key]);
 
-  const onToggleCategory = useCallback((category) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setExpanded((e) => ({ ...e, [category.id]: !e[category.id] }));
-  }, []);
-
-  const onSelectCategoryAll = useCallback((category) => {
-    const ids = collectLeafIds(category);
-    setSelected((prev) => {
-      const next = { ...prev };
-      const allOn = ids.length > 0 && ids.every((id) => next[id]);
-      ids.forEach((id) => {
-        next[id] = !allOn;
-      });
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, []);
-
-  const clearAll = useCallback(() => {
-    setSelected({});
-    AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
-  }, []);
-
-  const toggleExpandAll = useCallback(() => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    const next = {};
-    const open = !anyExpanded;
-    (catalog || []).forEach((cat) => {
-      if (cat?.id) next[cat.id] = open;
-    });
-    setExpanded(next);
-  }, [anyExpanded, catalog]);
-
-  const filteredCatalog = useMemo(() => filterCatalog(catalog, query), [catalog, query]);
-
-  const finishToOwnerCreate = useCallback(() => {
-    setShowSuccess(false);
-    navigation.navigate("NewRequest");
-  }, [navigation]);
-
-  const onDone = useCallback(async () => {
-    const chosen = Object.keys(selected).filter((k) => selected[k]);
-    if (chosen.length === 0) {
-      Alert.alert("Vælg mindst ét behov", "Vælg fra listen for at fortsætte.");
+  const exitToOwnerHome = useCallback(() => {
+    if (route?.params?.fromProfile && navigation.canGoBack()) {
+      navigation.goBack();
       return;
     }
+    navigation.navigate("NewRequest");
+  }, [navigation, route?.params?.fromProfile]);
+
+  const backToPreviousStep = useCallback(() => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+      return;
+    }
+    navigation.navigate("OwnerOnboardingStart");
+  }, [navigation]);
+
+  const validate = useCallback(() => {
+    const lat = toFiniteOrNull(picked?.lat);
+    const lng = toFiniteOrNull(picked?.lng);
+    if (lat == null || lng == null || !(picked?.label || address.trim())) {
+      setInlineError("Vælg en standard lokation på kortet.");
+      return false;
+    }
+    setInlineError("");
+    return true;
+  }, [picked?.lat, picked?.lng, picked?.label, address]);
+
+  const onNext = useCallback(async () => {
+    if (!validate()) return;
+
+    setSaving(true);
+    setGeocoding(true);
 
     try {
-      setSaving(true);
+      let base = null;
+      let label = String(picked?.label || address || "").trim();
 
-      const selectedCounts = {};
-      (catalog || []).forEach((cat) => {
-        const ids = collectLeafIds(cat);
-        selectedCounts[cat.id] = ids.filter((id) => selected[id]).length;
-      });
+      const pickedLat = toFiniteOrNull(picked?.lat);
+      const pickedLng = toFiniteOrNull(picked?.lng);
+
+      if (pickedLat != null && pickedLng != null) {
+        base = { lat: pickedLat, lng: pickedLng };
+      } else {
+        const geo = await geocodeAddress(address);
+        if (!geo) {
+          setInlineError("Kunne ikke finde adressen. Vælg placeringen på kortet i stedet.");
+          openMap();
+          return;
+        }
+        base = geo;
+      }
+
+      if (!label) label = `${base.lat.toFixed(5)}, ${base.lng.toFixed(5)}`;
 
       await saveOwnerOnboardingPatch({
-        selected_needs: chosen,
-        selected_needs_counts: selectedCounts,
-        completed: true,
-        completed_at: new Date().toISOString(),
+        default_location_label: label,
+        default_location_lat: base.lat,
+        default_location_lng: base.lng,
+        default_transport_mode: transportMode,
+        default_delivery_distance_km:
+          transportMode === TRANSPORT_OWNER_DELIVERS ? Math.round(deliveryDistanceKm) : null,
       });
 
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(selected)).catch(() => {});
-      setShowSuccess(true);
+      navigation.navigate("OwnerOnboardingReady");
     } catch (e) {
-      Alert.alert("Fejl ved gem", e?.message || "Noget gik galt.");
+      Alert.alert("Fejl", e?.message || "Kunne ikke gemme onboarding.");
     } finally {
       setSaving(false);
+      setGeocoding(false);
     }
-  }, [selected, catalog]);
+  }, [
+    validate,
+    picked?.label,
+    picked?.lat,
+    picked?.lng,
+    address,
+    geocodeAddress,
+    openMap,
+    transportMode,
+    deliveryDistanceKm,
+    navigation,
+  ]);
 
-  if (loading) {
+  const openHelp = useCallback(() => {
+    navigation.navigate("OnboardingHelp", {
+      contactUrl: "https://www.harborhub.me/kontakt.html",
+      guideUrl: "https://www.harborhub.me/faq.html",
+    });
+  }, [navigation]);
+
+  if (loadingPrefill) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator />
-        <Text style={styles.loadingText}>Henter behov…</Text>
+      <View style={styles.screen}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator />
+          <Text style={{ marginTop: 8 }}>Indlæser…</Text>
+        </View>
       </View>
     );
   }
 
-  const renderLeaf = (leaf) => {
-    const on = !!selected[leaf.id];
-    return (
-      <TouchableOpacity
-        key={leaf.id}
-        onPress={() => onToggleLeaf(leaf.id)}
-        style={[styles.leafRow, on ? styles.leafRowOn : styles.leafRowOff]}
-        activeOpacity={0.85}
-        disabled={saving}
-      >
-        <Text style={styles.leafText}>{leaf.name}</Text>
-
-        <View style={[styles.checkPill, on ? styles.checkPillOn : styles.checkPillOff]}>
-          <Feather name={on ? "check" : "plus"} size={16} color={on ? COLOR_PRIMARY : COLOR_MUTED} />
-        </View>
-      </TouchableOpacity>
-    );
-  };
-
-  const renderCategory = ({ item: cat }) => {
-    const leafIds = collectLeafIds(cat);
-    const chosenInCat = leafIds.filter((id) => selected[id]).length;
-    const allOn = leafIds.length > 0 && chosenInCat === leafIds.length;
-    const iconName = iconForCategoryFeather(cat.name);
-
-    return (
-      <View style={styles.categoryCard}>
-        <TouchableOpacity
-          onPress={() => onToggleCategory(cat)}
-          style={styles.categoryHeader}
-          activeOpacity={0.85}
-          disabled={saving}
-        >
-          <View style={styles.categoryLeft}>
-            <View style={styles.iconBox}>
-              <Feather name={iconName} size={18} color={COLOR_PRIMARY} />
-            </View>
-
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.categoryTitle} numberOfLines={1}>
-                {cat.name}
-              </Text>
-              <Text style={styles.categorySub} numberOfLines={1}>
-                Vælg det du typisk har brug for hjælp til
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.categoryRight}>
-            <Text style={styles.categoryCount}>
-              {chosenInCat}/{leafIds.length}
-            </Text>
-            <Feather
-              name={expanded[cat.id] ? "chevron-down" : "chevron-right"}
-              size={18}
-              color={COLOR_MUTED}
-            />
-          </View>
-        </TouchableOpacity>
-
-        <View style={styles.categoryActions}>
-          <TouchableOpacity
-            onPress={() => onSelectCategoryAll(cat)}
-            style={[styles.smallBtn, allOn && styles.smallBtnOn]}
-            activeOpacity={0.85}
-            disabled={saving}
-          >
-            <Text style={[styles.smallBtnText, allOn && styles.smallBtnTextOn]}>
-              {allOn ? "Fravælg alle" : "Vælg alle"}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {expanded[cat.id] && (cat.children || []).map((leaf) => renderLeaf(leaf))}
-      </View>
-    );
-  };
-
   return (
-    <SafeAreaView style={styles.container}>
-      <OnboardingHeader
-        step={2}
-        total={3}
-        title="Vælg dine behov"
-        subtitle="Vælg mindst én - du kan altid ændre det senere."
-        onClose={() => navigation.navigate("OwnerOnboardingStart")}
-        helpText="Har du spørgsmål?"
-        onHelp={() =>
-          navigation.navigate("OnboardingHelp", {
-            contactUrl: "https://www.harborhub.me/kontakt.html",
-            guideUrl: "https://www.harborhub.me/faq.html",
-          })
-        }
-      />
+    <SafeAreaView style={styles.screen}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <OnboardingHeader
+          step={2}
+          total={TOTAL_STEPS}
+          title="Standard detaljer"
+          subtitle="Sæt standard lokation og transportvalg. Det bruges som forvalg ved nye opgaver."
+          onBack={backToPreviousStep}
+          onClose={exitToOwnerHome}
+          helpText="Har du spørgsmål?"
+          onHelp={openHelp}
+        />
 
-      <View style={styles.header}>
-        <View style={styles.searchRow}>
-          <Feather name="search" size={18} color={COLOR_MUTED} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Søg fx ‘motor’, ‘bundmaling’, ‘el’…"
-            placeholderTextColor="rgba(15,23,42,0.45)"
-            style={styles.searchInput}
-            returnKeyType="search"
-            editable={!saving}
-          />
-          {!!query && (
-            <TouchableOpacity
-              onPress={() => setQuery("")}
-              style={styles.clearBtn}
-              activeOpacity={0.85}
-              disabled={saving}
-            >
-              <Feather name="x" size={18} color={COLOR_MUTED} />
-            </TouchableOpacity>
+        <ScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
+          {!!inlineError && (
+            <View style={styles.inlineError}>
+              <Text style={styles.inlineErrorText}>{inlineError}</Text>
+            </View>
           )}
-        </View>
 
-        <View style={styles.toolbarRow}>
-          <TouchableOpacity
-            onPress={toggleExpandAll}
-            style={[styles.toolbarPill, styles.toolbarPillPrimary]}
-            disabled={saving}
-            activeOpacity={0.85}
-          >
-            <Feather name={anyExpanded ? "minimize-2" : "maximize-2"} size={16} color={COLOR_PRIMARY} />
-            <Text style={[styles.toolbarPillText, styles.toolbarPillTextPrimary]}>
-              {anyExpanded ? "Fold alle" : "Udfold alle"}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Standard lokation</Text>
+            <Text style={styles.sectionSub}>Lokationen sættes som standard i “Opret opgave”.</Text>
 
-          <TouchableOpacity onPress={clearAll} style={styles.toolbarPill} disabled={saving} activeOpacity={0.85}>
-            <Feather name="trash-2" size={16} color={COLOR_MUTED} />
-            <Text style={styles.toolbarPillText}>Ryd alle</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <FlatList
-        data={filteredCatalog}
-        keyExtractor={(item) => String(item.id)}
-        renderItem={renderCategory}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      />
-
-      <View style={styles.bottomBar}>
-        <View style={styles.bottomLeft}>
-          <Text style={styles.selectedInfo}>{selectedCount === 0 ? "Ingen valgt" : `${selectedCount} valgt`}</Text>
-        </View>
-
-        <TouchableOpacity
-          onPress={onDone}
-          disabled={selectedCount === 0 || saving}
-          style={[
-            styles.doneButton,
-            selectedCount === 0 || saving ? styles.doneButtonDisabled : styles.doneButtonEnabled,
-          ]}
-          activeOpacity={0.85}
-        >
-          {saving ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <>
-              <Feather name="check" size={18} color="#fff" />
-              <Text style={styles.doneButtonText}>Færdig</Text>
-            </>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => navigation.navigate("OwnerOnboardingStart")}
-          style={styles.cancelButton}
-          disabled={saving}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.cancelButtonText}>Tilbage</Text>
-        </TouchableOpacity>
-      </View>
-
-      {showSuccess && (
-        <View style={styles.successOverlay}>
-          <View style={styles.successCard}>
-            <View style={styles.successIcon}>
-              <Feather name="check-circle" size={22} color={COLOR_PRIMARY} />
+            <Text style={[styles.label, { marginTop: 14 }]}>Adresse</Text>
+            <View style={styles.inputRow}>
+              <TextInput
+                placeholder="Fx Skovshoved Havn, 2920 Charlottenlund"
+                value={address}
+                onChangeText={(t) => {
+                  setAddress(t);
+                  if (inlineError) setInlineError("");
+                }}
+                autoCapitalize="none"
+                style={styles.input}
+                returnKeyType="done"
+                editable={!saving}
+              />
             </View>
 
-            <Text style={styles.successTitle}>Du er klar!</Text>
-            <Text style={styles.successSub}>Din profil er sat op. Du kan nu oprette opgaver.</Text>
-
-            <TouchableOpacity onPress={finishToOwnerCreate} style={styles.successBtn} activeOpacity={0.9}>
-              <Text style={styles.successBtnText}>Opret opgave</Text>
+            <TouchableOpacity onPress={openMap} style={styles.mapBtn} disabled={saving}>
+              <Text style={styles.mapBtnText}>{picked ? "Redigér placering på kort" : "Vælg på kort"}</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity onPress={() => setShowSuccess(false)} style={styles.successSecondary} activeOpacity={0.85}>
-              <Text style={styles.successSecondaryText}>Bliv her og redigér</Text>
-            </TouchableOpacity>
+            {(picked?.label || address) ? (
+              <View style={styles.pickedRow}>
+                <Text style={styles.pickedLabel}>
+                  {picked?.label ? `Valgt: ${picked.label}` : `Adresse: ${address}`}
+                </Text>
+              </View>
+            ) : null}
+
+            {geocoding && (
+              <View style={styles.geoRow}>
+                <ActivityIndicator />
+                <Text style={styles.geoText}>Finder position for adressen…</Text>
+              </View>
+            )}
           </View>
-        </View>
-      )}
+
+          <View style={styles.card}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.sectionTitle}>Standard transportvalg</Text>
+              {transportMode === TRANSPORT_OWNER_DELIVERS ? (
+                <View style={styles.kmPill}>
+                  <Text style={styles.kmPillText}>{deliveryLabel}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text style={styles.sectionSub}>Vælg hvordan opgaven typisk håndteres. Det kan ændres per opgave.</Text>
+
+            <View style={transportS.modeGrid}>
+              <TouchableOpacity
+                onPress={() => {
+                  setTransportMode(TRANSPORT_MECHANIC_COMES);
+                  if (inlineError) setInlineError("");
+                }}
+                style={[
+                  transportS.modeCard,
+                  transportMode === TRANSPORT_MECHANIC_COMES && transportS.modeCardOn,
+                ]}
+                disabled={saving}
+                activeOpacity={0.85}
+              >
+                <View style={transportS.modeIconWrap}>
+                  <Ionicons
+                    name="home-outline"
+                    size={18}
+                    color={transportMode === TRANSPORT_MECHANIC_COMES ? "#0A84FF" : "#64748B"}
+                  />
+                </View>
+                <View style={transportS.modeTextWrap}>
+                  <Text style={[transportS.modeTitle, transportMode === TRANSPORT_MECHANIC_COMES && transportS.modeTitleOn]}>
+                    Mekaniker kommer
+                  </Text>
+                  <Text style={transportS.modeSub}>Mekanikeren kommer til bådens lokation.</Text>
+                </View>
+                {transportMode === TRANSPORT_MECHANIC_COMES ? (
+                  <Ionicons name="checkmark-circle" size={20} color="#0A84FF" />
+                ) : null}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  setTransportMode(TRANSPORT_OWNER_DELIVERS);
+                  if (inlineError) setInlineError("");
+                }}
+                style={[
+                  transportS.modeCard,
+                  transportMode === TRANSPORT_OWNER_DELIVERS && transportS.modeCardOn,
+                ]}
+                disabled={saving}
+                activeOpacity={0.85}
+              >
+                <View style={transportS.modeIconWrap}>
+                  <Ionicons
+                    name="car-outline"
+                    size={18}
+                    color={transportMode === TRANSPORT_OWNER_DELIVERS ? "#0A84FF" : "#64748B"}
+                  />
+                </View>
+                <View style={transportS.modeTextWrap}>
+                  <Text style={[transportS.modeTitle, transportMode === TRANSPORT_OWNER_DELIVERS && transportS.modeTitleOn]}>
+                    Jeg afleverer båden
+                  </Text>
+                  <Text style={transportS.modeSub}>Du kører båden til værksted efter behov.</Text>
+                </View>
+                {transportMode === TRANSPORT_OWNER_DELIVERS ? (
+                  <Ionicons name="checkmark-circle" size={20} color="#0A84FF" />
+                ) : null}
+              </TouchableOpacity>
+            </View>
+
+            {transportMode === TRANSPORT_OWNER_DELIVERS && (
+              <>
+                <Text style={[styles.sectionSub, { marginTop: 12 }]}>Hvor langt vil du typisk aflevere båden?</Text>
+
+                <Slider
+                  value={deliveryDistanceKm}
+                  onValueChange={(v) => setDeliveryDistanceKm(Math.round(v))}
+                  minimumValue={1}
+                  maximumValue={200}
+                  step={1}
+                  minimumTrackTintColor={sliderColors.minimumTrack}
+                  maximumTrackTintColor={sliderColors.maximumTrack}
+                  thumbTintColor={sliderColors.thumb}
+                  accessibilityLabel="Standard afstand i kilometer"
+                  disabled={saving}
+                />
+
+                <View style={styles.presetRow}>
+                  {DISTANCE_PRESETS.map((km) => {
+                    const selected = Math.round(deliveryDistanceKm) === km;
+                    return (
+                      <TouchableOpacity
+                        key={km}
+                        onPress={() => setDeliveryDistanceKm(km)}
+                        style={[styles.presetPill, selected && styles.presetPillOn]}
+                        disabled={saving}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={[styles.presetPillText, selected && styles.presetPillTextOn]}>{km} km</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+          </View>
+
+          <View style={{ height: 16 }} />
+
+          <TouchableOpacity onPress={onNext} disabled={saving} style={[styles.primaryBtn, saving && { opacity: 0.7 }]}>
+            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Næste</Text>}
+          </TouchableOpacity>
+
+          <View style={{ height: 18 }} />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
+
+const transportS = StyleSheet.create({
+  modeGrid: {
+    marginTop: 12,
+    gap: 10,
+  },
+  modeCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  modeCardOn: {
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+  },
+  modeIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modeTextWrap: { flex: 1 },
+  modeTitle: {
+    fontSize: 15,
+    fontWeight: "900",
+    color: "#111827",
+  },
+  modeTitleOn: { color: "#0A84FF" },
+  modeSub: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#6B7280",
+    lineHeight: 17,
+  },
+});

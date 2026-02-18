@@ -1,5 +1,5 @@
 // components/mechanics/requests/StartTakingJobs.js
-import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -20,7 +20,6 @@ import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { sliderColors } from "../../../styles/mechanics/requests/startTakingJobsStyles";
 import { saveProviderProfile, setUserRole } from "../../../services/providersService";
-import { logout } from "../../../services/authService";
 import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
 
 const TOTAL_STEPS = 3;
@@ -39,9 +38,6 @@ export default function StartTakingJobs({ navigation, route }) {
   const [inlineError, setInlineError] = useState("");
 
   const kmLabel = useMemo(() => `${Math.round(km)} km`, [km]);
-
-  // ✅ Forhindrer dobbelt-alerts ved hurtige taps
-  const exitAlertOpenRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -118,60 +114,16 @@ export default function StartTakingJobs({ navigation, route }) {
     });
   }, [navigation, picked, address, route?.name, route?.key]);
 
-  // Luk flow (uden logout)
+  // Luk onboarding-flow og gå til jobs feed. Onboarding vises igen ved næste login,
+  // hvis profil-data (geo/services) stadig er ufuldstændige.
   const closeFlow = useCallback(() => {
     setInlineError("");
-    if (navigation.canGoBack()) navigation.goBack();
-    else setShowIntro(true);
-  }, [navigation]);
-
-  // ✅ Direkte logout (ingen ekstra confirm-alert)
-  const doLogout = useCallback(async () => {
-    try {
-      await logout();
-    } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke logge ud.");
+    if (route?.params?.fromProfile && navigation.canGoBack()) {
+      navigation.goBack();
+      return;
     }
-  }, []);
-
-  /**
-   * ✅ Kun på INTRO-siden:
-   * X eller "Ikke nu" -> vis popup med Log ud
-   */
-  const confirmExitIntro = useCallback(() => {
-    if (saving) return;
-    if (exitAlertOpenRef.current) return;
-
-    exitAlertOpenRef.current = true;
-
-    Alert.alert(
-      "Log ud?",
-      "Vil du logge ud nu?",
-      [
-        {
-          text: "Bliv",
-          style: "cancel",
-          onPress: () => {
-            exitAlertOpenRef.current = false;
-          },
-        },
-        {
-          text: "Log ud",
-          style: "destructive",
-          onPress: async () => {
-            exitAlertOpenRef.current = false;
-            await doLogout();
-          },
-        },
-      ],
-      {
-        cancelable: true,
-        onDismiss: () => {
-          exitAlertOpenRef.current = false;
-        },
-      }
-    );
-  }, [saving, doLogout]);
+    navigation.navigate("JobsFeed");
+  }, [navigation, route?.params?.fromProfile]);
 
   const validate = useCallback(() => {
     if (!uid) {
@@ -238,6 +190,11 @@ export default function StartTakingJobs({ navigation, route }) {
     setShowIntro(false);
   }, []);
 
+  const backToIntro = useCallback(() => {
+    setInlineError("");
+    setShowIntro(true);
+  }, []);
+
   const openHelp = useCallback(() => {
     navigation.navigate("OnboardingHelp", {
       contactUrl: "https://www.harborhub.me/kontakt.html",
@@ -256,7 +213,7 @@ export default function StartTakingJobs({ navigation, route }) {
           total={TOTAL_STEPS}
           title="Kom i gang som mekaniker"
           subtitle="Det tager under 2 minutter. Du kan altid ændre det senere."
-          onClose={confirmExitIntro}
+          onClose={closeFlow}
           helpText="Har du spørgsmål?"
           onHelp={openHelp}
         />
@@ -329,10 +286,6 @@ export default function StartTakingJobs({ navigation, route }) {
               <Text style={styles.primaryBtnText}>Kom i gang</Text>
             )}
           </TouchableOpacity>
-
-          <TouchableOpacity onPress={confirmExitIntro} style={styles.secondaryBtn} disabled={saving}>
-            <Text style={styles.secondaryBtnText}>Ikke nu</Text>
-          </TouchableOpacity>
         </ScrollView>
       </SafeAreaView>
     );
@@ -352,6 +305,7 @@ export default function StartTakingJobs({ navigation, route }) {
           total={TOTAL_STEPS}
           title="Hvor kan du udføre opgaver?"
           subtitle="Vælg din base og rejseafstand."
+          onBack={backToIntro}
           onClose={closeFlow}
           helpText="Har du spørgsmål?"
           onHelp={openHelp}
@@ -460,10 +414,6 @@ export default function StartTakingJobs({ navigation, route }) {
             style={[styles.primaryBtn, saving && { opacity: 0.7 }]}
           >
             {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Næste</Text>}
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={closeFlow} style={styles.secondaryBtn} disabled={saving}>
-            <Text style={styles.secondaryBtnText}>Ikke nu</Text>
           </TouchableOpacity>
 
           <View style={{ height: 18 }} />

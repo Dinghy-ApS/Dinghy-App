@@ -17,6 +17,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import Checkbox from "expo-checkbox";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import Slider from "@react-native-community/slider";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
@@ -78,6 +79,9 @@ function findNavigatorWithRoute(nav, routeName) {
 ------------------------------ */
 const REQUESTS_BUCKET = "requests";
 const MAX_MEDIA = 10;
+const DISTANCE_PRESETS = [10, 30, 50, 100];
+const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
+const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
 
 function guessExtFromUri(uri, fallback = "jpg") {
   const clean = String(uri || "").split("?")[0];
@@ -139,6 +143,46 @@ function normalizePickedAssets(assets = []) {
 function prettyMediaLabel(item, index) {
   const typeLabel = item.type === "video" ? "Video" : "Billede";
   return `${typeLabel} ${index + 1}`;
+}
+
+function toPositiveIntOrNull(v) {
+  const n = Number.parseInt(String(v ?? ""), 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function toFiniteOrNull(v) {
+  if (v == null) return null;
+  if (typeof v === "string" && v.trim() === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeOwnerOnboardingDefaults(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+
+  const label = String(src.default_location_label || src.home_base_label || "").trim();
+  let lat = toFiniteOrNull(src.default_location_lat ?? src.home_base_lat);
+  let lng = toFiniteOrNull(src.default_location_lng ?? src.home_base_lng);
+  if (lat === 0 && lng === 0 && (!label || label === "0.00000, 0.00000")) {
+    lat = null;
+    lng = null;
+  }
+  const hasCoords = lat != null && lng != null;
+
+  const location = hasCoords ? { lat, lng, label } : null;
+
+  const defaultTransportMode =
+    String(src.default_transport_mode || "").trim().toLowerCase() === TRANSPORT_OWNER_DELIVERS
+      ? TRANSPORT_OWNER_DELIVERS
+      : TRANSPORT_MECHANIC_COMES;
+
+  const distanceRaw = toPositiveIntOrNull(src.default_delivery_distance_km ?? src.distance_km);
+
+  return {
+    location,
+    transportMode: defaultTransportMode,
+    deliveryDistanceKm: distanceRaw ?? 30,
+  };
 }
 
 /* -----------------------------
@@ -216,6 +260,19 @@ export default function NewRequestScreen({ navigation, route }) {
   // Placering
   const [picked, setPicked] = useState(null);
   const [address, setAddress] = useState("");
+  const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
+  const defaultRequestPrefsRef = useRef({
+    picked: null,
+    address: "",
+    transportMode: TRANSPORT_MECHANIC_COMES,
+    deliveryDistanceKm: 30,
+  });
+
+  const deliveryDistanceValue = useMemo(
+    () => toPositiveIntOrNull(deliveryDistanceKm),
+    [deliveryDistanceKm]
+  );
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -262,12 +319,47 @@ export default function NewRequestScreen({ navigation, route }) {
 
         setOwnerId(uid);
 
-        const [boatsArr, servicesArr] = await Promise.all([
+        const ownerDefaultsPromise = uid
+          ? supabase
+              .from("owners")
+              .select(
+                "default_location_label, default_location_lat, default_location_lng, default_transport_mode, default_delivery_distance_km"
+              )
+              .eq("profile_id", uid)
+              .maybeSingle()
+              .then(({ data, error }) => {
+                if (error) {
+                  console.warn("Kunne ikke hente owner-defaults fra DB:", error.message || error);
+                  return null;
+                }
+                return data || null;
+              })
+          : Promise.resolve(null);
+
+        const [boatsArr, servicesArr, ownerDefaultsRow] = await Promise.all([
           uid ? getBoats(uid) : Promise.resolve([]),
           getAvailableServices().catch(() => []),
+          ownerDefaultsPromise,
         ]);
 
         if (!alive) return;
+
+        const defaults = normalizeOwnerOnboardingDefaults({
+          ...(uData?.user?.user_metadata?.owner_onboarding || {}),
+          ...(ownerDefaultsRow || {}),
+        });
+        if (defaults.location) {
+          setPicked(defaults.location);
+          if (defaults.location.label) setAddress(defaults.location.label);
+        }
+        setTransportMode(defaults.transportMode);
+        setDeliveryDistanceKm(defaults.deliveryDistanceKm);
+        defaultRequestPrefsRef.current = {
+          picked: defaults.location ? { ...defaults.location } : null,
+          address: defaults.location?.label || "",
+          transportMode: defaults.transportMode,
+          deliveryDistanceKm: defaults.deliveryDistanceKm,
+        };
 
         const nextBoats = Array.isArray(boatsArr) ? boatsArr : [];
         setBoats(nextBoats);
@@ -325,8 +417,10 @@ export default function NewRequestScreen({ navigation, route }) {
   const pickedTs = route?.params?._pickedTs;
   useEffect(() => {
     const pl = pickedLocation;
-    if (pl?.lat && pl?.lng) {
-      setPicked(pl);
+    const lat = toFiniteOrNull(pl?.lat);
+    const lng = toFiniteOrNull(pl?.lng);
+    if (lat != null && lng != null) {
+      setPicked({ lat, lng, label: pl?.label || "" });
       if (pl?.label) setAddress(pl.label);
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
@@ -384,8 +478,9 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const openMap = useCallback(() => {
     const label = String(picked?.label || address || "").trim();
-    const start =
-      picked?.lat && picked?.lng ? { lat: picked.lat, lng: picked.lng, label } : undefined;
+    const lat = toFiniteOrNull(picked?.lat);
+    const lng = toFiniteOrNull(picked?.lng);
+    const start = lat != null && lng != null ? { lat, lng, label } : undefined;
 
     navigation.navigate("MapPicker", {
       start,
@@ -501,7 +596,12 @@ export default function NewRequestScreen({ navigation, route }) {
   /* Validation */
   const validateStep = useCallback(
     (idx) => {
-      if (idx === 0) return !!picked && !!boatId;
+      if (idx === 0) {
+        const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
+        if (!hasCoords || !boatId) return false;
+        if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) return false;
+        return true;
+      }
       if (idx === 1) return selectedServices.length > 0;
 
       if (idx === 2) {
@@ -521,12 +621,24 @@ export default function NewRequestScreen({ navigation, route }) {
 
       return true;
     },
-    [picked, boatId, selectedServices.length, budget, selectedOption, date, isSpecificTime, selectedTime]
+    [
+      picked,
+      boatId,
+      transportMode,
+      deliveryDistanceValue,
+      selectedServices.length,
+      budget,
+      selectedOption,
+      date,
+      isSpecificTime,
+      selectedTime,
+    ]
   );
 
   const next = () => {
     if (step === 0) {
-      if (!picked) return Alert.alert("Tjek trin 1", "Vælg en placering (adresse eller kort).");
+      const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
+      if (!hasCoords) return Alert.alert("Tjek trin 1", "Vælg en placering (adresse eller kort).");
 
       if (boats.length === 0) {
         return Alert.alert(
@@ -540,6 +652,10 @@ export default function NewRequestScreen({ navigation, route }) {
       }
 
       if (!boatId) return Alert.alert("Tjek trin 1", "Vælg en båd.");
+
+      if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
+        return Alert.alert("Tjek trin 1", "Angiv hvor langt du maksimalt afleverer båden (km).");
+      }
     }
 
     if (!validateStep(step)) {
@@ -566,6 +682,7 @@ export default function NewRequestScreen({ navigation, route }) {
   };
 
   const resetForm = useCallback(() => {
+    const defaults = defaultRequestPrefsRef.current;
     setStep(0);
     setServiceQuery("");
     setSelectedServices([]);
@@ -578,8 +695,10 @@ export default function NewRequestScreen({ navigation, route }) {
     setDate(startOfDay(new Date()));
     setShowDatePicker(false);
     setMediaAssets([]);
-    setPicked(null);
-    setAddress("");
+    setPicked(defaults.picked ? { ...defaults.picked } : null);
+    setAddress(defaults.address || "");
+    setTransportMode(defaults.transportMode || TRANSPORT_MECHANIC_COMES);
+    setDeliveryDistanceKm(defaults.deliveryDistanceKm || 30);
   }, []);
 
   /* Submit */
@@ -587,7 +706,14 @@ export default function NewRequestScreen({ navigation, route }) {
     if (!boatId) return Alert.alert("Fejl", "Vælg en båd først.");
     if (selectedServices.length === 0) return Alert.alert("Fejl", "Vælg mindst én service.");
     if (!budget) return Alert.alert("Fejl", "Indtast et budget.");
-    if (!picked?.lat || !picked?.lng) return Alert.alert("Vælg placering", "Vælg en placering (adresse eller kort).");
+    const pickedLat = toFiniteOrNull(picked?.lat);
+    const pickedLng = toFiniteOrNull(picked?.lng);
+    if (pickedLat == null || pickedLng == null) {
+      return Alert.alert("Vælg placering", "Vælg en placering (adresse eller kort).");
+    }
+    if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
+      return Alert.alert("Fejl", "Angiv hvor langt du maksimalt afleverer båden (km).");
+    }
 
     // ✅ blokér fortids-dato ved submit (double safety)
     if (selectedOption !== "Fleksibel") {
@@ -609,10 +735,10 @@ export default function NewRequestScreen({ navigation, route }) {
       if (!uid) throw new Error("Ikke logget ind.");
 
       const location = {
-        lat: picked.lat,
-        lng: picked.lng,
+        lat: pickedLat,
+        lng: pickedLng,
         label: picked.label || "",
-        geohash: geohashForLocation([picked.lat, picked.lng]),
+        geohash: geohashForLocation([pickedLat, pickedLng]),
       };
 
       const budgetInt = Number.parseInt(String(budget), 10);
@@ -623,6 +749,8 @@ export default function NewRequestScreen({ navigation, route }) {
         selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
       const primaryService = selectedServices[0] || null;
       const mergedServiceName = selectedServiceNames.join(", ");
+      const ownerDeliversBoat = transportMode === TRANSPORT_OWNER_DELIVERS;
+      const ownerDeliveryDistanceKm = ownerDeliversBoat ? deliveryDistanceValue : null;
 
       const reqPayload = {
         title: requestTitle.trim() || null,
@@ -636,11 +764,16 @@ export default function NewRequestScreen({ navigation, route }) {
         status: "open",
         image_url: null,
         location,
+        owner_delivers_boat: ownerDeliversBoat,
+        owner_delivery_distance_km: ownerDeliveryDistanceKm,
         payload: {
           title: requestTitle.trim() || null,
           service_types: selectedServices.map((s) => s.id),
           service_names: selectedServiceNames,
           services: selectedServices.map((s) => ({ id: s.id, name: s.name })),
+          transport_mode: transportMode,
+          owner_delivers_boat: ownerDeliversBoat,
+          owner_delivery_distance_km: ownerDeliveryDistanceKm,
         },
       };
 
@@ -882,6 +1015,154 @@ export default function NewRequestScreen({ navigation, route }) {
                       </TouchableOpacity>
                     );
                   })}
+                </View>
+              )}
+            </View>
+
+            <View style={styles.card}>
+              <SectionHeader icon="swap-horizontal-outline" title="Transport" />
+
+              <Text style={styles.hintText}>
+                Vælg om mekanikeren skal komme til båden, eller om du afleverer båden selv.
+              </Text>
+
+              <View style={styles.transportModeGrid}>
+                <TouchableOpacity
+                  style={[
+                    styles.transportModeCard,
+                    transportMode === TRANSPORT_MECHANIC_COMES && styles.transportModeCardOn,
+                  ]}
+                  onPress={() => setTransportMode(TRANSPORT_MECHANIC_COMES)}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.transportModeIconWrap}>
+                    <Ionicons
+                      name="home-outline"
+                      size={18}
+                      color={
+                        transportMode === TRANSPORT_MECHANIC_COMES
+                          ? styles._iconPrimary.color
+                          : styles._iconMuted.color
+                      }
+                    />
+                  </View>
+
+                  <View style={styles.transportModeTextWrap}>
+                    <Text
+                      style={[
+                        styles.transportModeTitle,
+                        transportMode === TRANSPORT_MECHANIC_COMES && styles.transportModeTitleOn,
+                      ]}
+                    >
+                      Mekaniker kommer
+                    </Text>
+                    <Text style={styles.transportModeSub}>Mekanikeren kommer til bådens lokation.</Text>
+                  </View>
+
+                  <Ionicons
+                    name={transportMode === TRANSPORT_MECHANIC_COMES ? "checkmark-circle" : "ellipse-outline"}
+                    size={20}
+                    color={
+                      transportMode === TRANSPORT_MECHANIC_COMES ? styles._iconPrimary.color : styles._iconMuted.color
+                    }
+                  />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.transportModeCard,
+                    transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportModeCardOn,
+                  ]}
+                  onPress={() => setTransportMode(TRANSPORT_OWNER_DELIVERS)}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.transportModeIconWrap}>
+                    <Ionicons
+                      name="car-outline"
+                      size={18}
+                      color={
+                        transportMode === TRANSPORT_OWNER_DELIVERS
+                          ? styles._iconPrimary.color
+                          : styles._iconMuted.color
+                      }
+                    />
+                  </View>
+
+                  <View style={styles.transportModeTextWrap}>
+                    <Text
+                      style={[
+                        styles.transportModeTitle,
+                        transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportModeTitleOn,
+                      ]}
+                    >
+                      Jeg afleverer båden
+                    </Text>
+                    <Text style={styles.transportModeSub}>Du afleverer båden hos mekanikeren.</Text>
+                  </View>
+
+                  <Ionicons
+                    name={transportMode === TRANSPORT_OWNER_DELIVERS ? "checkmark-circle" : "ellipse-outline"}
+                    size={20}
+                    color={
+                      transportMode === TRANSPORT_OWNER_DELIVERS ? styles._iconPrimary.color : styles._iconMuted.color
+                    }
+                  />
+                </TouchableOpacity>
+              </View>
+
+              {transportMode === TRANSPORT_OWNER_DELIVERS && (
+                <View style={styles.transportDistanceCard}>
+                  <View style={styles.transportDistanceHeader}>
+                    <View style={styles.transportDistanceHeaderTextWrap}>
+                      <Text style={styles.transportDistanceLabel}>Max afstand du vil aflevere</Text>
+                      <Text style={styles.transportDistanceHint} numberOfLines={1}>
+                        Brug slider eller preset.
+                      </Text>
+                    </View>
+
+                    <View style={styles.transportDistancePill}>
+                      <Text style={styles.transportDistancePillValue}>{Math.round(deliveryDistanceKm)}</Text>
+                      <Text style={styles.transportDistancePillUnit}>km</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.transportSliderWrap}>
+                    <Slider
+                      style={styles.transportSlider}
+                      value={deliveryDistanceKm}
+                      onValueChange={(v) => setDeliveryDistanceKm(Math.round(v))}
+                      minimumValue={1}
+                      maximumValue={200}
+                      step={1}
+                      minimumTrackTintColor={colors.primary}
+                      maximumTrackTintColor="#D5DFEA"
+                      thumbTintColor={colors.primary}
+                      accessibilityLabel="Maks afstand i kilometer"
+                    />
+
+                    <View style={styles.transportRangeMeta}>
+                      <Text style={styles.transportRangeMetaText}>1 km</Text>
+                      <Text style={styles.transportRangeMetaText}>200 km</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.transportPresetRow}>
+                    {DISTANCE_PRESETS.map((km) => {
+                      const active = deliveryDistanceValue === km;
+                      return (
+                        <TouchableOpacity
+                          key={km}
+                          onPress={() => setDeliveryDistanceKm(km)}
+                          style={[styles.transportPreset, active && styles.transportPresetOn]}
+                          activeOpacity={0.9}
+                        >
+                          <Text style={[styles.transportPresetText, active && styles.transportPresetTextOn]}>
+                            {km} km
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
               )}
             </View>
@@ -1193,6 +1474,16 @@ export default function NewRequestScreen({ navigation, route }) {
                 <Ionicons name="location-outline" size={16} color={styles._iconMuted.color} />
                 <Text style={styles.summaryText} numberOfLines={2}>
                   <Text style={styles.summaryLabel}>Placering:</Text> {picked?.label || "-"}
+                </Text>
+              </View>
+
+              <View style={styles.summaryItem}>
+                <Ionicons name="swap-horizontal-outline" size={16} color={styles._iconMuted.color} />
+                <Text style={styles.summaryText}>
+                  <Text style={styles.summaryLabel}>Transport:</Text>{" "}
+                  {transportMode === TRANSPORT_OWNER_DELIVERS
+                    ? `Jeg afleverer båden (${deliveryDistanceValue || "-"} km)`
+                    : "Mekaniker kommer til båden"}
                 </Text>
               </View>
 
