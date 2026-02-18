@@ -44,6 +44,72 @@ export default StyleSheet.create({
     marginBottom: 12,
   },
 
+  imageLabel: {
+    color: C.sub,
+    fontWeight: "900",
+    marginBottom: 8,
+    marginTop: 2,
+  },
+
+  imagePreviewCard: {
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.surface,
+  },
+
+  boatImage: {
+    width: "100%",
+    height: 190,
+  },
+
+  boatImagePlaceholder: {
+    width: "100%",
+    height: 190,
+    backgroundColor: "rgba(15, 23, 42, 0.04)",
+  },
+
+  imageActionsRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 10,
+    marginBottom: 12,
+  },
+
+  imageActionBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.primarySoftBorder,
+    backgroundColor: C.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+
+  imageActionBtnText: {
+    color: C.primary,
+    fontWeight: "900",
+  },
+
+  imageActionDanger: {
+    borderColor: "rgba(239, 68, 68, 0.35)",
+    backgroundColor: "rgba(239, 68, 68, 0.08)",
+  },
+
+  imageActionDangerText: {
+    color: C.danger,
+  },
+
+  imagePendingRemove: {
+    color: C.muted,
+    fontWeight: "700",
+    marginBottom: 12,
+    marginTop: -4,
+  },
+
   /* -------- Inputs -------- */
   input: {
     backgroundColor: C.surface,

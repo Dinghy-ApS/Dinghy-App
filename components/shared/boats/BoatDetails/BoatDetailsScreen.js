@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import styles from "../../../../styles/shared/boats/boatDetailStyles";
 import { getBoatById } from "../../../../services/boats";
+import BoatImage from "../BoatImage";
 
 /* ---------- helpers ---------- */
 function formatDateTimeDa(value) {
@@ -185,10 +186,23 @@ export default function BoatDetailsScreen() {
       >
         {/* Hero */}
         <View style={styles.hero}>
+          <BoatImage
+            value={boat?.image_path}
+            imageStyle={styles.heroImage}
+            placeholderStyle={styles.heroImagePlaceholder}
+            placeholderText="Intet bådbillede"
+          />
+
           <View style={styles.heroRow}>
-            <View style={styles.heroIcon}>
-              <Ionicons name="boat-outline" size={26} color={styles._iconPrimary.color} />
-            </View>
+            {!boat?.image_path ? (
+              <View style={styles.heroIcon}>
+                <Ionicons name="boat-outline" size={26} color={styles._iconPrimary.color} />
+              </View>
+            ) : (
+              <View style={styles.heroImageBadge}>
+                <Ionicons name="images-outline" size={16} color={styles._iconPrimary.color} />
+              </View>
+            )}
 
             <View style={styles.heroText}>
               <Text style={styles.heroTitle} numberOfLines={2}>

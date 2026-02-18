@@ -60,6 +60,23 @@ export default StyleSheet.create({
   },
   boatCardPressed: { opacity: 0.96, transform: [{ scale: 0.998 }] },
 
+  boatHeaderRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  boatHeaderTextWrap: { flex: 1, minWidth: 0 },
+
+  boatThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 14,
+  },
+  boatThumbPlaceholder: {
+    width: 72,
+    height: 72,
+    borderRadius: 14,
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+
   boatTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   boatName: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: "900", color: colors.text },
 

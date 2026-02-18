@@ -12,9 +12,12 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  ActionSheetIOS,
 } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../../../supabase";
-import { addBoat, getBoat, updateBoat } from "../../../services/boatsService";
+import { addBoat, getBoat, updateBoat, uploadBoatImage, removeBoatImage } from "../../../services/boatsService";
+import BoatImage from "../../shared/boats/BoatImage";
 import styles from "../../../styles/boatowners/profile/boatFormStyles";
 
 /* ---- helpers ---- */
@@ -34,8 +37,6 @@ const toIntOrNull = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
-const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
-
 export default function OwnerBoatFormScreen({ navigation, route }) {
   const boatId = route?.params?.boatId || null;
   const isEdit = !!boatId;
@@ -52,6 +53,9 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
   const [avgSpeed, setAvgSpeed] = useState("");
   const [fuelConsumption, setFuelConsumption] = useState("");
   const [freeHarbor, setFreeHarbor] = useState(false);
+  const [existingImagePath, setExistingImagePath] = useState(null);
+  const [selectedImageUri, setSelectedImageUri] = useState(null);
+  const [removeImagePending, setRemoveImagePending] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [loadingBoat, setLoadingBoat] = useState(false);
@@ -118,6 +122,9 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
         setAvgSpeed(b?.avg_speed != null ? String(b.avg_speed) : "");
         setFuelConsumption(b?.fuel_consumption != null ? String(b.fuel_consumption) : "");
         setFreeHarbor(!!b?.free_harbor);
+        setExistingImagePath(b?.image_path || null);
+        setSelectedImageUri(null);
+        setRemoveImagePending(false);
 
         // reset validation
         setErrors({});
@@ -170,47 +177,137 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
     setAvgSpeed("");
     setFuelConsumption("");
     setFreeHarbor(false);
+    setExistingImagePath(null);
+    setSelectedImageUri(null);
+    setRemoveImagePending(false);
     setErrors({});
     setTouched({});
   };
 
-const validate = useCallback(() => {
-  const next = {};
+  const validate = useCallback(() => {
+    const next = {};
 
-  // ✅ required
-  if (!payload.name) next.name = "Skriv bådens navn.";
-  if (!payload.model) next.model = "Skriv bådens model.";
-  if (!payload.type) next.type = "Vælg bådtype.";
+    // ✅ required
+    if (!payload.name) next.name = "Skriv bådens navn.";
+    if (!payload.model) next.model = "Skriv bådens model.";
+    if (!payload.type) next.type = "Vælg bådtype.";
 
-  if (payload.length == null) next.length = "Angiv længde i meter.";
-  else if (!(payload.length > 0 && payload.length <= 200))
-    next.length = "Længde skal være mellem 0 og 200 m.";
+    if (payload.length == null) next.length = "Angiv længde i meter.";
+    else if (!(payload.length > 0 && payload.length <= 200))
+      next.length = "Længde skal være mellem 0 og 200 m.";
 
-  if (payload.width == null) next.width = "Angiv bredde i meter.";
-  else if (!(payload.width > 0 && payload.width <= 60))
-    next.width = "Bredde skal være mellem 0 og 60 m.";
+    if (payload.width == null) next.width = "Angiv bredde i meter.";
+    else if (!(payload.width > 0 && payload.width <= 60))
+      next.width = "Bredde skal være mellem 0 og 60 m.";
 
-  // ✅ optional (kun hvis udfyldt)
-  if (payload.draft != null && !(payload.draft >= 0 && payload.draft <= 20))
-    next.draft = "Dybgang skal være mellem 0 og 20 m.";
+    // ✅ optional (kun hvis udfyldt)
+    if (payload.draft != null && !(payload.draft >= 0 && payload.draft <= 20))
+      next.draft = "Dybgang skal være mellem 0 og 20 m.";
 
-  if (payload.year != null) {
-    const nowY = new Date().getFullYear();
-    if (!(payload.year >= 1800 && payload.year <= nowY + 1))
-      next.year = `Årgang skal være mellem 1800 og ${nowY + 1}.`;
-  }
+    if (payload.year != null) {
+      const nowY = new Date().getFullYear();
+      if (!(payload.year >= 1800 && payload.year <= nowY + 1))
+        next.year = `Årgang skal være mellem 1800 og ${nowY + 1}.`;
+    }
 
-  if (payload.avg_speed != null && !(payload.avg_speed >= 0 && payload.avg_speed <= 80))
-    next.avgSpeed = "Gennemsnitsfart skal være mellem 0 og 80 knob.";
+    if (payload.avg_speed != null && !(payload.avg_speed >= 0 && payload.avg_speed <= 80))
+      next.avgSpeed = "Gennemsnitsfart skal være mellem 0 og 80 knob.";
 
-  if (payload.fuel_consumption != null && !(payload.fuel_consumption >= 0 && payload.fuel_consumption <= 1000))
-    next.fuelConsumption = "Brændstofforbrug skal være mellem 0 og 1000 L/t.";
+    if (payload.fuel_consumption != null && !(payload.fuel_consumption >= 0 && payload.fuel_consumption <= 1000))
+      next.fuelConsumption = "Brændstofforbrug skal være mellem 0 og 1000 L/t.";
 
-  setErrors(next);
-  return next;
-}, [payload]);
+    setErrors(next);
+    return next;
+  }, [payload]);
 
   const markTouched = (k) => setTouched((t) => ({ ...t, [k]: true }));
+
+  const displayedImageValue = useMemo(() => {
+    if (selectedImageUri) return selectedImageUri;
+    if (removeImagePending) return null;
+    return existingImagePath || null;
+  }, [selectedImageUri, removeImagePending, existingImagePath]);
+
+  async function pickImageFromLibrary() {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at vælge et bådbillede.");
+      return null;
+    }
+
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.9,
+    });
+
+    if (res.canceled) return null;
+    return res.assets?.[0]?.uri || null;
+  }
+
+  async function takePhoto() {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
+      return null;
+    }
+
+    const res = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      quality: 0.9,
+    });
+
+    if (res.canceled) return null;
+    return res.assets?.[0]?.uri || null;
+  }
+
+  const onSelectBoatImage = useCallback(async () => {
+    if (saving) return;
+
+    const chooseCamera = async () => {
+      const uri = await takePhoto();
+      if (!uri) return;
+      setSelectedImageUri(uri);
+      setRemoveImagePending(false);
+    };
+
+    const chooseLibrary = async () => {
+      const uri = await pickImageFromLibrary();
+      if (!uri) return;
+      setSelectedImageUri(uri);
+      setRemoveImagePending(false);
+    };
+
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: ["Tag billede", "Vælg fra arkiv", "Annullér"], cancelButtonIndex: 2 },
+        (btn) => {
+          if (btn === 0) chooseCamera();
+          else if (btn === 1) chooseLibrary();
+        }
+      );
+      return;
+    }
+
+    Alert.alert(
+      "Vælg kilde",
+      undefined,
+      [
+        { text: "Tag billede", onPress: chooseCamera },
+        { text: "Vælg fra arkiv", onPress: chooseLibrary },
+        { text: "Annullér", style: "cancel" },
+      ],
+      { cancelable: true }
+    );
+  }, [saving]);
+
+  const onRemoveBoatImage = useCallback(() => {
+    if (saving) return;
+    if (!displayedImageValue && !existingImagePath) return;
+
+    setSelectedImageUri(null);
+    setRemoveImagePending(true);
+  }, [saving, displayedImageValue, existingImagePath]);
 
   const handleSave = async () => {
     // mark all as touched (så fejl vises)
@@ -234,9 +331,18 @@ const validate = useCallback(() => {
       return;
     }
 
+    let uploadedImagePath = null;
+    const oldImagePath = existingImagePath || null;
+
     try {
       setSaving(true);
       if (!ownerId) throw new Error("Ikke logget ind.");
+
+      if (selectedImageUri) {
+        const uploaded = await uploadBoatImage({ ownerId, localUri: selectedImageUri });
+        uploadedImagePath = uploaded?.image_path || null;
+        if (!uploadedImagePath) throw new Error("Upload lykkedes ikke.");
+      }
 
       // ✅ sørg for at length osv. ikke bliver null hvis din DB kræver number:
       // hvis din DB kræver tal, kan du i stedet sætte 0 her.
@@ -249,14 +355,40 @@ const validate = useCallback(() => {
         fuel_consumption: payload.fuel_consumption ?? 0,
       };
 
+      if (uploadedImagePath) safePayload.image_path = uploadedImagePath;
+      else if (removeImagePending) safePayload.image_path = null;
+
       if (isEdit) {
         await updateBoat(ownerId, boatId, safePayload);
       } else {
         await addBoat(ownerId, safePayload);
       }
 
+      const replacedImage = oldImagePath && uploadedImagePath && oldImagePath !== uploadedImagePath;
+      const removedImage = oldImagePath && removeImagePending && !uploadedImagePath;
+      if (replacedImage || removedImage) {
+        try {
+          await removeBoatImage(oldImagePath);
+        } catch (removeErr) {
+          console.warn("[OwnerBoatForm] remove old image warning:", removeErr?.message || removeErr);
+        }
+      }
+
+      if (uploadedImagePath) {
+        setExistingImagePath(uploadedImagePath);
+        setSelectedImageUri(null);
+      } else if (removeImagePending) {
+        setExistingImagePath(null);
+      }
+      setRemoveImagePending(false);
+
       setSuccessVisible(true);
     } catch (e) {
+      if (uploadedImagePath) {
+        try {
+          await removeBoatImage(uploadedImagePath);
+        } catch {}
+      }
       console.error("[OwnerBoatForm] save error:", e);
       Alert.alert("Fejl", e?.message || "Kunne ikke gemme båden. Prøv igen.");
     } finally {
@@ -278,20 +410,20 @@ const validate = useCallback(() => {
 
   const showError = (key) => touched?.[key] && errors?.[key];
 
-const canSave = useMemo(() => {
-  if (saving) return false;
+  const canSave = useMemo(() => {
+    if (saving) return false;
 
-  if (!normalizeSpaces(name)) return false;
-  if (!normalizeSpaces(model)) return false;
+    if (!normalizeSpaces(name)) return false;
+    if (!normalizeSpaces(model)) return false;
 
-  const len = toFloatOrNull(length);
-  const wid = toFloatOrNull(width);
+    const len = toFloatOrNull(length);
+    const wid = toFloatOrNull(width);
 
-  if (len == null || !(len > 0)) return false;
-  if (wid == null || !(wid > 0)) return false;
+    if (len == null || !(len > 0)) return false;
+    if (wid == null || !(wid > 0)) return false;
 
-  return true;
-}, [saving, name, model, length, width]);
+    return true;
+  }, [saving, name, model, length, width]);
 
   if (loadingBoat) {
     return (
@@ -335,6 +467,53 @@ const canSave = useMemo(() => {
             </View>
           ) : null}
 
+          {/* Boat image */}
+          <View onLayout={setFieldY("boatImage")}>
+            <Text style={styles.imageLabel}>Billede af båden (valgfrit)</Text>
+
+            <TouchableOpacity
+              style={styles.imagePreviewCard}
+              onPress={onSelectBoatImage}
+              disabled={saving}
+              activeOpacity={0.9}
+            >
+              <BoatImage
+                value={displayedImageValue}
+                imageStyle={styles.boatImage}
+                placeholderStyle={styles.boatImagePlaceholder}
+                placeholderText="Tryk for at tilføje et billede"
+              />
+            </TouchableOpacity>
+
+            <View style={styles.imageActionsRow}>
+              <TouchableOpacity
+                style={styles.imageActionBtn}
+                onPress={onSelectBoatImage}
+                disabled={saving}
+                activeOpacity={0.9}
+              >
+                <Text style={styles.imageActionBtnText}>
+                  {displayedImageValue ? "Skift billede" : "Vælg billede"}
+                </Text>
+              </TouchableOpacity>
+
+              {(displayedImageValue || (existingImagePath && !removeImagePending)) && (
+                <TouchableOpacity
+                  style={[styles.imageActionBtn, styles.imageActionDanger]}
+                  onPress={onRemoveBoatImage}
+                  disabled={saving}
+                  activeOpacity={0.9}
+                >
+                  <Text style={[styles.imageActionBtnText, styles.imageActionDangerText]}>Fjern billede</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {removeImagePending ? (
+              <Text style={styles.imagePendingRemove}>Billedet fjernes, når du gemmer båden.</Text>
+            ) : null}
+          </View>
+
           {/* Name */}
           <View onLayout={setFieldY("name")}>
             <TextInput
@@ -354,22 +533,21 @@ const canSave = useMemo(() => {
           </View>
 
           <View onLayout={setFieldY("model")}>
-  <TextInput
-    style={[styles.input, showError("model") ? styles.inputError : null]}
-    placeholder="Model *"
-    placeholderTextColor="#9CA3AF"
-    value={model}
-    onChangeText={setModel}
-    onBlur={() => {
-      markTouched("model");
-      validate();
-    }}
-    editable={!saving}
-    returnKeyType="next"
-  />
-  {showError("model") ? <Text style={styles.errorText}>{errors.model}</Text> : null}
-</View>
-
+            <TextInput
+              style={[styles.input, showError("model") ? styles.inputError : null]}
+              placeholder="Model *"
+              placeholderTextColor="#9CA3AF"
+              value={model}
+              onChangeText={setModel}
+              onBlur={() => {
+                markTouched("model");
+                validate();
+              }}
+              editable={!saving}
+              returnKeyType="next"
+            />
+            {showError("model") ? <Text style={styles.errorText}>{errors.model}</Text> : null}
+          </View>
 
           {/* Type */}
           <View onLayout={setFieldY("type")}>

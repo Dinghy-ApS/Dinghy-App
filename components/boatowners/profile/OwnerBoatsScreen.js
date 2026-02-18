@@ -6,6 +6,7 @@ import { useFocusEffect } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import { getBoats, deleteBoat } from "../../../services/boatsService";
+import BoatImage from "../../shared/boats/BoatImage";
 import styles, { colors } from "../../../styles/boatowners/profile/ownerBoatsStyles";
 
 function typeLabel(t) {
@@ -135,17 +136,28 @@ export default function OwnerBoatsScreen({ navigation }) {
                 onPress={() => onEdit(item.id)}
                 style={({ pressed }) => [styles.boatCard, pressed && styles.boatCardPressed]}
               >
-                <View style={styles.boatTopRow}>
-                  <Text style={styles.boatName} numberOfLines={1}>
-                    {item?.name || "Uden navn"}
-                  </Text>
+                <View style={styles.boatHeaderRow}>
+                  <BoatImage
+                    value={item?.image_path}
+                    imageStyle={styles.boatThumb}
+                    placeholderStyle={styles.boatThumbPlaceholder}
+                    placeholderText="Ingen"
+                  />
 
-                  <View style={styles.pill}>
-                    <Text style={styles.pillText}>{typeLabel(item?.type)}</Text>
+                  <View style={styles.boatHeaderTextWrap}>
+                    <View style={styles.boatTopRow}>
+                      <Text style={styles.boatName} numberOfLines={1}>
+                        {item?.name || "Uden navn"}
+                      </Text>
+
+                      <View style={styles.pill}>
+                        <Text style={styles.pillText}>{typeLabel(item?.type)}</Text>
+                      </View>
+                    </View>
+
+                    {!!item?.model && <Text style={styles.boatMeta}>Model: {item.model}</Text>}
                   </View>
                 </View>
-
-                {!!item?.model && <Text style={styles.boatMeta}>Model: {item.model}</Text>}
 
                 <View style={styles.actionsRow}>
                   <Pressable onPress={() => onEdit(item.id)} style={styles.actionBtn}>

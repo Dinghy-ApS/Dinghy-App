@@ -171,6 +171,7 @@ serve(async (req) => {
     // 2) Storage cleanup
     const BUCKETS_TO_CLEAN: Array<{ bucket: string; prefix: string }> = [
       { bucket: "avatars", prefix: uid }, // matcher `${uid}/avatar.jpg`
+      { bucket: "boats", prefix: uid }, // matcher `${uid}/<timestamp>_<rand>.jpg`
       // tilføj flere hvis nødvendigt:
       // { bucket: "jobImages", prefix: "<requestId>" }
     ];
