@@ -56,6 +56,14 @@ function statusLabelDa(status) {
   return s ? s.replaceAll("_", " ") : "";
 }
 
+function statusIconName(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "in_progress") return "time-outline";
+  if (s === "completed" || s === "paid") return "checkmark-done-outline";
+  if (s === "assigned" || s === "accepted" || s === "booked") return "briefcase-outline";
+  return "ellipse-outline";
+}
+
 // ✅ “Mine opgaver” skal kun vise aktive jobs
 const ACTIVE_STATUSES = new Set(["assigned", "accepted", "booked", "in_progress"]);
 
@@ -145,6 +153,8 @@ export default function AssignedJobsScreen({ navigation }) {
         const place = j?.locationParsed?.label
           ? shortLocationLabel(j.locationParsed.label)
           : "";
+        const ownerDeliversBoat = Boolean(j?.owner_delivers_boat ?? j?.ownerDeliversBoat);
+        const ownerDeliveryDistanceKm = Number(j?.owner_delivery_distance_km ?? j?.ownerDeliveryDistanceKm);
 
         const accepted =
           toFiniteOrNull(j.accepted_price) ??
@@ -161,19 +171,36 @@ export default function AssignedJobsScreen({ navigation }) {
 
         const statusLabel = statusLabelDa(j.status);
 
-        const metaBits = [];
-        if (place) metaBits.push(place);
-        if (statusLabel) metaBits.push(`Status: ${statusLabel}`);
-        if (j.deadlineLabel) metaBits.push(`Deadline: ${j.deadlineLabel}`);
+        const infoRows = [];
+        if (place) infoRows.push({ key: "place", icon: "location-outline", label: place });
+        if (statusLabel) {
+          infoRows.push({
+            key: "status",
+            icon: statusIconName(j.status),
+            label: `Status: ${statusLabel}`,
+          });
+        }
+        if (j.deadlineLabel) infoRows.push({ key: "deadline", icon: "calendar-outline", label: `Deadline: ${j.deadlineLabel}` });
 
-        const boatName = j?.boat?.name ? String(j.boat.name) : "";
-        if (boatName) metaBits.push(`Båd: ${boatName}`);
+        const transportLabel = ownerDeliversBoat
+          ? "Bådejer afleverer"
+          : "Mekaniker kommer";
+        const transportHint =
+          ownerDeliversBoat && Number.isFinite(ownerDeliveryDistanceKm) && ownerDeliveryDistanceKm > 0
+            ? `Aflevering op til ${Math.round(ownerDeliveryDistanceKm)} km`
+            : ownerDeliversBoat
+            ? "Aflevering efter aftale"
+            : "Arbejde ved bådens lokation";
 
         return {
           ...j,
           priceLabel,
           statusLabel,
-          meta: metaBits.filter(Boolean).join(" • "),
+          meta: infoRows.map((x) => x.label).filter(Boolean).join(" • "),
+          infoRows,
+          transportLabel,
+          transportHint,
+          transportMode: ownerDeliversBoat ? "owner_delivers" : "mechanic_comes",
           desc: j.description || "",
           rootId: rootIdFromServiceType(j.service_type),
         };

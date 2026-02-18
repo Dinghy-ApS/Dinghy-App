@@ -1,5 +1,5 @@
 // components/shared/requests/JobDetails/JobDetailView.js
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -38,18 +38,80 @@ function bidStatusLabel(s) {
 function bidDeliveryInfo(bid) {
   const lat = Number(bid?.delivery_location_lat ?? bid?.deliveryLocationLat ?? bid?.delivery_location?.lat);
   const lng = Number(bid?.delivery_location_lng ?? bid?.deliveryLocationLng ?? bid?.delivery_location?.lng);
-  const label = String(
+  const rawLabel = String(
     bid?.delivery_location_label ?? bid?.deliveryLocationLabel ?? bid?.delivery_location?.label ?? ""
   ).trim();
+  const compactLabel = formatDetailAddress(rawLabel);
   const distanceKm = Number(bid?.delivery_distance_km ?? bid?.deliveryDistanceKm);
 
   return {
     hasCoords: Number.isFinite(lat) && Number.isFinite(lng),
     lat: Number.isFinite(lat) ? lat : null,
     lng: Number.isFinite(lng) ? lng : null,
-    label: label || "",
+    label: compactLabel || rawLabel || "",
     distanceKm: Number.isFinite(distanceKm) ? distanceKm : null,
   };
+}
+
+const DESCRIPTION_COLLAPSED_LINES = 5;
+
+function looksLikePostalToken(token) {
+  return /^\d{4}$/.test(String(token || "").trim());
+}
+
+function normalizeAddressTokens(label) {
+  return String(label || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+function dedupeCaseInsensitive(tokens) {
+  const out = [];
+  const seen = new Set();
+  for (const token of tokens) {
+    const key = String(token || "").trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(String(token).trim());
+  }
+  return out;
+}
+
+function formatDetailAddress(label) {
+  const tokensRaw = normalizeAddressTokens(label);
+  if (!tokensRaw.length) return "";
+
+  const tokens = dedupeCaseInsensitive(tokensRaw);
+  const postalIdxCombined = tokens.findIndex((t) => /^\d{4}\s+.+/.test(t));
+  const postalIdx =
+    postalIdxCombined >= 0 ? postalIdxCombined : tokens.findIndex((t) => looksLikePostalToken(t));
+
+  let streetLine = "";
+  let cityLine = "";
+
+  if (postalIdxCombined >= 0) {
+    const combined = tokens[postalIdxCombined];
+    const match = String(combined).match(/^(\d{4})\s+(.+)$/);
+    if (match) cityLine = `${match[1]} ${match[2]}`.trim();
+  } else if (postalIdx >= 0) {
+    const post = tokens[postalIdx];
+    const city = tokens[postalIdx + 1] ? String(tokens[postalIdx + 1]).trim() : "";
+    cityLine = city ? `${post} ${city}` : post;
+  }
+
+  const beforePostal = postalIdx >= 0 ? tokens.slice(0, postalIdx) : tokens.slice(0, 2);
+  const houseNoCandidate = beforePostal.length > 1 ? beforePostal[beforePostal.length - 1] : "";
+  const streetCandidate = beforePostal.length > 1 ? beforePostal[beforePostal.length - 2] : beforePostal[0] || "";
+
+  if (/^\d+[A-Za-z]?$/.test(String(houseNoCandidate).trim()) && streetCandidate) {
+    streetLine = `${streetCandidate} ${houseNoCandidate}`.trim();
+  } else {
+    streetLine = String(beforePostal[0] || "").trim();
+  }
+
+  const compact = [streetLine, cityLine].filter(Boolean).join(", ");
+  return compact || tokens.slice(0, 2).join(", ");
 }
 
 function StarsInline({ rating }) {
@@ -183,6 +245,7 @@ export default function JobDetailView({
 
   const bidList = useMemo(() => (Array.isArray(bids) ? bids : []), [bids]);
   const hasBids = bidList.length > 0;
+  const [descriptionLineCount, setDescriptionLineCount] = useState(0);
 
   const canSeeBids = useMemo(() => {
     return Boolean(P?.canChooseBid || P?.canViewBids || (hasBids && !P?.canBid));
@@ -275,10 +338,19 @@ export default function JobDetailView({
 
   const isProviderView = role === "provider";
   const hideLocationSectionForTransport = Boolean(isProviderView && ownerDeliversBoat);
-  const selectedBidDeliveryLabel = String(bidDeliveryLocation?.label || "").trim();
+  const selectedBidDeliveryLabel = formatDetailAddress(String(bidDeliveryLocation?.label || "").trim());
   const hasSelectedBidDeliveryLocation =
     Number.isFinite(Number(bidDeliveryLocation?.lat)) && Number.isFinite(Number(bidDeliveryLocation?.lng));
   const selectedBidDeliverySummary = selectedBidDeliveryLabel || (hasSelectedBidDeliveryLocation ? "Lokation valgt på kort" : "");
+  const compactLocationLabel = useMemo(
+    () => formatDetailAddress(job?.locationParsed?.label || locationLabel || ""),
+    [job?.locationParsed?.label, locationLabel]
+  );
+  const canToggleDescription = descriptionLineCount > DESCRIPTION_COLLAPSED_LINES;
+
+  useEffect(() => {
+    setDescriptionLineCount(0);
+  }, [descriptionCombinedText]);
 
   useEffect(() => {
     registerScrollToBids?.(() => {
@@ -589,9 +661,9 @@ export default function JobDetailView({
                 {title}
               </Text>
               {!!createdLabel && <Text style={styles.created}>Oprettet: {createdLabel}</Text>}
-              {!!locationLabel && (
+              {!!compactLocationLabel && (
                 <Text style={styles.subtle} numberOfLines={2}>
-                  {locationLabel}
+                  {compactLocationLabel}
                 </Text>
               )}
             </View>
@@ -696,13 +768,30 @@ export default function JobDetailView({
                   <Text style={styles.sectionTitle}>Beskrivelse</Text>
                 </View>
 
-                <Text style={styles.sectionText} numberOfLines={descExpanded ? 0 : 5}>
+                <View pointerEvents="none" style={styles.descriptionMeasureWrap}>
+                  <Text
+                    style={styles.sectionText}
+                    onTextLayout={(e) => {
+                      const count = Array.isArray(e?.nativeEvent?.lines) ? e.nativeEvent.lines.length : 0;
+                      if (count !== descriptionLineCount) setDescriptionLineCount(count);
+                    }}
+                  >
+                    {descriptionCombinedText}
+                  </Text>
+                </View>
+
+                <Text
+                  style={styles.sectionText}
+                  numberOfLines={descExpanded ? 0 : DESCRIPTION_COLLAPSED_LINES}
+                >
                   {descriptionCombinedText}
                 </Text>
 
-                <TouchableOpacity onPress={toggleDesc} activeOpacity={0.85} style={styles.linkBtn}>
-                  <Text style={styles.linkBtnText}>{descExpanded ? "Vis mindre" : "Vis mere"}</Text>
-                </TouchableOpacity>
+                {canToggleDescription ? (
+                  <TouchableOpacity onPress={toggleDesc} activeOpacity={0.85} style={styles.linkBtn}>
+                    <Text style={styles.linkBtnText}>{descExpanded ? "Vis mindre" : "Vis mere"}</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             </>
           )}
@@ -747,7 +836,7 @@ export default function JobDetailView({
                   <Text style={styles.sectionTitle}>Her skal du være</Text>
                 </View>
 
-                {!!job.locationParsed.label && <Text style={styles.sectionText}>{job.locationParsed.label}</Text>}
+                {!!compactLocationLabel && <Text style={styles.sectionText}>{compactLocationLabel}</Text>}
 
                 <View style={styles.mapCard}>
                   <MapView

@@ -175,6 +175,13 @@ export default StyleSheet.create({
   sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 16, fontWeight: "900", color: TEXT },
   sectionText: { marginTop: 8, color: "#374151", lineHeight: 20 },
+  descriptionMeasureWrap: {
+    position: "absolute",
+    opacity: 0,
+    left: 0,
+    right: 0,
+    zIndex: -1,
+  },
 
   transportCard: {
     marginTop: 10,

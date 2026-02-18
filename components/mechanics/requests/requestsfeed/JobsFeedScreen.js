@@ -387,9 +387,6 @@ export default function JobsFeedScreen({ navigation }) {
         const infoRows = [];
         if (place) infoRows.push({ key: "place", icon: "location-outline", label: place });
         if (j.deadlineLabel) infoRows.push({ key: "deadline", icon: "calendar-outline", label: j.deadlineLabel });
-        const boatName = j?.boat?.name ? String(j.boat.name) : "";
-        if (boatName) infoRows.push({ key: "boat", icon: "boat-outline", label: `Båd: ${boatName}` });
-
         const transportLabel = ownerDeliversBoat
           ? "Bådejer afleverer"
           : "Mekaniker kommer";

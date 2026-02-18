@@ -73,17 +73,77 @@ function bidStatusLabel(s) {
   return "Aktiv";
 }
 
+function looksLikePostalToken(token) {
+  return /^\d{4}$/.test(String(token || "").trim());
+}
+
+function normalizeAddressTokens(label) {
+  return String(label || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+function dedupeCaseInsensitive(tokens) {
+  const out = [];
+  const seen = new Set();
+  for (const token of tokens) {
+    const key = String(token || "").trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(String(token).trim());
+  }
+  return out;
+}
+
+function formatDetailAddress(label) {
+  const tokensRaw = normalizeAddressTokens(label);
+  if (!tokensRaw.length) return "";
+
+  const tokens = dedupeCaseInsensitive(tokensRaw);
+  const postalIdxCombined = tokens.findIndex((t) => /^\d{4}\s+.+/.test(t));
+  const postalIdx =
+    postalIdxCombined >= 0 ? postalIdxCombined : tokens.findIndex((t) => looksLikePostalToken(t));
+
+  let streetLine = "";
+  let cityLine = "";
+
+  if (postalIdxCombined >= 0) {
+    const combined = tokens[postalIdxCombined];
+    const match = String(combined).match(/^(\d{4})\s+(.+)$/);
+    if (match) cityLine = `${match[1]} ${match[2]}`.trim();
+  } else if (postalIdx >= 0) {
+    const post = tokens[postalIdx];
+    const city = tokens[postalIdx + 1] ? String(tokens[postalIdx + 1]).trim() : "";
+    cityLine = city ? `${post} ${city}` : post;
+  }
+
+  const beforePostal = postalIdx >= 0 ? tokens.slice(0, postalIdx) : tokens.slice(0, 2);
+  const houseNoCandidate = beforePostal.length > 1 ? beforePostal[beforePostal.length - 1] : "";
+  const streetCandidate = beforePostal.length > 1 ? beforePostal[beforePostal.length - 2] : beforePostal[0] || "";
+
+  if (/^\d+[A-Za-z]?$/.test(String(houseNoCandidate).trim()) && streetCandidate) {
+    streetLine = `${streetCandidate} ${houseNoCandidate}`.trim();
+  } else {
+    streetLine = String(beforePostal[0] || "").trim();
+  }
+
+  const compact = [streetLine, cityLine].filter(Boolean).join(", ");
+  return compact || tokens.slice(0, 2).join(", ");
+}
+
 function bidDeliveryInfo(bid) {
   const lat = Number(bid?.delivery_location_lat ?? bid?.deliveryLocationLat ?? bid?.delivery_location?.lat);
   const lng = Number(bid?.delivery_location_lng ?? bid?.deliveryLocationLng ?? bid?.delivery_location?.lng);
-  const label = String(
+  const rawLabel = String(
     bid?.delivery_location_label ?? bid?.deliveryLocationLabel ?? bid?.delivery_location?.label ?? ""
   ).trim();
+  const compactLabel = formatDetailAddress(rawLabel);
   const distanceKm = Number(bid?.delivery_distance_km ?? bid?.deliveryDistanceKm);
 
   return {
     hasCoords: Number.isFinite(lat) && Number.isFinite(lng),
-    label: label || "",
+    label: compactLabel || rawLabel || "",
     distanceKm: Number.isFinite(distanceKm) ? distanceKm : null,
   };
 }
