@@ -12,15 +12,16 @@ export default StyleSheet.create({
 
   scrollContent: {
     flexGrow: 1,
-    justifyContent: "center",
+    justifyContent: "flex-start",
     paddingHorizontal: 14,
-    paddingVertical: 16,
+    paddingTop: 2,
+    paddingBottom: 16,
   },
 
   // ✅ når keyboard er åbent: undgå at content bliver skubbet ALT for langt op
   scrollContentKeyboard: {
     justifyContent: "flex-start",
-    paddingTop: 14,
+    paddingTop: 0,
     paddingBottom: 24,
   },
 
@@ -29,13 +30,21 @@ export default StyleSheet.create({
     maxWidth: MAX_WIDTH,
     alignSelf: "center",
     alignItems: "center",
+    marginTop: -38,
+  },
+  layoutKeyboard: {
+    marginTop: -96,
   },
   logoSurface: {
     width: "100%",
     backgroundColor: "transparent",
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginBottom: 2,
+    paddingVertical: 0,
+    marginBottom: -22,
+  },
+  logoSurfaceKeyboard: {
+    paddingVertical: 0,
+    marginBottom: -30,
   },
   logoHeroSingle: {
     width: "100%",
@@ -49,9 +58,14 @@ export default StyleSheet.create({
     backgroundColor: "transparent",
     borderRadius: 0,
     paddingHorizontal: 18,
-    paddingTop: 10,
+    paddingTop: 0,
     paddingBottom: 20,
     borderWidth: 0,
+    marginTop: -10,
+  },
+  formCardKeyboard: {
+    paddingTop: 0,
+    marginTop: -18,
   },
   card: {
     width: "100%",

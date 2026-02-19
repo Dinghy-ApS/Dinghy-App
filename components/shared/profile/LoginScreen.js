@@ -84,8 +84,8 @@ export default function LoginScreen({ navigation, route }) {
   }, [insets.top]);
 
   const heroHeight = useMemo(() => {
-    const h = Math.round(height * 0.38);
-    return Math.max(180, Math.min(300, h));
+    const h = Math.round(height * 0.32);
+    return Math.max(150, Math.min(240, h));
   }, [height]);
 
   useEffect(() => {
@@ -265,16 +265,16 @@ const handleAppleLogin = async () => {
           showsVerticalScrollIndicator={false}
           contentInsetAdjustmentBehavior="always"
         >
-          <View style={styles.layout}>
-            <View style={styles.logoSurface}>
+          <View style={[styles.layout, keyboardOpen && styles.layoutKeyboard]}>
+            <View style={[styles.logoSurface, keyboardOpen && styles.logoSurfaceKeyboard]}>
               <Image
                 source={require("../../../assets/Dinghy-logo1.png")}
-                style={[styles.logoHeroSingle, { height: keyboardOpen ? 88 : heroHeight }]}
+                style={[styles.logoHeroSingle, { height: keyboardOpen ? 44 : heroHeight }]}
               />
             </View>
 
-            <View style={styles.formCard}>
-              <Text style={styles.headerTitle}>Velkommen tilbage</Text>
+            <View style={[styles.formCard, keyboardOpen && styles.formCardKeyboard]}>
+              <Text style={styles.headerTitle}>Velkommen til Dinghy</Text>
               <Text style={styles.headerSubtitle}>Log ind for at fortsætte i Dinghy</Text>
 
               {/* ✅ Social login (kun Apple nu) */}
