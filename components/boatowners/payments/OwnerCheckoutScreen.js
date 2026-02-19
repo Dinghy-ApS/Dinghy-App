@@ -96,7 +96,7 @@ export default function OwnerCheckoutScreen() {
 
       const { error } = await initPaymentSheet({
         paymentIntentClientSecret: secret,
-        merchantDisplayName: "HarborHub (TEST)",
+        merchantDisplayName: "Dinghy (TEST)",
         allowsDelayedPaymentMethods: false,
       });
 

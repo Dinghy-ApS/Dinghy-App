@@ -118,7 +118,7 @@ export default function VerifyEmailScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.card}>
-          <Image source={require("../../../assets/logo.png")} style={[styles.logoImage, local.logo]} />
+          <Image source={require("../../../assets/Dinghy-logo1.png")} style={[styles.logoImage, local.logo]} />
 
           <Text style={local.title}>Bekræft din e-mail</Text>
           <Text style={local.body}>
@@ -173,8 +173,8 @@ const local = StyleSheet.create({
     justifyContent: "center",
   },
   logo: {
-    width: 180,
-    height: 180,
+    width: 260,
+    height: 173,
   },
   title: {
     width: "100%",

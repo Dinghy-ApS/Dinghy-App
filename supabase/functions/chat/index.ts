@@ -232,7 +232,7 @@ serve(async (req) => {
       .map((m: any) => ({ role: (m.role as Role) ?? "user", content: String(m.content ?? "") }))
       .filter((m) => m.role === "user" || m.role === "assistant");
 
-    // HarborHub context (best effort)
+    // Dinghy context (best effort)
     const boatsRes = await supabase
       .from("boats")
       .select("id,name,type,brand,model,year,length,created_at")
@@ -259,7 +259,7 @@ serve(async (req) => {
     const system: ChatMessage = {
       role: "system",
       content: [
-        "Du er HarborHub-assistenten.",
+        "Du er Dinghy-assistenten.",
         "Svar kort og på dansk.",
         "Hvis der mangler info, så stil et opklarende spørgsmål.",
         "Hvis brugeren spørger om priser, giv realistiske intervaller og forklar hvad prisen afhænger af.",

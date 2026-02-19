@@ -65,7 +65,7 @@ export default function RequestMediaCarousel({
   media,
   imageStyle,
   placeholderStyle,
-  placeholderText = "HarborHub",
+  placeholderText = "Dinghy",
   hideWhenEmpty = false,
   onPressMedia,
 }) {

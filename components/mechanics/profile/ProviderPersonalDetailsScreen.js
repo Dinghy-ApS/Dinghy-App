@@ -132,7 +132,7 @@ export default function ProviderPersonalDetailsScreen() {
           <Text style={styles.header} numberOfLines={1}>
             Profiloplysninger
           </Text>
-          <Text style={styles.subHeader}>Dine kontaktoplysninger på HarborHub</Text>
+          <Text style={styles.subHeader}>Dine kontaktoplysninger på Dinghy</Text>
         </View>
       </View>
 

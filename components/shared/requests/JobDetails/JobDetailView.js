@@ -584,7 +584,7 @@ export default function JobDetailView({
             imageStyle={styles.coverImage}
             placeholderStyle={styles.coverPlaceholder}
             hideWhenEmpty={false}
-            placeholderText="HarborHub"
+            placeholderText="Dinghy"
             onPressMedia={onOpenMedia}
           />
 

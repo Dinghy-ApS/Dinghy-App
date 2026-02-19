@@ -2,18 +2,18 @@
 require("dotenv").config();
 
 module.exports = {
-  name: "HarborHub",
+  name: "Dinghy",
   slug: "harborhub",
   scheme: "harborhub",
   owner: "harborhub",
   version: "1.0.0",
   orientation: "portrait",
   userInterfaceStyle: "light",
-  icon: "./assets/logo.png",
+  icon: "./assets/Dinghy-logo1.png",
   splash: {
-    image: "./assets/logo.png",
+    image: "./assets/Dinghy-logo1.png",
     resizeMode: "contain",
-    backgroundColor: "#ffffff",
+    backgroundColor: "#55A6D5",
   },
   assetBundlePatterns: ["**/*"],
 
@@ -24,7 +24,7 @@ module.exports = {
     usesAppleSignIn: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        "HarborHub bruger din placering til at sætte opgavens position.",
+        "Dinghy bruger din placering til at sætte opgavens position.",
       UIBackgroundModes: ["remote-notification", "remote-notification"],
       ITSAppUsesNonExemptEncryption: false,
     },
@@ -39,18 +39,18 @@ module.exports = {
       "POST_NOTIFICATIONS",
     ],
     adaptiveIcon: {
-      foregroundImage: "./assets/logo.png",
-      backgroundColor: "#FFFFFF",
+      foregroundImage: "./assets/Dinghy-logo1.png",
+      backgroundColor: "#55A6D5",
     },
   },
 
   notification: {
-    icon: "./assets/logo.png",
+    icon: "./assets/Dinghy-logo1.png",
     color: "#0B6EEF",
   },
 
   web: {
-    favicon: "./assets/logo.png",
+    favicon: "./assets/Dinghy-logo1.png",
   },
 
   plugins: [

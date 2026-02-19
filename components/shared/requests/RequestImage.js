@@ -40,7 +40,7 @@ export default function RequestImage({
   value,
   imageStyle,
   placeholderStyle,
-  placeholderText = "HarborHub",
+  placeholderText = "Dinghy",
   resizeMode = "cover",
 }) {
   const raw = useMemo(() => (value ? String(value).trim() : ""), [value]);

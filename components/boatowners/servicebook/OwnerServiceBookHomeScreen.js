@@ -83,7 +83,7 @@ export default function OwnerServiceBookHomeScreen({ navigation }) {
         <View style={styles.emptyWrap}>
           <Text style={styles.emptyTitle}>Ingen både endnu</Text>
           <Text style={styles.emptySub}>
-            Når du tilføjer en båd, kan HarborHub automatisk bygge din digitale servicebog.
+            Når du tilføjer en båd, kan Dinghy automatisk bygge din digitale servicebog.
           </Text>
 
           <Pressable

@@ -68,7 +68,7 @@ export default function MechanicPortfolioListScreen() {
           value={item?.image_url || item?.media?.[0]?.path || null}
           imageStyle={S.thumb}
           placeholderStyle={S.thumbPlaceholder}
-          placeholderText="HarborHub"
+          placeholderText="Dinghy"
         />
       </View>
 

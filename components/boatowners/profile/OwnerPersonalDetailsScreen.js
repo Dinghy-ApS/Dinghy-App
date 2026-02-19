@@ -115,7 +115,7 @@ export default function OwnerPersonalDetailsScreen() {
           <Text style={styles.header} numberOfLines={1}>
             Personlige detaljer
           </Text>
-          <Text style={styles.subHeader}>Dine kontaktoplysninger på HarborHub</Text>
+          <Text style={styles.subHeader}>Dine kontaktoplysninger på Dinghy</Text>
         </View>
       </View>
 

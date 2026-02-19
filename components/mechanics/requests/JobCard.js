@@ -25,7 +25,7 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
             value={imgValue}
             imageStyle={styles.tileImage}
             placeholderStyle={styles.tileImagePlaceholder}
-            placeholderText="HarborHub"
+            placeholderText="Dinghy"
           />
 
           {!!transportLabel && (

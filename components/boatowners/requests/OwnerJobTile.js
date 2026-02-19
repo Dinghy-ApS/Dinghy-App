@@ -61,7 +61,7 @@ export default function OwnerJobTile({
           value={job.__imageUrl || null}
           imageStyle={styles.tileImage}
           placeholderStyle={styles.tileImagePlaceholder}
-          placeholderText="HarborHub"
+          placeholderText="Dinghy"
         />
 
         {/* Status chip */}

@@ -17,7 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { colors as chatColors } from "../../../styles/boatowners/profile/chatBotStyles";
 
-const SYS_MSG = "Hej! Jeg er din HarborHub-hjælper. Hvad kan jeg hjælpe med?";
+const SYS_MSG = "Hej! Jeg er din Dinghy-hjælper. Hvad kan jeg hjælpe med?";
 
 async function pickInvokeErrorMessage(err) {
   if (!err) return "Ukendt fejl";

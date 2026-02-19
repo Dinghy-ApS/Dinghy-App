@@ -245,7 +245,7 @@ serve(async (req) => {
 
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
     const RESEND_FROM =
-      Deno.env.get("RESEND_FROM") ?? "HarborHub <support@harborhub.me>";
+      Deno.env.get("RESEND_FROM") ?? "Dinghy <support@harborhub.me>";
 
     if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !RESEND_API_KEY) {
       return json(500, {
@@ -389,7 +389,7 @@ serve(async (req) => {
         Authorization: `Bearer ${RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        from: RESEND_FROM, // ✅ VERIFIED: HarborHub <support@harborhub.me>
+        from: RESEND_FROM, // ✅ VERIFIED: Dinghy <support@harborhub.me>
         to: [owner.email],
         subject,
         html,

@@ -943,7 +943,7 @@ export default function EditRequestScreen({ navigation, route }) {
                               value={m.path}
                               imageStyle={styles.thumb}
                               placeholderStyle={styles.thumbPlaceholder}
-                              placeholderText="HarborHub"
+                              placeholderText="Dinghy"
                             />
                           )
                         ) : (

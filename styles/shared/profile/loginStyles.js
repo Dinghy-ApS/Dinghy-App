@@ -6,46 +6,96 @@ const MAX_WIDTH = 420;
 export default StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#fff",
+    backgroundColor: "#FFFFFF",
   },
 
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 24,
+    paddingHorizontal: 14,
+    paddingVertical: 16,
   },
 
   // ✅ når keyboard er åbent: undgå at content bliver skubbet ALT for langt op
   scrollContentKeyboard: {
     justifyContent: "flex-start",
-    paddingTop: 18,
+    paddingTop: 14,
     paddingBottom: 24,
   },
 
-  card: {
+  layout: {
     width: "100%",
     maxWidth: MAX_WIDTH,
     alignSelf: "center",
     alignItems: "center",
   },
-
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: "#0B1220",
-    marginBottom: 18,
-    textAlign: "center",
+  logoSurface: {
+    width: "100%",
+    backgroundColor: "transparent",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 2,
+  },
+  logoHeroSingle: {
+    width: "100%",
+    resizeMode: "contain",
+    borderRadius: 16,
   },
 
-  logoImage: {
-    resizeMode: "contain",
-    marginBottom: 18,
+  formCard: {
+    width: "100%",
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: 0,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 20,
+    borderWidth: 0,
+  },
+  card: {
+    width: "100%",
+    maxWidth: MAX_WIDTH,
+    alignSelf: "center",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 22,
+    paddingBottom: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.76)",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#0B1220",
+        shadowOpacity: 0.2,
+        shadowRadius: 20,
+        shadowOffset: { width: 0, height: 10 },
+      },
+      android: {
+        elevation: 8,
+      },
+      default: {},
+    }),
+  },
+
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#0B1220",
+    marginBottom: 4,
+    textAlign: "center",
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: "#5B6775",
+    fontWeight: "600",
+    textAlign: "center",
+    marginBottom: 14,
   },
 
   socialContainer: {
     width: "100%",
-    marginBottom: 14,
+    marginBottom: 12,
   },
 
   appleWrap: {
@@ -93,15 +143,15 @@ export default StyleSheet.create({
     marginHorizontal: 10,
     fontSize: 12,
     color: "#6B7280",
-    fontWeight: "600",
+    fontWeight: "700",
     textTransform: "lowercase",
   },
 
   input: {
     width: "100%",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#fff",
+    borderColor: "#D6E2EE",
+    backgroundColor: "#FFFFFF",
     paddingHorizontal: 14,
     paddingVertical: Platform.OS === "ios" ? 14 : 12,
     borderRadius: 14,
@@ -116,7 +166,7 @@ export default StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#0B6EEF",
+    backgroundColor: "#0B5FA5",
     marginTop: 6,
   },
 
@@ -131,7 +181,7 @@ export default StyleSheet.create({
   },
 
   linkText: {
-    color: "#0B6EEF",
+    color: "#0B5FA5",
     fontWeight: "700",
     textAlign: "center",
   },

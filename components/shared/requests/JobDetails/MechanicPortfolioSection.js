@@ -46,7 +46,7 @@ export default function MechanicPortfolioSection({ items = [], loading = false, 
                 value={it?.image_url || it?.media?.[0]?.path || null}
                 imageStyle={S.thumb}
                 placeholderStyle={S.thumbPlaceholder}
-                placeholderText="HarborHub"
+                placeholderText="Dinghy"
               />
             </View>
 

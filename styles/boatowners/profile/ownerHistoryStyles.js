@@ -7,7 +7,7 @@ const C = {
   border: "#D9E6F6",
   text: "#0B1220",
   muted: "#667085",
-  primary: "#0B5FA5",      // HarborHub blå
+  primary: "#0B5FA5",      // Dinghy blå
   primaryDark: "#094C85",
   navy: "#0E223A",         // sekundær knap
 };
