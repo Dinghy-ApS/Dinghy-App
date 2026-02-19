@@ -2,6 +2,7 @@
 import { StyleSheet, Platform } from "react-native";
 
 const MAX_WIDTH = 420;
+const BRAND_BLUE = "#2FA3E8";
 
 export default StyleSheet.create({
   screen: {
@@ -166,7 +167,7 @@ export default StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#0B5FA5",
+    backgroundColor: BRAND_BLUE,
     marginTop: 6,
   },
 
@@ -181,7 +182,7 @@ export default StyleSheet.create({
   },
 
   linkText: {
-    color: "#0B5FA5",
+    color: BRAND_BLUE,
     fontWeight: "700",
     textAlign: "center",
   },
