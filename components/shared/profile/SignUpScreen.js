@@ -19,7 +19,11 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
 
-import { signUpUser, isOwnerEmailVerificationRequired } from "../../../services/authService";
+import {
+  signUpUser,
+  isOwnerEmailVerificationRequired,
+  isProviderEmailVerificationRequired,
+} from "../../../services/authService";
 import styles from "../../../styles/shared/profile/signUpStyles";
 
 // ✅ RIGTIG import (named export)
@@ -48,6 +52,10 @@ export default function SignUpScreen({ navigation }) {
   );
   const requireOwnerEmailVerification = useMemo(
     () => isOwnerEmailVerificationRequired(),
+    []
+  );
+  const requireProviderEmailVerification = useMemo(
+    () => isProviderEmailVerificationRequired(),
     []
   );
 
@@ -97,12 +105,15 @@ export default function SignUpScreen({ navigation }) {
 
       const signUpData = await signUpUser(cleanEmail, password, cleanName, role, cleanPhone);
       const signedUser = signUpData?.user || signUpData?.session?.user || null;
-      const ownerEmailVerified = !!signedUser?.email_confirmed_at;
+      const emailVerified = !!signedUser?.email_confirmed_at;
+      const requiresEmailVerification =
+        (role === "owner" && requireOwnerEmailVerification) ||
+        (role === "provider" && requireProviderEmailVerification);
 
-      if (role === "owner" && requireOwnerEmailVerification && !ownerEmailVerified) {
+      if (requiresEmailVerification && !emailVerified) {
         await AsyncStorage.setItem(PENDING_VERIFY_EMAIL_KEY, cleanEmail);
         Keyboard.dismiss();
-        navigation.replace("VerifyEmail", { email: cleanEmail, role: "owner" });
+        navigation.replace("VerifyEmail", { email: cleanEmail, role });
         return;
       }
 
@@ -116,7 +127,17 @@ export default function SignUpScreen({ navigation }) {
     } finally {
       setLoading(false);
     }
-  }, [validate, email, password, name, role, phone, navigation, requireOwnerEmailVerification]);
+  }, [
+    validate,
+    email,
+    password,
+    name,
+    role,
+    phone,
+    navigation,
+    requireOwnerEmailVerification,
+    requireProviderEmailVerification,
+  ]);
 
   return (
     <SafeAreaView style={styles.safe}>

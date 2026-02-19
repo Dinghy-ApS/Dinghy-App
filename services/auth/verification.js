@@ -18,3 +18,12 @@ export function isOwnerEmailVerificationRequired() {
     "true";
   return toBool(raw);
 }
+
+export function isProviderEmailVerificationRequired() {
+  const extra = Constants.expoConfig?.extra ?? {};
+  const raw =
+    extra.EXPO_PUBLIC_REQUIRE_PROVIDER_EMAIL_VERIFICATION ??
+    process.env.EXPO_PUBLIC_REQUIRE_PROVIDER_EMAIL_VERIFICATION ??
+    "true";
+  return toBool(raw);
+}

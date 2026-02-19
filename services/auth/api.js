@@ -3,6 +3,7 @@ import { supabase } from "../../supabase";
 import { cleanStr, getRedirectTo, throwIfError } from "./helpers";
 import { ensureProfileRow } from "./profiles";
 import Constants from "expo-constants";
+import { isProviderEmailVerificationRequired } from "./verification";
 
 const PROVIDER_SIGNUP_FUNCTION = "auth-provider-signup";
 const PROVIDER_CONFIRM_EMAIL_FUNCTION = "auth-provider-confirm-email";
@@ -69,10 +70,11 @@ export async function signUpUser(email, password, fullName, role, phone) {
 
   const cleanEmail = cleanStr(email);
   const cleanRole = cleanStr(role);
+  const requireProviderEmailVerification = isProviderEmailVerificationRequired();
   if (!cleanEmail) throw new Error("Email mangler.");
   if (!password) throw new Error("Password mangler.");
 
-  if (isProviderRole(cleanRole)) {
+  if (isProviderRole(cleanRole) && !requireProviderEmailVerification) {
     const providerData = await signUpProviderWithoutEmailVerification({
       email: cleanEmail,
       password,
@@ -133,6 +135,7 @@ export async function signUpUser(email, password, fullName, role, phone) {
 
 export async function signIn(email, password) {
   const cleanEmail = cleanStr(email);
+  const requireProviderEmailVerification = isProviderEmailVerificationRequired();
   if (!cleanEmail) throw new Error("Email mangler.");
   if (!password) throw new Error("Password mangler.");
 
@@ -141,7 +144,7 @@ export async function signIn(email, password) {
     password,
   });
 
-  if (error && isEmailNotConfirmedError(error)) {
+  if (!requireProviderEmailVerification && error && isEmailNotConfirmedError(error)) {
     const providerAutoConfirmed = await tryAutoConfirmProviderEmail(cleanEmail);
     if (providerAutoConfirmed) {
       const retry = await supabase.auth.signInWithPassword({

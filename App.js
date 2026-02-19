@@ -18,6 +18,7 @@ import {
   getUserRole,
   logout,
   isOwnerEmailVerificationRequired,
+  isProviderEmailVerificationRequired,
 } from "./services/authService";
 import { setupUserMessageLogging } from "./utils/userMessageLogger";
 import { registerAndUpsertPushToken } from "./services/notifications/push";
@@ -69,6 +70,7 @@ export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState(null);
   const requireOwnerEmailVerification = isOwnerEmailVerificationRequired();
+  const requireProviderEmailVerification = isProviderEmailVerificationRequired();
 
   useEffect(() => {
     let cancelled = false;
@@ -86,7 +88,11 @@ export default function App() {
       const role = normalizeRole(await getUserRole(u.id));
       const emailVerified = !!u?.email_confirmed_at;
 
-      if (requireOwnerEmailVerification && role === "owner" && !emailVerified) {
+      const requiresEmailVerification =
+        (role === "owner" && requireOwnerEmailVerification) ||
+        (role === "provider" && requireProviderEmailVerification);
+
+      if (requiresEmailVerification && !emailVerified) {
         try {
           await logout();
         } catch {
@@ -141,7 +147,7 @@ export default function App() {
       cancelled = true;
       sub?.unsubscribe?.();
     };
-  }, [requireOwnerEmailVerification]);
+  }, [requireOwnerEmailVerification, requireProviderEmailVerification]);
 
   // Registrer push-token globalt, så vi ikke afhænger af at brugeren åbner beskedskærmen.
   useEffect(() => {

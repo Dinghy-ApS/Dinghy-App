@@ -25,6 +25,7 @@ import {
   logout,
   isEmailVerified,
   isOwnerEmailVerificationRequired,
+  isProviderEmailVerificationRequired,
 } from "../../../services/authService";
 import { signInWithAppleNative } from "../../../services/auth/socialAuth";
 
@@ -73,6 +74,10 @@ export default function LoginScreen({ navigation, route }) {
   const PENDING_VERIFY_EMAIL_KEY = "pending_verify_email";
   const requireOwnerEmailVerification = useMemo(
     () => isOwnerEmailVerificationRequired(),
+    []
+  );
+  const requireProviderEmailVerification = useMemo(
+    () => isProviderEmailVerificationRequired(),
     []
   );
 
@@ -196,7 +201,11 @@ export default function LoginScreen({ navigation, route }) {
       const profileRole = u?.id ? await getUserRole(u.id) : null;
       const role = profileRole || (metaRole === "owner" || metaRole === "provider" ? metaRole : null);
 
-      if (requireOwnerEmailVerification && role === "owner" && !isEmailVerified(u)) {
+      const requiresEmailVerification =
+        (role === "owner" && requireOwnerEmailVerification) ||
+        (role === "provider" && requireProviderEmailVerification);
+
+      if (requiresEmailVerification && !isEmailVerified(u)) {
         await AsyncStorage.setItem(PENDING_VERIFY_EMAIL_KEY, cleanEmail);
         try {
           await logout();
@@ -204,10 +213,11 @@ export default function LoginScreen({ navigation, route }) {
           // ignore signout errors; guard is still in app bootstrap
         }
 
+        const roleLabel = role === "provider" ? "mekaniker" : "bådejer";
         Alert.alert(
           "Bekræft din e-mail",
-          "Du skal bekræfte din e-mail, før du kan logge ind som bådejer.",
-          [{ text: "OK", onPress: () => navigation.navigate("VerifyEmail", { email: cleanEmail, role: "owner" }) }]
+          `Du skal bekræfte din e-mail, før du kan logge ind som ${roleLabel}.`,
+          [{ text: "OK", onPress: () => navigation.navigate("VerifyEmail", { email: cleanEmail, role }) }]
         );
         return;
       }
