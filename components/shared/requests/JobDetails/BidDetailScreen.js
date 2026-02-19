@@ -65,6 +65,50 @@ function pickAvatar(row) {
   );
 }
 
+function toNum(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function clampRating(value) {
+  const n = toNum(value);
+  if (n == null) return 0;
+  if (n < 0) return 0;
+  if (n > 5) return 5;
+  return n;
+}
+
+function pickRatingCount(source) {
+  const count =
+    toNum(source?.rating_count) ??
+    toNum(source?.review_count) ??
+    toNum(source?.reviews_count) ??
+    toNum(source?.ratingCount) ??
+    toNum(source?.reviewCount) ??
+    toNum(source?.total_reviews);
+
+  if (count == null || count <= 0) return 0;
+  return Math.round(count);
+}
+
+function pickRatingAverage(source) {
+  const direct =
+    toNum(source?.avg_rating) ??
+    toNum(source?.avgRating) ??
+    toNum(source?.average_rating) ??
+    toNum(source?.rating_average) ??
+    toNum(source?.rating_avg) ??
+    toNum(source?.review_avg) ??
+    toNum(source?.rating);
+
+  if (direct != null && direct > 0) return clampRating(direct);
+
+  const sum = toNum(source?.rating_sum) ?? toNum(source?.review_sum) ?? toNum(source?.reviews_rating_sum) ?? 0;
+  const count = pickRatingCount(source);
+  if (count <= 0) return 0;
+  return clampRating(sum / count);
+}
+
 function bidStatusLabel(s) {
   const st = String(s || "active").toLowerCase();
   if (st === "accepted") return "Accepteret";
@@ -324,8 +368,8 @@ export default function BidDetailScreen() {
         if (!sErr && Array.isArray(summary) && summary[0]) {
           const s0 = summary[0];
           summaryName = s0.company_name || s0.full_name || summaryName;
-          avgRating = Number(s0.avg_rating || 0);
-          reviewCount = Number(s0.rating_count || 0);
+          avgRating = pickRatingAverage(s0);
+          reviewCount = pickRatingCount(s0);
           avatar = pickAvatar(s0) || avatar;
         }
       } catch {
@@ -341,12 +385,55 @@ export default function BidDetailScreen() {
       const provName = provRow?.company_name || null;
       const profName = profRow?.full_name || null;
 
-      const direct = Number(provRow?.rating);
-      const sum = Number(provRow?.rating_sum ?? 0);
-      const cnt = Number(provRow?.rating_count ?? 0);
+      const fallbackAvg = pickRatingAverage(provRow || {});
+      const fallbackCnt = pickRatingCount(provRow || {});
+      const mergedAvg = avgRating || fallbackAvg || 0;
 
-      const fallbackAvg = Number.isFinite(direct) ? direct : cnt > 0 ? sum / cnt : 0;
-      const fallbackCnt = cnt;
+      if (!(mergedAvg > 0)) {
+        try {
+          const { data: ratingAgg, error: aggErr } = await supabase.rpc(
+            "get_provider_rating_aggregates",
+            { p_provider_ids: [pid] }
+          );
+
+          if (!aggErr && Array.isArray(ratingAgg) && ratingAgg[0]) {
+            const a0 = ratingAgg[0];
+            const aggAvg =
+              toNum(a0?.avg_rating) ??
+              toNum(a0?.average_rating) ??
+              toNum(a0?.avgRating) ??
+              toNum(a0?.rating_average);
+            const aggCount = toNum(a0?.rating_count) ?? toNum(a0?.review_count) ?? toNum(a0?.reviewCount);
+
+            if (aggAvg != null && aggAvg > 0) avgRating = clampRating(aggAvg);
+            if (aggCount != null && aggCount > 0) reviewCount = Math.round(aggCount);
+          }
+
+          if (!(avgRating > 0)) {
+            const { data: reviewRows, error: reviewErr } = await supabase
+              .from("reviews")
+              .select("rating")
+              .eq("provider_id", pid);
+
+            if (!reviewErr && Array.isArray(reviewRows) && reviewRows.length) {
+              let sum = 0;
+              let count = 0;
+              for (const row of reviewRows) {
+                const r = toNum(row?.rating);
+                if (r == null || r <= 0) continue;
+                sum += r;
+                count += 1;
+              }
+              if (count > 0) {
+                avgRating = clampRating(sum / count);
+                reviewCount = count;
+              }
+            }
+          }
+        } catch {
+          // ignore review fallback errors
+        }
+      }
 
       setProvider({
         id: pid,

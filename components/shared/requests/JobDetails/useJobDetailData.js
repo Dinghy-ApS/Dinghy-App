@@ -48,6 +48,217 @@ function pickFirstVal(obj, keys = [], fallback = null) {
   return fallback;
 }
 
+function clampRating(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  if (n < 0) return 0;
+  if (n > 5) return 5;
+  return n;
+}
+
+function pickRatingCount(obj) {
+  const count = pickFirstNum(obj, [
+    "rating_count",
+    "review_count",
+    "reviews_count",
+    "ratingCount",
+    "reviewCount",
+    "total_reviews",
+  ]);
+  if (!Number.isFinite(count) || count <= 0) return 0;
+  return Math.round(count);
+}
+
+function pickRatingAverage(obj) {
+  const direct = pickFirstNum(obj, [
+    "avg_rating",
+    "avgRating",
+    "average_rating",
+    "rating_average",
+    "rating_avg",
+    "review_avg",
+    "rating",
+  ]);
+  if (Number.isFinite(direct) && direct > 0) return clampRating(direct);
+
+  const sum = pickFirstNum(obj, ["rating_sum", "review_sum", "reviews_rating_sum"], 0);
+  const cnt = pickRatingCount(obj);
+  if (Number.isFinite(sum) && cnt > 0) return clampRating(sum / cnt);
+  return 0;
+}
+
+function normalizeCoords(latValue, lngValue) {
+  const lat = Number(latValue);
+  const lng = Number(lngValue);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { lat: null, lng: null };
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return { lat: null, lng: null };
+  if (Math.abs(lat) < 0.000001 && Math.abs(lng) < 0.000001) return { lat: null, lng: null };
+  return { lat, lng };
+}
+
+function parseMaybeObject(value) {
+  if (!value) return null;
+  if (typeof value === "object") return value;
+  if (typeof value !== "string") return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function pickGeoCoords(source) {
+  const row = source && typeof source === "object" ? source : {};
+  const geo =
+    parseMaybeObject(row?.geo) ??
+    parseMaybeObject(row?.base_geo) ??
+    parseMaybeObject(row?.baseGeo) ??
+    parseMaybeObject(row?.location);
+  const coordinates = Array.isArray(geo?.coordinates)
+    ? geo.coordinates
+    : Array.isArray(geo?.geometry?.coordinates)
+    ? geo.geometry.coordinates
+    : Array.isArray(geo)
+    ? geo
+    : null;
+
+  const latRaw = pickFirstNum(
+    row,
+    ["base_lat", "home_base_lat", "default_location_lat", "latitude", "lat"],
+    pickFirstNum(geo, ["lat", "latitude", "y"], pickFirstNum(coordinates, [1]))
+  );
+  const lngRaw = pickFirstNum(
+    row,
+    ["base_lng", "home_base_lng", "default_location_lng", "longitude", "lng", "lon"],
+    pickFirstNum(geo, ["lng", "longitude", "lon", "x"], pickFirstNum(coordinates, [0]))
+  );
+
+  return normalizeCoords(latRaw, lngRaw);
+}
+
+async function applyReviewsAggregateFallback(map, providerIds) {
+  const ids = Array.from(new Set((providerIds || []).filter(Boolean).map(String)));
+  if (!ids.length) return map;
+
+  let needsReviewFallback = ids.filter((id) => {
+    const cur = map.get(String(id));
+    if (!cur) return true;
+    return !(Number(cur.avgRating) > 0);
+  });
+
+  if (!needsReviewFallback.length) return map;
+
+  try {
+    const { data: ratingAgg, error: aggErr } = await supabase.rpc("get_provider_rating_aggregates", {
+      p_provider_ids: needsReviewFallback,
+    });
+
+    if (!aggErr && Array.isArray(ratingAgg) && ratingAgg.length) {
+      for (const row of ratingAgg) {
+        const providerId = String(row?.provider_id || "");
+        if (!providerId) continue;
+
+        const avgRating = clampRating(
+          pickFirstNum(row, ["avg_rating", "average_rating", "avgRating", "rating_average"], 0)
+        );
+        const reviewCount = Math.max(
+          0,
+          Math.round(pickFirstNum(row, ["rating_count", "review_count", "reviewCount"], 0))
+        );
+
+        if (!(avgRating > 0) && !(reviewCount > 0)) continue;
+
+        const cur = map.get(providerId) || {
+          id: providerId,
+          name: "Mekaniker",
+          avgRating: 0,
+          reviewCount: 0,
+          avatar: null,
+          lat: null,
+          lng: null,
+          acceptRate: null,
+          responseHours: null,
+          completedJobs: null,
+          lastActiveAt: null,
+        };
+
+        map.set(providerId, {
+          ...cur,
+          avgRating: avgRating > 0 ? avgRating : cur.avgRating || 0,
+          reviewCount: reviewCount > 0 ? reviewCount : cur.reviewCount || 0,
+        });
+      }
+    }
+  } catch {
+    // ignore and continue with direct table fallback
+  }
+
+  needsReviewFallback = needsReviewFallback.filter((id) => {
+    const cur = map.get(String(id));
+    if (!cur) return true;
+    return !(Number(cur.avgRating) > 0);
+  });
+
+  if (!needsReviewFallback.length) return map;
+
+  try {
+    const { data: reviews, error: reviewErr } = await supabase
+      .from("reviews")
+      .select("provider_id,rating")
+      .in("provider_id", needsReviewFallback);
+
+    if (reviewErr) {
+      console.warn("[useJobDetailData] reviews fallback failed:", reviewErr?.message || reviewErr);
+      return map;
+    }
+
+    if (!Array.isArray(reviews) || !reviews.length) return map;
+
+    const aggregate = new Map();
+    for (const row of reviews) {
+      const providerId = String(row?.provider_id || "");
+      if (!providerId) continue;
+      const rating = Number(row?.rating);
+      if (!Number.isFinite(rating) || rating <= 0) continue;
+
+      const prev = aggregate.get(providerId) || { sum: 0, count: 0 };
+      prev.sum += rating;
+      prev.count += 1;
+      aggregate.set(providerId, prev);
+    }
+
+    aggregate.forEach((meta, providerId) => {
+      const cur = map.get(providerId) || {
+        id: providerId,
+        name: "Mekaniker",
+        avgRating: 0,
+        reviewCount: 0,
+        avatar: null,
+        lat: null,
+        lng: null,
+        acceptRate: null,
+        responseHours: null,
+        completedJobs: null,
+        lastActiveAt: null,
+      };
+
+      const avgRating = meta.count > 0 ? clampRating(meta.sum / meta.count) : cur.avgRating || 0;
+      const reviewCount = meta.count > 0 ? meta.count : cur.reviewCount || 0;
+
+      map.set(providerId, {
+        ...cur,
+        avgRating,
+        reviewCount,
+      });
+    });
+  } catch (e) {
+    console.warn("[useJobDetailData] reviews fallback exception:", e?.message || e);
+  }
+
+  return map;
+}
+
 async function fetchProvidersMap(profileIds) {
   const ids = Array.from(new Set((profileIds || []).filter(Boolean).map(String)));
   if (!ids.length) return new Map();
@@ -64,15 +275,18 @@ async function fetchProvidersMap(profileIds) {
       for (const row of data) {
         const id = String(row.profile_id);
         const name = row.company_name || row.full_name || "Mekaniker";
+        const coords = pickGeoCoords(row);
+        const avgRating = pickRatingAverage(row);
+        const reviewCount = pickRatingCount(row);
 
         map.set(id, {
           id,
           name,
-          avgRating: Number(row.avg_rating || 0),
-          reviewCount: Number(row.rating_count || 0),
+          avgRating,
+          reviewCount,
           avatar: pickAvatar(row),
-          lat: pickFirstNum(row, ["base_lat", "home_base_lat", "latitude", "lat"]),
-          lng: pickFirstNum(row, ["base_lng", "home_base_lng", "longitude", "lng", "lon"]),
+          lat: coords.lat,
+          lng: coords.lng,
           acceptRate: pickFirstNum(row, ["accept_rate", "acceptRate"]),
           responseHours: pickFirstNum(row, ["response_hours", "avg_response_hours", "responseHours"]),
           completedJobs: pickFirstNum(row, ["completed_jobs", "jobs_completed"]),
@@ -80,30 +294,52 @@ async function fetchProvidersMap(profileIds) {
         });
       }
 
-      // RPC'en indeholder ofte ikke avatar -> suppler fra providers/profiles hvis muligt
-      const missingAvatarIds = ids.filter((id) => !map.get(id)?.avatar);
-      if (missingAvatarIds.length) {
-        const [{ data: provs }, { data: profs }] = await Promise.all([
-          supabase.from("providers").select("*").in("profile_id", missingAvatarIds),
-          supabase.from("profiles").select("*").in("id", missingAvatarIds),
-        ]);
+      // Suppler/normaliser med providers+profiles (avatar, coords, navn og evt ratings)
+      const [{ data: provs }, { data: profs }] = await Promise.all([
+        supabase.from("providers").select("*").in("profile_id", ids),
+        supabase.from("profiles").select("*").in("id", ids),
+      ]);
 
-        for (const id of missingAvatarIds) {
-          const pr = (provs || []).find((x) => String(x?.profile_id) === String(id));
-          const p = (profs || []).find((x) => String(x?.id) === String(id));
-          if (!pr && !p) continue;
+      for (const id of ids) {
+        const pr = (provs || []).find((x) => String(x?.profile_id) === String(id));
+        const p = (profs || []).find((x) => String(x?.id) === String(id));
+        const coords = pickGeoCoords(pr || p);
+        const providerAvg = pickRatingAverage(pr || {});
+        const providerCount = pickRatingCount(pr || {});
 
-          const cur = map.get(String(id));
-          if (!cur) continue;
+        const cur = map.get(String(id)) || {
+          id: String(id),
+          name: "Mekaniker",
+          avgRating: 0,
+          reviewCount: 0,
+          avatar: null,
+          lat: null,
+          lng: null,
+          acceptRate: null,
+          responseHours: null,
+          completedJobs: null,
+          lastActiveAt: null,
+        };
 
-          map.set(String(id), {
-            ...cur,
-            name: cur.name || pr?.company_name || p?.full_name || "Mekaniker",
-            avatar: cur.avatar || pickAvatar(pr) || pickAvatar(p),
-          });
-        }
+        map.set(String(id), {
+          ...cur,
+          id: String(id),
+          name: cur.name || pr?.company_name || p?.full_name || "Mekaniker",
+          avatar: cur.avatar || pickAvatar(pr) || pickAvatar(p),
+          lat: cur.lat ?? coords.lat ?? null,
+          lng: cur.lng ?? coords.lng ?? null,
+          avgRating: Number(cur.avgRating) > 0 ? cur.avgRating : providerAvg,
+          reviewCount: Number(cur.reviewCount) > 0 ? cur.reviewCount : providerCount,
+          acceptRate: cur.acceptRate ?? pickFirstNum(pr, ["accept_rate", "acceptRate"]),
+          responseHours:
+            cur.responseHours ??
+            pickFirstNum(pr, ["response_hours", "avg_response_hours", "responseHours"]),
+          completedJobs: cur.completedJobs ?? pickFirstNum(pr, ["completed_jobs", "jobs_completed"]),
+          lastActiveAt: cur.lastActiveAt ?? pickFirstVal(pr, ["last_active_at", "updated_at"]),
+        });
       }
 
+      await applyReviewsAggregateFallback(map, ids);
       return map;
     }
   } catch {
@@ -121,13 +357,11 @@ async function fetchProvidersMap(profileIds) {
   for (const id of ids) {
     const prov = (provs || []).find((x) => String(x?.profile_id) === String(id));
     const prof = (profs || []).find((x) => String(x?.id) === String(id));
+    const provCoords = pickGeoCoords(prov);
+    const profCoords = pickGeoCoords(prof);
 
-    const direct = Number(prov?.rating);
-    const sum = Number(prov?.rating_sum ?? 0);
-    const cnt = Number(prov?.rating_count ?? 0);
-
-    const avgRating = Number.isFinite(direct) ? direct : cnt > 0 ? sum / cnt : 0;
-    const reviewCount = cnt;
+    const avgRating = pickRatingAverage(prov || {});
+    const reviewCount = pickRatingCount(prov || {});
 
     const name = prov?.company_name || prof?.full_name || "Mekaniker";
     const avatar = pickAvatar(prov) || pickAvatar(prof);
@@ -138,14 +372,16 @@ async function fetchProvidersMap(profileIds) {
       avgRating,
       reviewCount,
       avatar,
-      lat: pickFirstNum(prov, ["base_lat", "home_base_lat", "latitude", "lat"]),
-      lng: pickFirstNum(prov, ["base_lng", "home_base_lng", "longitude", "lng", "lon"]),
+      lat: provCoords.lat ?? profCoords.lat ?? null,
+      lng: provCoords.lng ?? profCoords.lng ?? null,
       acceptRate: pickFirstNum(prov, ["accept_rate", "acceptRate"]),
       responseHours: pickFirstNum(prov, ["response_hours", "avg_response_hours", "responseHours"]),
       completedJobs: pickFirstNum(prov, ["completed_jobs", "jobs_completed"]),
       lastActiveAt: pickFirstVal(prov, ["last_active_at", "updated_at"]),
     });
   }
+
+  await applyReviewsAggregateFallback(map, ids);
 
   return map;
 }
@@ -214,9 +450,9 @@ export default function useJobDetailData(jobId) {
     const list = Array.isArray(rows) ? rows : [];
     const ids = Array.from(new Set(list.map((b) => b?.provider_id).filter(Boolean).map(String)));
 
-    const missing = ids.filter((id) => !providerCacheRef.current.has(id));
-    if (missing.length) {
-      const map = await fetchProvidersMap(missing);
+    if (ids.length) {
+      // Refresh altid for aktuelle bids, så nye anmeldelser/rating slår igennem med det samme.
+      const map = await fetchProvidersMap(ids);
       map.forEach((v, k) => providerCacheRef.current.set(k, v));
     }
 

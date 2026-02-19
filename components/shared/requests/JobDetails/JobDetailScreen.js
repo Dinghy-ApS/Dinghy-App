@@ -6,10 +6,6 @@ import { useRoute, useNavigation } from "@react-navigation/native";
 import JobDetailView from "./JobDetailView";
 import useJobDetailData from "./useJobDetailData";
 import { computeViewerRole, derivePermissions, getPrimaryCta, getProviderId } from "./jobDetail.utils";
-import {
-  computeMechanicRecommendation,
-  getPriceBenchmark,
-} from "../../../../services/recommendationService";
 
 import {
   DKK,
@@ -25,28 +21,9 @@ import {
   softDeleteServiceRequest,
 } from "../../../../services/requestsService";
 
-const DEFAULT_WEIGHTS = { rating: 50, price: 30, distance: 20 };
-
 function toNum(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
-}
-
-function getDaysSince(iso) {
-  if (!iso) return null;
-  const ts = new Date(iso).getTime();
-  if (!Number.isFinite(ts)) return null;
-  return Math.max(0, (Date.now() - ts) / (1000 * 60 * 60 * 24));
-}
-
-function toRegion(value) {
-  const label = String(value || "").trim();
-  if (!label) return "";
-  const parts = label
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return parts[parts.length - 1] || label;
 }
 
 function haversineKm(aLat, aLng, bLat, bLng) {
@@ -55,6 +32,15 @@ function haversineKm(aLat, aLng, bLat, bLng) {
   const lat2 = toNum(bLat);
   const lon2 = toNum(bLng);
   if ([lat1, lon1, lat2, lon2].some((v) => v == null)) return null;
+  if (Math.abs(lat1) > 90 || Math.abs(lat2) > 90 || Math.abs(lon1) > 180 || Math.abs(lon2) > 180) {
+    return null;
+  }
+  if (
+    (Math.abs(lat1) < 0.000001 && Math.abs(lon1) < 0.000001) ||
+    (Math.abs(lat2) < 0.000001 && Math.abs(lon2) < 0.000001)
+  ) {
+    return null;
+  }
 
   const R = 6371;
   const toRad = (d) => (d * Math.PI) / 180;
@@ -93,10 +79,7 @@ export default function JobDetailScreen() {
   const [descExpanded, setDescExpanded] = useState(false);
 
   const [flash, setFlash] = useState("");
-  const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
-  const [weightPreset, setWeightPreset] = useState("balanced");
-  const [benchmark, setBenchmark] = useState({ median: null, p75: null, sampleSize: 0, scope: "global" });
-  const [reasonModalBidId, setReasonModalBidId] = useState(null);
+  const [bidSortMode, setBidSortMode] = useState("cheapest");
   const [bidDeliveryLocation, setBidDeliveryLocation] = useState(null);
 
   const navigateInChain = useCallback(
@@ -224,147 +207,32 @@ export default function JobDetailScreen() {
     return "—";
   }, [job]);
 
-  const activeBids = useMemo(
-    () => (bids || []).filter((b) => String(b.status || "active") === "active"),
-    [bids]
-  );
-  const benchmarkRegion = useMemo(() => toRegion(locationLabel), [locationLabel]);
-  const benchmarkCategory = useMemo(() => {
-    const raw = String(job?.service_type || job?.service_name || "").trim();
-    return raw || "general";
-  }, [job?.service_type, job?.service_name]);
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const next = await getPriceBenchmark(benchmarkCategory, benchmarkRegion);
-        if (!alive) return;
-        setBenchmark(next || { median: null, p75: null, sampleSize: 0, scope: "global" });
-      } catch {
-        if (!alive) return;
-        setBenchmark({ median: null, p75: null, sampleSize: 0, scope: "global" });
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [benchmarkCategory, benchmarkRegion]);
-
-  const maxDistanceKm = useMemo(() => {
-    const val =
-      toNum(job?.payload?.distance_km) ??
-      toNum(job?.payload?.max_distance_km) ??
-      toNum(job?.owner_preferences?.distance_km);
-    return val != null && val > 0 ? val : 30;
-  }, [job?.payload?.distance_km, job?.payload?.max_distance_km, job?.owner_preferences?.distance_km]);
-
-  const recommendations = useMemo(() => {
+  const bidsWithMetrics = useMemo(() => {
     const jobLat = toNum(job?.locationParsed?.lat);
     const jobLng = toNum(job?.locationParsed?.lng);
 
-    return activeBids.map((bid) => {
+    return (bids || []).map((bid) => {
       const providerLat = toNum(bid?.provider?.lat);
       const providerLng = toNum(bid?.provider?.lng);
-      const bidDistance =
-        toNum(bid?.distance_km) ??
-        toNum(bid?.distanceKm) ??
-        haversineKm(providerLat, providerLng, jobLat, jobLng);
+      const bidDistanceRaw = haversineKm(providerLat, providerLng, jobLat, jobLng);
+      const bidDistanceKm =
+        bidDistanceRaw != null && bidDistanceRaw <= 500 && bidDistanceRaw > 0.05
+          ? Number(bidDistanceRaw.toFixed(1))
+          : null;
 
-      const rec = computeMechanicRecommendation(
-        {
-          ...bid,
-          distanceKm: bidDistance,
-          relevantCompletedJobs:
-            toNum(bid?.provider?.completedJobs) ??
-            toNum(bid?.provider?.completed_jobs) ??
-            toNum(bid?.provider?.reviewCount) ??
-            0,
-          responseHours:
-            toNum(bid?.provider?.responseHours) ??
-            toNum(bid?.provider?.response_hours) ??
-            null,
-          provider: {
-            ...bid?.provider,
-            lastActiveDays: getDaysSince(bid?.provider?.lastActiveAt || bid?.provider?.updated_at),
-            acceptRate:
-              toNum(bid?.provider?.acceptRate) ??
-              toNum(bid?.provider?.accept_rate) ??
-              null,
-          },
-        },
-        {
-          weights,
-          benchmark,
-          maxDistanceKm,
-          globalRatingMean: 4.2,
-        }
-      );
+      const providerRatingRaw = toNum(bid?.provider?.avgRating ?? bid?.avg_rating);
+      const providerRating = providerRatingRaw != null && providerRatingRaw > 0 ? providerRatingRaw : null;
+      const providerReviewsRaw = toNum(bid?.provider?.reviewCount ?? bid?.rating_count);
+      const providerReviews = providerReviewsRaw != null && providerReviewsRaw > 0 ? providerReviewsRaw : 0;
 
       return {
-        bidId: String(bid.id),
-        score: rec.score,
-        explanation: rec,
+        ...bid,
+        distance_km_from_job: bidDistanceKm,
+        provider_rating_value: providerRating,
+        provider_review_count_value: providerReviews,
       };
     });
-  }, [activeBids, benchmark, job?.locationParsed?.lat, job?.locationParsed?.lng, maxDistanceKm, weights]);
-
-  const rankedRecommendations = useMemo(() => {
-    const dominant =
-      weights.rating >= weights.price && weights.rating >= weights.distance
-        ? "rating"
-        : weights.price >= weights.distance
-        ? "price"
-        : "distance";
-
-    const arr = [...recommendations];
-    arr.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      const aBreak = a?.explanation?.breakdown || {};
-      const bBreak = b?.explanation?.breakdown || {};
-
-      const aDominant =
-        dominant === "rating"
-          ? Number(aBreak.ratingPoints || 0)
-          : dominant === "price"
-          ? Number(aBreak.pricePoints || 0)
-          : Number(aBreak.distancePoints || 0);
-      const bDominant =
-        dominant === "rating"
-          ? Number(bBreak.ratingPoints || 0)
-          : dominant === "price"
-          ? Number(bBreak.pricePoints || 0)
-          : Number(bBreak.distancePoints || 0);
-      if (bDominant !== aDominant) return bDominant - aDominant;
-
-      const aTie = Number(aBreak.tieBreakerPoints || 0);
-      const bTie = Number(bBreak.tieBreakerPoints || 0);
-      if (bTie !== aTie) return bTie - aTie;
-
-      return String(a.bidId).localeCompare(String(b.bidId));
-    });
-    return arr;
-  }, [recommendations, weights.distance, weights.price, weights.rating]);
-
-  const recommendationByBidId = useMemo(() => {
-    const out = {};
-    for (const item of rankedRecommendations) out[item.bidId] = item.explanation;
-    return out;
-  }, [rankedRecommendations]);
-
-  const recommendationRankByBidId = useMemo(() => {
-    const out = {};
-    rankedRecommendations.forEach((item, idx) => {
-      out[item.bidId] = idx + 1;
-    });
-    return out;
-  }, [rankedRecommendations]);
-
-  const recommendedId = rankedRecommendations[0]?.bidId || null;
-  const ai = useMemo(() => {
-    if (!recommendedId) return null;
-    return recommendationByBidId[recommendedId] || null;
-  }, [recommendedId, recommendationByBidId]);
+  }, [bids, job?.locationParsed?.lat, job?.locationParsed?.lng]);
 
   // ✅ kan trække tilbage: kun mens job er åben og ingen er valgt + du har aktivt bud
   const canWithdrawMyBid = useMemo(() => {
@@ -746,16 +614,6 @@ const onPrimaryPress = useCallback(() => {
     navigation.navigate("EditRequest", { jobId });
   }, [navigation, jobId]);
 
-  useEffect(() => {
-    if (!reasonModalBidId) return;
-    if (!recommendationByBidId[String(reasonModalBidId)]) setReasonModalBidId(null);
-  }, [reasonModalBidId, recommendationByBidId]);
-
-  const onOpenReason = useCallback((bidId) => {
-    if (!bidId) return;
-    setReasonModalBidId(String(bidId));
-  }, []);
-
   return (
     <JobDetailView
       loading={loading}
@@ -791,19 +649,9 @@ const onPrimaryPress = useCallback(() => {
       onPrimaryPress={onPrimaryPress}
       primaryCta={primaryCta}
       myBid={myBidRow ? DKK(myBidRow.price) : null}
-      bids={bids}
-      ai={ai}
-      recommendedId={recommendedId}
-      recommendationByBidId={recommendationByBidId}
-      recommendationRankByBidId={recommendationRankByBidId}
-      recommendationCount={rankedRecommendations.length}
-      reasonModalBidId={reasonModalBidId}
-      onOpenReason={onOpenReason}
-      onCloseReason={() => setReasonModalBidId(null)}
-      weights={weights}
-      setWeights={setWeights}
-      weightPreset={weightPreset}
-      setWeightPreset={setWeightPreset}
+      bids={bidsWithMetrics}
+      bidSortMode={bidSortMode}
+      onChangeBidSort={setBidSortMode}
       onPressBid={onPressBid}
       registerScrollToBids={(fn) => (scrollToBidsRef.current = fn)}
       autoFocusSection={focus}

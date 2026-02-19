@@ -118,12 +118,40 @@ export function extractLocation(job) {
   const loc = parseMaybeJson(raw) || (raw && typeof raw === "object" ? raw : null);
   if (!loc) return null;
 
-  const lat = Number(loc.lat ?? loc.latitude);
-  const lng = Number(loc.lng ?? loc.longitude);
+  const coordinates = Array.isArray(loc?.coordinates)
+    ? loc.coordinates
+    : Array.isArray(loc?.geometry?.coordinates)
+    ? loc.geometry.coordinates
+    : null;
+
+  const lat = Number(
+    loc.lat ??
+      loc.latitude ??
+      loc?.location?.lat ??
+      loc?.location?.latitude ??
+      loc.y ??
+      (Array.isArray(coordinates) ? coordinates[1] : undefined)
+  );
+  const lng = Number(
+    loc.lng ??
+      loc.longitude ??
+      loc.lon ??
+      loc?.location?.lng ??
+      loc?.location?.longitude ??
+      loc?.location?.lon ??
+      loc.x ??
+      (Array.isArray(coordinates) ? coordinates[0] : undefined)
+  );
 
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  if (Math.abs(lat) < 0.000001 && Math.abs(lng) < 0.000001) return null;
 
-  return { lat, lng, label: loc.label || loc.address || "" };
+  return {
+    lat,
+    lng,
+    label: loc.label || loc.address || loc.display_name || loc.formatted || "",
+  };
 }
 
 export async function openMapsRoute({ lat, lng, label }) {

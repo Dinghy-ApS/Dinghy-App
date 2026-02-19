@@ -340,6 +340,33 @@ bidsHint: {
   lineHeight: 14,
 },
 
+  bidSortRow: {
+    marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  bidSortBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#CFE2FF",
+    backgroundColor: "#F7FAFF",
+  },
+  bidSortBtnActive: {
+    backgroundColor: PRIMARY,
+    borderColor: PRIMARY,
+  },
+  bidSortBtnText: {
+    color: "#1E3A5F",
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  bidSortBtnTextActive: {
+    color: "#FFFFFF",
+  },
+
 
   bidsEmpty: {
     marginTop: 12,
@@ -385,9 +412,7 @@ bidsHint: {
     backgroundColor: "#F3F8FF",
   },
 
-bidTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-
-// ... behold resten af filen som den er
+  bidTopRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
 
   bidAvatar: {
     width: 46,
@@ -403,32 +428,54 @@ bidTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   bidAvatarImage: { width: "100%", height: "100%" }, // ✅ nyt
   bidAvatarText: { fontWeight: "900", color: PRIMARY },
 
-  bidMain: { flex: 1, minWidth: 0 },
+  bidMain: { flex: 1, minWidth: 0, paddingRight: 4 },
   bidName: { fontWeight: "950", color: TEXT, fontSize: 15 },
 
-  bidRatingRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
-  bidStars: { fontWeight: "900", color: "#F59E0B" },
-  bidStarsSub: { fontWeight: "900", color: MUTED },
+  bidMetaRow: {
+    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    minWidth: 0,
+  },
+  bidRatingRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0, flex: 1 },
+  bidStars: { fontWeight: "900", color: "#F59E0B", fontSize: 14, lineHeight: 18 },
+  bidStarsSub: { fontWeight: "900", color: MUTED, fontSize: 13 },
   bidMuted: { color: MUTED, fontWeight: "900" },
-  bidReviews: { color: MUTED, fontWeight: "800" },
+  bidReviews: { color: MUTED, fontWeight: "800", fontSize: 13, flexShrink: 1 },
+  bidDistanceMeta: {
+    color: "#0B5FA5",
+    fontWeight: "900",
+    fontSize: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+    overflow: "hidden",
+    flexShrink: 0,
+  },
 
   bidRight: {
-  alignItems: "flex-end",
-  justifyContent: "flex-start",
-  minWidth: 120,
-},
-  bidPrice: { fontWeight: "900", color: TEXT, fontSize: 18, letterSpacing: 0.2 },
+    alignItems: "flex-end",
+    justifyContent: "flex-start",
+    minWidth: 88,
+    marginLeft: 4,
+  },
+  bidPrice: { fontWeight: "900", color: TEXT, fontSize: 18, letterSpacing: 0.2, textAlign: "right" },
   bidPriceAccepted: { color: TEXT },
   bidPriceRejected: { color: RED },
 
-bidBadgesRow: {
-  flexDirection: "row",
-  gap: 6,
-  marginTop: 8,
-  alignItems: "flex-end",
-  justifyContent: "flex-end",
-  flexWrap: "wrap", // ✅ hvis der ikke er plads, går de ned på næste linje
-},
+  bidBadgesRow: {
+    flexDirection: "row",
+    gap: 6,
+    marginTop: 8,
+    alignItems: "flex-end",
+    justifyContent: "flex-end",
+    flexWrap: "wrap", // hvis der ikke er plads, går de ned på næste linje
+  },
 
   bidBadge: {
     paddingHorizontal: 10,

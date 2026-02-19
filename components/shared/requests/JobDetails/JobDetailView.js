@@ -13,8 +13,6 @@ import MapView, { Marker } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
 import RequestMediaCarousel from "../RequestMediaCarousel";
 import ProfileAvatar from "../ProfileAvatar";
-import WeightSelector from "./WeightSelector";
-import RecommendationReasonModal from "./RecommendationReasonModal";
 import styles from "../../../../styles/shared/requests/jobDetailStyles";
 
 /* ---------- helpers ---------- */
@@ -54,6 +52,18 @@ function bidDeliveryInfo(bid) {
 }
 
 const DESCRIPTION_COLLAPSED_LINES = 5;
+const BID_SORT_OPTIONS = [
+  { key: "cheapest", label: "Billigst" },
+  { key: "rated", label: "Bedst rated" },
+  { key: "closest", label: "Tættest på" },
+];
+
+function formatDistanceLabel(distanceKm) {
+  const n = Number(distanceKm);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n < 1) return "<1 km væk";
+  return `${n.toFixed(1)} km væk`;
+}
 
 function looksLikePostalToken(token) {
   return /^\d{4}$/.test(String(token || "").trim());
@@ -229,18 +239,8 @@ export default function JobDetailView({
   deadlineLabel,
 
   bids,
-  ai,
-  recommendedId,
-  recommendationByBidId,
-  recommendationRankByBidId,
-  recommendationCount,
-  reasonModalBidId,
-  onOpenReason,
-  onCloseReason,
-  weights,
-  setWeights,
-  weightPreset,
-  setWeightPreset,
+  bidSortMode,
+  onChangeBidSort,
   onPressBid,
   registerScrollToBids,
   autoFocusSection,
@@ -267,12 +267,6 @@ export default function JobDetailView({
     return Boolean(P?.canChooseBid || P?.canViewBids || (hasBids && !P?.canBid));
   }, [P, hasBids]);
 
-  const showAi = useMemo(() => {
-    const canChoose = Boolean(P?.canChooseBid || P?.canViewBids);
-    const hasActive = bidList.some((b) => String(b?.status || "active").toLowerCase() === "active");
-    return Boolean(canChoose && hasActive && recommendedId);
-  }, [P, bidList, ai, recommendedId]);
-
   const sortedBids = useMemo(() => {
     const arr = [...bidList];
 
@@ -289,20 +283,53 @@ export default function JobDetailView({
       const sb = rankStatus(b?.status);
       if (sa !== sb) return sa - sb;
 
-      const aIsRec = String(a?.id) === String(recommendedId) && sa === 1;
-      const bIsRec = String(b?.id) === String(recommendedId) && sb === 1;
-      if (aIsRec && !bIsRec) return -1;
-      if (!aIsRec && bIsRec) return 1;
+      if (sa !== 1) {
+        const ap = Number.isFinite(Number(a?.price)) ? Number(a.price) : Number.POSITIVE_INFINITY;
+        const bp = Number.isFinite(Number(b?.price)) ? Number(b.price) : Number.POSITIVE_INFINITY;
+        return ap - bp;
+      }
 
-      const ap = Number.isFinite(Number(a?.price)) ? Number(a.price) : Number.POSITIVE_INFINITY;
-      const bp = Number.isFinite(Number(b?.price)) ? Number(b.price) : Number.POSITIVE_INFINITY;
-      if (ap !== bp) return ap - bp;
+      const aPrice = Number.isFinite(Number(a?.price)) ? Number(a.price) : Number.POSITIVE_INFINITY;
+      const bPrice = Number.isFinite(Number(b?.price)) ? Number(b.price) : Number.POSITIVE_INFINITY;
+      const aRatingRaw = Number(a?.provider_rating_value ?? a?.provider?.avgRating ?? a?.avg_rating);
+      const bRatingRaw = Number(b?.provider_rating_value ?? b?.provider?.avgRating ?? b?.avg_rating);
+      const aRating = Number.isFinite(aRatingRaw) && aRatingRaw > 0 ? aRatingRaw : null;
+      const bRating = Number.isFinite(bRatingRaw) && bRatingRaw > 0 ? bRatingRaw : null;
+      const aReviewsRaw = Number(
+        a?.provider_review_count_value ?? a?.provider?.reviewCount ?? a?.rating_count
+      );
+      const bReviewsRaw = Number(
+        b?.provider_review_count_value ?? b?.provider?.reviewCount ?? b?.rating_count
+      );
+      const aReviews = Number.isFinite(aReviewsRaw) && aReviewsRaw > 0 ? aReviewsRaw : 0;
+      const bReviews = Number.isFinite(bReviewsRaw) && bReviewsRaw > 0 ? bReviewsRaw : 0;
+      const aDistanceRaw = Number(a?.distance_km_from_job);
+      const bDistanceRaw = Number(b?.distance_km_from_job);
+      const aDistance =
+        Number.isFinite(aDistanceRaw) && aDistanceRaw > 0 ? aDistanceRaw : Number.POSITIVE_INFINITY;
+      const bDistance =
+        Number.isFinite(bDistanceRaw) && bDistanceRaw > 0 ? bDistanceRaw : Number.POSITIVE_INFINITY;
 
-      return 0;
+      if (bidSortMode === "rated") {
+        if ((bRating ?? -1) !== (aRating ?? -1)) return (bRating ?? -1) - (aRating ?? -1);
+        if (bReviews !== aReviews) return bReviews - aReviews;
+        if (aPrice !== bPrice) return aPrice - bPrice;
+        return aDistance - bDistance;
+      }
+
+      if (bidSortMode === "closest") {
+        if (aDistance !== bDistance) return aDistance - bDistance;
+        if ((bRating ?? -1) !== (aRating ?? -1)) return (bRating ?? -1) - (aRating ?? -1);
+        return aPrice - bPrice;
+      }
+
+      if (aPrice !== bPrice) return aPrice - bPrice;
+      if ((bRating ?? -1) !== (aRating ?? -1)) return (bRating ?? -1) - (aRating ?? -1);
+      return aDistance - bDistance;
     });
 
     return arr;
-  }, [bidList, recommendedId]);
+  }, [bidList, bidSortMode]);
 
   const descriptionText = useMemo(() => {
     const raw = job?.description ?? job?.payload?.description ?? "";
@@ -413,10 +440,8 @@ export default function JobDetailView({
     const status = String(b?.status || "active").toLowerCase();
     const isAccepted = status === "accepted";
     const isRejected = status === "rejected";
-    const isActive = status === "active";
-    const isRecommended = String(recommendedId || "") === id && isActive;
-    const recommendation = recommendationByBidId?.[id] || null;
-    const rank = recommendationRankByBidId?.[id] || null;
+    const bidDistanceLabel = formatDistanceLabel(b?.distance_km_from_job);
+    const hasBidDistance = !!bidDistanceLabel;
 
     const providerName =
       b?.provider?.name ||
@@ -426,8 +451,10 @@ export default function JobDetailView({
       "Mekaniker";
 
     const avatar = b?.provider?.avatar || null;
-    const rating = b?.provider?.avgRating ?? b?.avg_rating ?? 0;
-    const reviewCount = b?.provider?.reviewCount ?? b?.rating_count ?? 0;
+    const rating = Number(b?.provider_rating_value ?? b?.provider?.avgRating ?? b?.avg_rating ?? 0);
+    const reviewCount = Number(
+      b?.provider_review_count_value ?? b?.provider?.reviewCount ?? b?.rating_count ?? 0
+    );
 
     const bidPrice = DKK(b?.price);
     const delivery = bidDeliveryInfo(b);
@@ -442,7 +469,6 @@ export default function JobDetailView({
           styles.bidCard,
           isAccepted && styles.bidCardAccepted,
           isRejected && styles.bidCardRejected,
-          isRecommended && styles.bidCardRecommended,
         ]}
       >
         <View style={styles.bidTopRow}>
@@ -458,11 +484,18 @@ export default function JobDetailView({
             <Text style={styles.bidName} numberOfLines={1}>
               {providerName}
             </Text>
-            <View style={styles.bidRatingRow}>
-              <StarsInline rating={rating} />
-              {!!reviewCount ? (
-                <Text style={styles.bidReviews} numberOfLines={1}>
-                  {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+            <View style={styles.bidMetaRow}>
+              <View style={styles.bidRatingRow}>
+                <StarsInline rating={rating} />
+                {!!reviewCount ? (
+                  <Text style={styles.bidReviews} numberOfLines={1}>
+                    {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+                  </Text>
+                ) : null}
+              </View>
+              {hasBidDistance ? (
+                <Text style={styles.bidDistanceMeta} numberOfLines={1}>
+                  {bidDistanceLabel}
                 </Text>
               ) : null}
             </View>
@@ -482,13 +515,6 @@ export default function JobDetailView({
         </View>
 
         <View style={styles.bidBadgesRow}>
-          {isRecommended ? (
-            <View style={[styles.bidBadge, styles.bidBadgeRecommended]}>
-              <Ionicons name="sparkles" size={12} color={styles._badgeOnGreen?.color ?? "#FFFFFF"} />
-              <Text style={styles.bidBadgeTextOnGreen}>Anbefalet</Text>
-            </View>
-          ) : null}
-
           <View
             style={[
               styles.bidBadge,
@@ -534,26 +560,6 @@ export default function JobDetailView({
             <Text style={styles.bidMessage} numberOfLines={2}>
               {delivery.label || "Lokation valgt i kort"}
             </Text>
-          </View>
-        ) : null}
-
-        {!!recommendation?.shortReason ? (
-          <View style={styles.bidMessageBox}>
-            <Text style={styles.bidMessage} numberOfLines={2}>
-              Hvorfor anbefalet? {recommendation.shortReason}
-            </Text>
-            <TouchableOpacity
-              onPress={() => onOpenReason?.(id)}
-              style={[styles.linkBtn, { marginTop: 6 }]}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.linkBtnText}>Se begrundelse</Text>
-            </TouchableOpacity>
-            {rank ? (
-              <Text style={[styles.tinyNote, { marginTop: 0 }]}>
-                Rang #{rank} af {recommendationCount || 0}
-              </Text>
-            ) : null}
           </View>
         ) : null}
       </TouchableOpacity>
@@ -968,43 +974,6 @@ export default function JobDetailView({
             </>
           )}
 
-          {/* AI anbefaler */}
-          {showAi ? (
-            <>
-              <View style={styles.divider} />
-              <View style={styles.aiBox}>
-                <View style={styles.aiHeader}>
-                  <Ionicons
-                    name="sparkles-outline"
-                    size={16}
-                    color={styles._aiIcon?.color ?? styles._iconPrimary.color}
-                  />
-                  <Text style={styles.aiTitle}>AI anbefaler</Text>
-                </View>
-                <Text style={styles.aiText}>
-                  {ai?.shortReason || "AI har fundet det bedste match."}
-                </Text>
-                {!!ai?.explanation ? <Text style={styles.aiText}>{ai.explanation}</Text> : null}
-
-                <TouchableOpacity
-                  onPress={() => onOpenReason?.(recommendedId)}
-                  activeOpacity={0.85}
-                  style={styles.linkBtn}
-                >
-                  <Text style={styles.linkBtnText}>Se begrundelse</Text>
-                </TouchableOpacity>
-
-                <WeightSelector
-                  value={weights}
-                  onChange={setWeights}
-                  activePreset={weightPreset}
-                  onPresetChange={setWeightPreset}
-                  disabled={saving}
-                />
-              </View>
-            </>
-          ) : null}
-
           {/* Bud sektion */}
           {canSeeBids ? (
             <>
@@ -1020,6 +989,31 @@ export default function JobDetailView({
                   <Text style={styles.bidsTitle}>Bud ({sortedBids.length})</Text>
                   {!!sortedBids.length ? <Text style={styles.bidsHint}>Tryk på et bud for detaljer</Text> : null}
                 </View>
+
+                {sortedBids.length > 0 ? (
+                  <View style={styles.bidSortRow}>
+                    {BID_SORT_OPTIONS.map((option) => {
+                      const active = option.key === bidSortMode;
+                      return (
+                        <TouchableOpacity
+                          key={option.key}
+                          style={[styles.bidSortBtn, active && styles.bidSortBtnActive]}
+                          onPress={() => onChangeBidSort?.(option.key)}
+                          activeOpacity={0.9}
+                        >
+                          <Text
+                            style={[
+                              styles.bidSortBtnText,
+                              active && styles.bidSortBtnTextActive,
+                            ]}
+                          >
+                            {option.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ) : null}
 
                 {!hasBids ? (
                   <View style={styles.bidsEmpty}>
@@ -1049,14 +1043,6 @@ export default function JobDetailView({
           ) : null}
         </View>
       </ScrollView>
-
-      <RecommendationReasonModal
-        visible={!!reasonModalBidId}
-        onClose={onCloseReason}
-        explanation={reasonModalBidId ? recommendationByBidId?.[String(reasonModalBidId)] : null}
-        rank={reasonModalBidId ? recommendationRankByBidId?.[String(reasonModalBidId)] : null}
-        total={recommendationCount || 0}
-      />
 
       {/* Sticky bottom bar */}
       <View style={styles.bottomBar}>
