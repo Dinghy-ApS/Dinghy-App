@@ -36,7 +36,7 @@ export default function OwnerHelpLegalScreen({ route }) {
   ];
 
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView style={s.safe} edges={["left", "right", "bottom"]}>
       <ScrollView style={s.screen} contentContainerStyle={s.content}>
         <View style={s.card}>
           <View style={s.heroBadge}>

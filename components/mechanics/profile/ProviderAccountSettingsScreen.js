@@ -125,10 +125,13 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: 28 }]}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Kontoinstillinger</Text>
-          <Text style={styles.cardMeta}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[styles.content, styles.contentRaised, { paddingBottom: 28 }]}
+      >
+        <View style={styles.pageHeader}>
+          <Text style={styles.pageTitle}>Kontoinstillinger</Text>
+          <Text style={styles.pageSubtitle}>
             {name}
             {email ? ` · ${email}` : ""}
           </Text>
@@ -140,9 +143,9 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
           icon="user"
           title="Profiloplysninger"
           subtitle="Personlige detaljer"
-           onPress={() => navigation.navigate("ProviderPersonalDetails")}
-  disabled={loggingOut}
-/>
+          onPress={() => navigation.navigate("ProviderPersonalDetails")}
+          disabled={loggingOut}
+        />
 
         <MenuRow
           icon="arrow-down-circle"

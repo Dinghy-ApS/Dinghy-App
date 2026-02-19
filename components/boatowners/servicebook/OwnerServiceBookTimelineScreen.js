@@ -303,7 +303,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
   // ✅ IMPORTANT: conditional return AFTER all hooks
   if (loading) {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["left", "right", "bottom"]}>
         <View style={{ padding: 24, alignItems: "center" }}>
           <ActivityIndicator />
           <Text style={{ marginTop: 10, color: colors.muted }}>Henter servicebog…</Text>
@@ -336,7 +336,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["left", "right", "bottom"]}>
       {/* Tools */}
       <View style={styles.topTools}>
         <View style={styles.searchBox}>

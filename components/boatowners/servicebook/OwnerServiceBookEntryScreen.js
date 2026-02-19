@@ -448,7 +448,7 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
       try {
         const row = await getServiceBookEntryById(entryId);
         setEntry(row || null);
-        navigation?.setOptions?.({ title: row?.title || "Service log" });
+        navigation?.setOptions?.({ title: "" });
       } catch (e) {
         console.error(e);
         Alert.alert("Fejl", e?.message || "Kunne ikke hente entry.");
@@ -487,7 +487,7 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["left", "right", "bottom"]}>
         <View style={{ padding: 24, alignItems: "center" }}>
           <ActivityIndicator />
           <Text style={{ marginTop: 10, color: colors.muted }}>Henter entry…</Text>
@@ -498,7 +498,7 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
 
   if (!entry) {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["left", "right", "bottom"]}>
         <View style={styles.emptyWrap}>
           <Text style={styles.emptyTitle}>Ikke fundet</Text>
           <Text style={styles.emptySub}>Entry findes ikke længere – prøv at gå tilbage.</Text>
@@ -508,7 +508,7 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["left", "right", "bottom"]}>
       <MediaViewer visible={viewerOpen} onClose={closeViewer} payload={viewerPayload} />
 
       <ScrollView contentContainerStyle={styles.detailBody} showsVerticalScrollIndicator={false}>

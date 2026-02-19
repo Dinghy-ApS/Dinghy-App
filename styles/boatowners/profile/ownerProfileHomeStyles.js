@@ -22,6 +22,7 @@ const FONT_FAMILY = Platform.select({
 });
 
 const RADIUS = 16;
+const PAGE_TITLE_SIZE = 24;
 
 const ELEV = Platform.select({
   ios: {
@@ -47,6 +48,20 @@ export default StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingBottom: 16,
+  },
+
+  rootTabHeader: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  rootTabHeaderTitle: {
+    fontSize: PAGE_TITLE_SIZE,
+    lineHeight: 30,
+    fontWeight: "900",
+    color: COLORS.ink,
+    textAlign: "center",
+    fontFamily: FONT_FAMILY,
   },
 
   pageTitle: {

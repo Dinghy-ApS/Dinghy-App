@@ -221,35 +221,35 @@ export default function App() {
                     {/* ===== Owner: profile (stack push) ===== */}
                     <Stack.Screen
                       name="OwnerBoatForm"
-                      options={{ title: "Tilføj båd" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/profile/OwnerBoatFormScreen").default
                       }
                     />
                     <Stack.Screen
                       name="OwnerBoats"
-                      options={{ title: "Mine både" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/profile/OwnerBoatsScreen").default
                       }
                     />
                     <Stack.Screen
                       name="OwnerPersonalDetails"
-                      options={{ title: "Personlige detaljer" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/profile/OwnerPersonalDetailsScreen").default
                       }
                     />
                     <Stack.Screen
                       name="OwnerHistory"
-                      options={{ title: "Afsluttede opgaver" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/profile/OwnerHistoryScreen").default
                       }
                     />
                     <Stack.Screen
                       name="OwnerChatBot"
-                      options={{ title: "Chatbot" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/profile/OwnerChatBotScreen").default
                       }
@@ -309,7 +309,7 @@ export default function App() {
                     {/* ===== Payments ===== */}
                     <Stack.Screen
                       name="OwnerCheckout"
-                      options={{ title: "Betaling (TEST)" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/payments/OwnerCheckoutScreen").default
                       }
@@ -317,13 +317,13 @@ export default function App() {
                     <Stack.Screen
                       name="PaymentPending"
                       component={PaymentPendingScreen}
-                      options={{ title: "Betaling afventer" }}
+                      options={{ title: "" }}
                     />
 
                     {/* ===== Reviews ===== */}
                     <Stack.Screen
                       name="LeaveReview"
-                      options={{ title: "Giv anmeldelse" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/reviews/LeaveReviewScreen").default
                       }
@@ -332,14 +332,14 @@ export default function App() {
                     {/* ===== Owner: settings/help ===== */}
                     <Stack.Screen
                       name="OwnerHelpLegal"
-                      options={{ title: "Hjælp & juridisk" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/profile/OwnerHelpLegalScreen").default
                       }
                     />
                     <Stack.Screen
                       name="OwnerAccountSettings"
-                      options={{ title: "Kontoindstillinger" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/profile/OwnerAccountSettingsScreen").default
                       }
@@ -348,7 +348,7 @@ export default function App() {
                     {/* ===== Owner: servicebook ===== */}
                     <Stack.Screen
                       name="OwnerServiceBookHome"
-                      options={{ title: "Digital servicebog" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/servicebook/OwnerServiceBookHomeScreen")
                           .default
@@ -364,7 +364,7 @@ export default function App() {
                     />
                     <Stack.Screen
                       name="OwnerServiceBookEntry"
-                      options={{ title: "Service log" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/boatowners/servicebook/OwnerServiceBookEntryScreen")
                           .default
@@ -392,7 +392,7 @@ export default function App() {
                     {/* ===== Provider filters (stack push) ===== */}
                     <Stack.Screen
                       name="ProviderFiltersHome"
-                      options={{ title: "Filtre" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/requests/requestsfeed/ProviderFiltersHomeScreen")
                           .default
@@ -400,7 +400,7 @@ export default function App() {
                     />
                     <Stack.Screen
                       name="ProviderLocationRadius"
-                      options={{ title: "Sted & radius" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/requests/requestsfeed/ProviderLocationRadiusScreen")
                           .default
@@ -408,7 +408,7 @@ export default function App() {
                     />
                     <Stack.Screen
                       name="ProviderJobTypes"
-                      options={{ title: "Typer af opgaver" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/requests/requestsfeed/ProviderJobTypesScreen")
                           .default
@@ -434,7 +434,7 @@ export default function App() {
 
                     <Stack.Screen
                       name="FinishJob"
-                      options={{ title: "Dokumentér & afslut" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/requests/FinishJobScreen").default
                       }
@@ -442,42 +442,42 @@ export default function App() {
 
                     <Stack.Screen
                       name="ProviderCalendar"
-                      options={{ title: "Kalender" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderCalendarScreen").default
                       }
                     />
                     <Stack.Screen
                       name="ProviderPayouts"
-                      options={{ title: "Udbetalinger" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderPayoutsScreen").default
                       }
                     />
                     <Stack.Screen
                       name="ProviderReviews"
-                      options={{ title: "Anmeldelser" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderReviewsScreen").default
                       }
                     />
                     <Stack.Screen
                       name="ProviderCompletedJobs"
-                      options={{ title: "Færdige jobs" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderCompletedJobsScreen").default
                       }
                     />
                     <Stack.Screen
                       name="ProviderIdentity"
-                      options={{ title: "Identitet" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderIdentityScreen").default
                       }
                     />
                     <Stack.Screen
                       name="ProviderAccountSettings"
-                      options={{ title: "Kontoinstillinger" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderAccountSettingsScreen")
                           .default
@@ -485,7 +485,7 @@ export default function App() {
                     />
                     <Stack.Screen
                       name="ProviderHelpLegal"
-                      options={{ title: "Hjælp & juridisk" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderHelpLegalScreen").default
                       }
@@ -493,7 +493,7 @@ export default function App() {
 
                     <Stack.Screen
                       name="ProviderPersonalDetails"
-                      options={{ title: "Personlige detaljer" }}
+                      options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderPersonalDetailsScreen").default
                       }

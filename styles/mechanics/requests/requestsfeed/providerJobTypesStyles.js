@@ -51,7 +51,7 @@ export default StyleSheet.create({
   /* ---------- Header ---------- */
   header: {
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 6,
     paddingBottom: 12,
     backgroundColor: C.bg,
   },
@@ -64,7 +64,8 @@ export default StyleSheet.create({
   },
   title: {
     marginTop: 4,
-    fontSize: 22,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: "900",
     color: C.text,
   },
@@ -103,7 +104,7 @@ export default StyleSheet.create({
   /* ---------- List ---------- */
   listContent: {
     paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingTop: 4,
     paddingBottom: 16,
   },
 

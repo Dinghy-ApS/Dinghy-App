@@ -45,6 +45,17 @@ export default StyleSheet.create({
     letterSpacing: -0.4,
     color: C.text,
   },
+  headerTitleCentered: {
+    flex: 1,
+    textAlign: "center",
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: 0,
+  },
+  headerTopSide: {
+    width: 40,
+    height: 40,
+  },
 
   headerIconBtn: {
     width: 40,

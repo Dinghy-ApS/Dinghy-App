@@ -252,9 +252,7 @@ export default function AssignedJobsScreen({ navigation }) {
       <View style={styles.screen}>
         <View style={styles.header}>
           <View style={styles.topRow}>
-            <View style={styles.topRowSpacer} />
             <Text style={styles.headerTitle}>Mine opgaver</Text>
-            <View style={styles.topRowSpacer} />
           </View>
         </View>
 

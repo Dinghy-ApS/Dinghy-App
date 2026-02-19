@@ -15,7 +15,7 @@ export default function OwnerServiceBookHomeScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    navigation?.setOptions?.({ title: "Digital servicebog" });
+    navigation?.setOptions?.({ title: "" });
   }, [navigation]);
 
   useEffect(() => {
@@ -68,7 +68,7 @@ export default function OwnerServiceBookHomeScreen({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["left", "right", "bottom"]}>
       <View style={styles.header}>
         <Text style={styles.title}>Servicebog</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>

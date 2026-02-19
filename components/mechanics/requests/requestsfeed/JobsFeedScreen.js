@@ -547,13 +547,13 @@ export default function JobsFeedScreen({ navigation }) {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.topRow}>
-            <TouchableOpacity style={styles.filterBtn} onPress={openFilters} activeOpacity={0.85}>
-              <Ionicons name="options-outline" size={18} color="#0A84FF" />
-              <Text style={styles.filterBtnText}>Filtre</Text>
-            </TouchableOpacity>
-
+            <View style={styles.topRowLeft}>
+              <TouchableOpacity style={styles.filterBtn} onPress={openFilters} activeOpacity={0.85}>
+                <Ionicons name="options-outline" size={18} color="#0A84FF" />
+                <Text style={styles.filterBtnText}>Filtre</Text>
+              </TouchableOpacity>
+            </View>
             <Text style={styles.headerTitle}>Find opgave</Text>
-            <View style={styles.topRowSpacer} />
           </View>
 
           <TouchableOpacity

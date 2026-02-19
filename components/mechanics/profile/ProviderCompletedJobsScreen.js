@@ -144,12 +144,12 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, styles.contentRaised]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Færdige jobs</Text>
-        <Text style={styles.cardMeta}>Her finder du alle afsluttede opgaver.</Text>
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle}>Færdige jobs</Text>
+        <Text style={styles.pageSubtitle}>Her finder du alle afsluttede opgaver.</Text>
       </View>
 
       {completed.length === 0 ? (

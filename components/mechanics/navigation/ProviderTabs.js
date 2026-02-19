@@ -66,16 +66,16 @@ function JobsFeedStack({ initialRouteName }) {
     >
       <JobsStack.Screen name="StartTakingJobs" component={StartTakingJobs} options={{ headerShown: false }} />
       <JobsStack.Screen name="JobsFeed" component={JobsFeedScreen} options={{ headerShown: false }} />
-      <JobsStack.Screen name="ProviderFilters" component={ProviderFiltersHomeScreen} options={{ title: "Filtre" }} />
+      <JobsStack.Screen name="ProviderFilters" component={ProviderFiltersHomeScreen} options={{ title: "" }} />
       <JobsStack.Screen
         name="ProviderLocationRadius"
         component={ProviderLocationRadiusScreen}
-        options={{ title: "Sted & radius" }}
+        options={{ title: "" }}
       />
       <JobsStack.Screen
         name="ProviderJobTypes"
         component={ProviderJobTypesScreen}
-        options={{ title: "Typer af opgaver" }}
+        options={{ title: "" }}
       />
     </JobsStack.Navigator>
   );

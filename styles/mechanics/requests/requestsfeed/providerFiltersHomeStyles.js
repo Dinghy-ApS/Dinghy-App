@@ -30,12 +30,13 @@ export default StyleSheet.create({
 
   header: {
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === "android" ? 12 : 8,
+    paddingTop: Platform.OS === "android" ? 8 : 4,
     paddingBottom: 10,
   },
 
   title: {
     fontSize: 24,
+    lineHeight: 30,
     fontWeight: "900",
     color: C.text,
   },
@@ -48,7 +49,7 @@ export default StyleSheet.create({
 
   content: {
     paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingTop: 4,
     paddingBottom: 20,
     gap: 12,
   },

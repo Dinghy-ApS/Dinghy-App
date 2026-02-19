@@ -19,7 +19,7 @@ export default function OwnerAccountSettingsScreen() {
   };
 
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView style={s.safe} edges={["left", "right", "bottom"]}>
       <ScrollView style={s.screen} contentContainerStyle={s.content}>
         <View style={s.card}>
           <Text style={s.h1}>Kontoindstillinger</Text>

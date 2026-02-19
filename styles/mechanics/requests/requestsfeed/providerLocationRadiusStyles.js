@@ -41,13 +41,15 @@ export default StyleSheet.create({
   },
 
   scrollContent: {
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
     gap: 12,
   },
 
   /* ---------- Header ---------- */
   header: {
-    paddingTop: 6,
+    paddingTop: 2,
     paddingBottom: 4,
   },
   stepLabel: {
@@ -59,7 +61,8 @@ export default StyleSheet.create({
   },
   headerTitle: {
     marginTop: 4,
-    fontSize: 22,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: "900",
     color: C.text,
   },

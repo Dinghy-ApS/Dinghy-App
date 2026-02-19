@@ -8,6 +8,7 @@ export default function ProviderMessagesHomeScreen() {
     <MessagesHomeScreen
       styles={styles}
       headerTitle="Beskeder"
+      centerHeaderTitle
       emptyTitle="Ingen samtaler endnu"
       emptySubtitle="Åbn en chat fra en opgave for at starte en samtale."
       chatRouteName="Chat"

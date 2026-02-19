@@ -1,6 +1,7 @@
 import { StyleSheet, Platform } from "react-native";
 
 const PRIMARY = "#0A84FF";
+const PAGE_TITLE_SIZE = 24;
 
 export default StyleSheet.create({
   _primary: {
@@ -13,8 +14,25 @@ export default StyleSheet.create({
   },
   content: {
     paddingHorizontal: 16,
-    paddingTop: 14,
+    paddingTop: 10,
     paddingBottom: 28,
+  },
+  pageHeader: {
+    marginBottom: 10,
+  },
+  pageTitle: {
+    fontSize: PAGE_TITLE_SIZE,
+    lineHeight: 30,
+    fontWeight: "900",
+    color: "#0F172A",
+    letterSpacing: 0.2,
+  },
+  pageSubtitle: {
+    marginTop: 4,
+    color: "#64748B",
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
   },
 
   hero: {

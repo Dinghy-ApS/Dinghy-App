@@ -35,10 +35,10 @@ const withSafeArea =
     );
 
 const NewRequestSA = withSafeArea(NewRequestScreen);
-const OwnerJobsSA = withSafeArea(OwnerJobsScreen);
+const OwnerJobsSA = OwnerJobsScreen;
 
 // 👇 MessagesHomeScreen wrapper typisk selv SafeAreaView, så lad den være uden wrapper
-const ProfileHomeSA = withSafeArea(OwnerProfileHomeScreen);
+const ProfileHomeSA = OwnerProfileHomeScreen;
 
 function NewRequestStack({ initialRouteName }) {
   return (

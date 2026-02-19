@@ -126,20 +126,25 @@ export default function ProviderIdentityScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, styles.contentRaised]}>
       <ToastBanner visible={toast.visible} type={toast.type} message={toast.message} onHide={hideToast} />
+
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle}>Identitet</Text>
+        <Text style={styles.pageSubtitle}>
+          Bekræft din identitet med MitID og vis bådejerne, at du er troværdig.
+        </Text>
+      </View>
 
       <View style={styles.identityCard}>
         <View style={styles.identityRow}>
           <Feather name="shield" size={20} color={COLORS.accent} />
-          <Text style={styles.identityTitle}>Identitet</Text>
+          <Text style={styles.identityTitle}>MitID status</Text>
           <View style={styles.flex1} />
           <MitIDBadge />
         </View>
 
-        <Text style={styles.identityDesc}>
-          Bekræft din identitet med MitID og vis bådejerne, at du er troværdig.
-        </Text>
+        <Text style={styles.identityDesc}>Når du er verificeret, styrker det tilliden i din profil.</Text>
 
         <TouchableOpacity
           style={[styles.identityBtn, mitidVerified && styles.disabled]}

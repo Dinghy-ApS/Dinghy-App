@@ -495,6 +495,10 @@ export default function ProviderProfileScreen({ navigation }) {
         onHide={hideToast}
       />
 
+      <View style={styles.rootTabHeader}>
+        <Text style={styles.rootTabHeaderTitle}>Profil</Text>
+      </View>
+
       {/* Profilkort */}
       <Pressable
         onPress={onOpenAccountSettings}

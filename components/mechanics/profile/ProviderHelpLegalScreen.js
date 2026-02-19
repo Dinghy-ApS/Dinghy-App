@@ -32,13 +32,12 @@ export default function ProviderHelpLegalScreen({ route }) {
   ];
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.card}>
-        <View style={local.heroBadge}>
-          <Feather name="help-circle" size={17} color={COLORS.accent} />
-        </View>
-        <Text style={styles.cardTitle}>Hjælp & juridisk</Text>
-        <Text style={styles.cardMeta}>Find support, privatlivspolitik, vilkår og juridisk info.</Text>
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, styles.contentRaised]}>
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle}>Hjælp & juridisk</Text>
+        <Text style={styles.pageSubtitle}>
+          Find support, privatlivspolitik, vilkår og juridisk info.
+        </Text>
       </View>
 
       <View style={[styles.card, { marginBottom: 12 }]}>
@@ -78,17 +77,6 @@ export default function ProviderHelpLegalScreen({ route }) {
 }
 
 const local = StyleSheet.create({
-  heroBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#E6F0FF",
-    borderWidth: 1,
-    borderColor: "#D6E6FF",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 10,
-  },
   linkGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },
   linkCard: {
     width: "48%",

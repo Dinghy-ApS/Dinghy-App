@@ -330,6 +330,10 @@ export default function OwnerProfileHomeScreen({ navigation }) {
         // ✅ Ryk indholdet op ved at bruge contentPadding med mindre top-padding
         contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}
       >
+        <View style={styles.rootTabHeader}>
+          <Text style={styles.rootTabHeaderTitle}>Profil</Text>
+        </View>
+
         <Pressable
           onPress={() => navigation.navigate("OwnerPersonalDetails")}
           style={({ pressed }) => [styles.profileCard, pressed && styles.profileCardPressed]}

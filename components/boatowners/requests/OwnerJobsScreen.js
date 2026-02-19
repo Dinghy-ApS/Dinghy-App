@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  SafeAreaView,
   View,
   Text,
   FlatList,
@@ -11,6 +10,7 @@ import {
 } from "react-native";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/boatowners/requests/ownerJobsStyles";
@@ -411,14 +411,12 @@ export default function OwnerJobsScreen() {
   const isEmptyActive = tab === "active" && activeJobs.length === 0;
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
       <View style={styles.screen}>
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.topRow}>
-            <View style={styles.topRowSpacer} />
             <Text style={styles.headerTitle}>Mine opgaver</Text>
-            <View style={styles.topRowSpacer} />
           </View>
 
           {/* Segment */}

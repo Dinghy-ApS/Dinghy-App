@@ -127,12 +127,17 @@ export default function ProviderReviewsScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, styles.contentRaised]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle}>Anmeldelser</Text>
+        <Text style={styles.pageSubtitle}>Se dine ratings og feedback fra bådejere.</Text>
+      </View>
+
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.cardTitle}>Anmeldelser</Text>
+          <Text style={styles.cardTitle}>Overblik</Text>
           <Stars rating={stats.avg} />
         </View>
         <Text style={styles.cardMeta}>

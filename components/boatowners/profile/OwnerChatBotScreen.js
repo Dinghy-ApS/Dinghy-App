@@ -133,7 +133,7 @@ export default function OwnerChatBotScreen() {
   const canSend = !!input.trim() && !loading;
 
   return (
-    <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.root} edges={["left", "right", "bottom"]}>
       <KeyboardAvoidingView
         style={styles.flex1}
         behavior={Platform.OS === "ios" ? "padding" : undefined}

@@ -124,16 +124,11 @@ export default function ProviderPersonalDetailsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.hero}>
-        <View style={styles.heroBadge}>
-          <Ionicons name="person-circle-outline" size={22} color={styles._primary.color} />
-        </View>
-        <View style={styles.heroTextWrap}>
-          <Text style={styles.header} numberOfLines={1}>
-            Profiloplysninger
-          </Text>
-          <Text style={styles.subHeader}>Dine kontaktoplysninger på Dinghy</Text>
-        </View>
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle} numberOfLines={1}>
+          Profiloplysninger
+        </Text>
+        <Text style={styles.pageSubtitle}>Dine kontaktoplysninger på Dinghy</Text>
       </View>
 
       <View style={styles.card}>

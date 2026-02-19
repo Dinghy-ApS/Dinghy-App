@@ -157,6 +157,7 @@ function parseJsonMaybe(v) {
 export default function MessagesHomeScreen({
   styles: stylesOverride,
   headerTitle = "Beskeder",
+  centerHeaderTitle = false,
   emptyTitle = "Ingen samtaler endnu",
   emptySubtitle = "Åbn en chat fra en opgave for at starte en samtale.",
   chatRouteName = "Chat",
@@ -532,7 +533,10 @@ export default function MessagesHomeScreen({
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <Text style={styles.headerTitle}>{headerTitle}</Text>
+          {centerHeaderTitle ? <View style={styles.headerTopSide} /> : null}
+          <Text style={[styles.headerTitle, centerHeaderTitle && styles.headerTitleCentered]}>
+            {headerTitle}
+          </Text>
 
           <TouchableOpacity
             onPress={() => {

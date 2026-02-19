@@ -41,10 +41,11 @@ export default StyleSheet.create({
   centeredText: { marginTop: 8, color: colors.muted },
 
   title: {
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "900",
     color: colors.text,
-    marginTop: 10,
+    marginTop: 4,
   },
 
   /* Legend */

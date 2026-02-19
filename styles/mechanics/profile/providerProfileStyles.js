@@ -28,6 +28,7 @@ const FONT_FAMILY = Platform.select({
 });
 
 const RADIUS = 16;
+const PAGE_TITLE_SIZE = 24;
 
 const ELEV = {
   shadowColor: "#000",
@@ -45,6 +46,40 @@ export default StyleSheet.create({
   },
   content: {
     padding: 16,
+  },
+  contentRaised: {
+    paddingTop: 10,
+  },
+  pageHeader: {
+    marginBottom: 10,
+  },
+  pageTitle: {
+    fontSize: PAGE_TITLE_SIZE,
+    lineHeight: 30,
+    fontWeight: "900",
+    color: COLORS.ink,
+    fontFamily: FONT_FAMILY,
+  },
+  pageSubtitle: {
+    marginTop: 4,
+    color: COLORS.sub,
+    fontWeight: "700",
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: FONT_FAMILY,
+  },
+  rootTabHeader: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  rootTabHeaderTitle: {
+    fontSize: PAGE_TITLE_SIZE,
+    lineHeight: 30,
+    fontWeight: "900",
+    color: COLORS.ink,
+    textAlign: "center",
+    fontFamily: FONT_FAMILY,
   },
   loader: {
     flex: 1,

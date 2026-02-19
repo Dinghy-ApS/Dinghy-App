@@ -27,19 +27,30 @@ export default StyleSheet.create({
   },
 
   topRow: {
+    position: "relative",
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
+    minHeight: 42,
     paddingTop: Platform.OS === "android" ? 10 : 6,
     marginBottom: 10,
+  },
+  topRowLeft: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: "center",
   },
 
   topRowSpacer: { width: 86 },
 
   headerTitle: {
-    fontSize: 22,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: "900",
     color: COLORS.text,
+    textAlign: "center",
   },
 
   filterBtn: {

@@ -29,19 +29,21 @@ export default StyleSheet.create({
   },
 
   topRow: {
+    position: "relative",
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
+    minHeight: 42,
     paddingTop: Platform.OS === "android" ? 10 : 6,
     marginBottom: 10,
   },
 
-  topRowSpacer: { width: 86 },
-
   headerTitle: {
-    fontSize: 22,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: "900",
     color: C.text,
+    textAlign: "center",
   },
 
 /* ---------- Segment (Åbne / I gang) ---------- */

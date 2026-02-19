@@ -167,14 +167,14 @@ export default function ProviderPayoutsScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, styles.contentRaised]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <ToastBanner visible={toast.visible} type={toast.type} message={toast.message} onHide={hideToast} />
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Udbetalinger</Text>
-        <Text style={styles.cardMeta}>Her kan du se dine udbetalinger og totaler.</Text>
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle}>Udbetalinger</Text>
+        <Text style={styles.pageSubtitle}>Her kan du se dine udbetalinger og totaler.</Text>
       </View>
 
       <View style={styles.kpiGrid}>
