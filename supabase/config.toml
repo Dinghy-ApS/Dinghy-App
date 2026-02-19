@@ -52,3 +52,13 @@ entrypoint = "./functions/stripe-webhook/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/send-service-request-completed-email/index.ts"
+
+[functions.auth-provider-signup]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/auth-provider-signup/index.ts"
+
+[functions.auth-provider-confirm-email]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/auth-provider-confirm-email/index.ts"

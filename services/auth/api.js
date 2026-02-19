@@ -4,6 +4,60 @@ import { cleanStr, getRedirectTo, throwIfError } from "./helpers";
 import { ensureProfileRow } from "./profiles";
 import Constants from "expo-constants";
 
+const PROVIDER_SIGNUP_FUNCTION = "auth-provider-signup";
+const PROVIDER_CONFIRM_EMAIL_FUNCTION = "auth-provider-confirm-email";
+
+function isProviderRole(role) {
+  return cleanStr(role) === "provider";
+}
+
+function isEmailNotConfirmedError(error) {
+  const msg = String(error?.message || "").toLowerCase();
+  return msg.includes("email not confirmed");
+}
+
+async function signUpProviderWithoutEmailVerification({
+  email,
+  password,
+  fullName,
+  phone,
+}) {
+  const { data, error } = await supabase.functions.invoke(PROVIDER_SIGNUP_FUNCTION, {
+    body: {
+      email,
+      password,
+      fullName: cleanStr(fullName),
+      phone: cleanStr(phone),
+    },
+  });
+
+  throwIfError(error);
+
+  if (!data?.ok) {
+    throw new Error(data?.error || "Kunne ikke oprette mekaniker-konto.");
+  }
+
+  return data;
+}
+
+async function tryAutoConfirmProviderEmail(email) {
+  try {
+    const { data, error } = await supabase.functions.invoke(PROVIDER_CONFIRM_EMAIL_FUNCTION, {
+      body: { email },
+    });
+
+    if (error) {
+      console.warn("[auth] provider confirm-email function failed:", error?.message || error);
+      return false;
+    }
+
+    return !!data?.ok && !!data?.isProvider;
+  } catch (e) {
+    console.warn("[auth] provider confirm-email function threw:", e?.message || e);
+    return false;
+  }
+}
+
 /**
  * Opret bruger.
  * VIGTIGT:
@@ -14,8 +68,23 @@ export async function signUpUser(email, password, fullName, role, phone) {
   const emailRedirectTo = getRedirectTo("auth/callback");
 
   const cleanEmail = cleanStr(email);
+  const cleanRole = cleanStr(role);
   if (!cleanEmail) throw new Error("Email mangler.");
   if (!password) throw new Error("Password mangler.");
+
+  if (isProviderRole(cleanRole)) {
+    const providerData = await signUpProviderWithoutEmailVerification({
+      email: cleanEmail,
+      password,
+      fullName,
+      phone,
+    });
+
+    return {
+      user: providerData?.user ?? null,
+      session: null,
+    };
+  }
 
   const { data, error } = await supabase.auth.signUp({
     email: cleanEmail,
@@ -24,7 +93,7 @@ export async function signUpUser(email, password, fullName, role, phone) {
       emailRedirectTo,
       data: {
         full_name: cleanStr(fullName),
-        role: cleanStr(role),
+        role: cleanRole,
         phone: cleanStr(phone),
       },
     },
@@ -38,7 +107,7 @@ export async function signUpUser(email, password, fullName, role, phone) {
   // IMPORTANT: Ved email verification er der ofte ingen session endnu.
   // I det tilfælde vil profile-write ramme RLS (anon), så vi udsætter til første login.
   if (userId && hasActiveSession) {
-    ensureProfileRow(userId, { fullName, role, phone, email: cleanEmail }).catch((e) => {
+    ensureProfileRow(userId, { fullName, role: cleanRole, phone, email: cleanEmail }).catch((e) => {
       console.warn("[auth] ensureProfileRow on signup failed:", e?.message || e);
     });
   } else if (!userId) {
@@ -67,10 +136,22 @@ export async function signIn(email, password) {
   if (!cleanEmail) throw new Error("Email mangler.");
   if (!password) throw new Error("Password mangler.");
 
-  const { data, error } = await supabase.auth.signInWithPassword({
+  let { data, error } = await supabase.auth.signInWithPassword({
     email: cleanEmail,
     password,
   });
+
+  if (error && isEmailNotConfirmedError(error)) {
+    const providerAutoConfirmed = await tryAutoConfirmProviderEmail(cleanEmail);
+    if (providerAutoConfirmed) {
+      const retry = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      data = retry.data;
+      error = retry.error;
+    }
+  }
 
   throwIfError(error);
 
