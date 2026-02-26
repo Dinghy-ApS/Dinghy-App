@@ -1,5 +1,5 @@
 // components/shared/requests/JobDetails/JobDetailView.js
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,9 @@ import {
   ScrollView,
   TextInput,
   StatusBar,
+  KeyboardAvoidingView,
+  Platform,
+  Keyboard,
 } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
@@ -258,6 +261,11 @@ export default function JobDetailView({
   onOpenBidDeliveryMap,
 }) {
   const bidsYRef = useRef(0);
+  const bidSectionYRef = useRef(0);
+  const bidPriceInputYRef = useRef(0);
+  const bidMessageInputYRef = useRef(0);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [focusedBidInput, setFocusedBidInput] = useState(null);
 
   const bidList = useMemo(() => (Array.isArray(bids) ? bids : []), [bids]);
   const hasBids = bidList.length > 0;
@@ -413,6 +421,44 @@ export default function JobDetailView({
       scrollRef?.current?.scrollTo({ y, animated: true });
     });
   }, [autoFocusSection, scrollRef]);
+
+  const scrollBidSectionIntoView = useCallback((mode = "section") => {
+    let targetY = bidSectionYRef.current - 14;
+    if (mode === "price") {
+      targetY = bidSectionYRef.current + bidPriceInputYRef.current - 24;
+    } else if (mode === "message") {
+      targetY = bidSectionYRef.current + bidMessageInputYRef.current - 34;
+    }
+    targetY = Math.max(0, targetY);
+
+    requestAnimationFrame(() => {
+      scrollRef?.current?.scrollTo?.({ y: targetY, animated: true });
+    });
+  }, [scrollRef]);
+
+  useEffect(() => {
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvt, () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener(hideEvt, () => {
+      setKeyboardOpen(false);
+      setFocusedBidInput(null);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!keyboardOpen || !focusedBidInput) return;
+    const t = setTimeout(() => {
+      scrollBidSectionIntoView(focusedBidInput);
+    }, Platform.OS === "ios" ? 40 : 90);
+    return () => clearTimeout(t);
+  }, [keyboardOpen, focusedBidInput, scrollBidSectionIntoView]);
 
   if (loading) {
     return (
@@ -574,14 +620,20 @@ export default function JobDetailView({
   const showTopEdit = Boolean(canEditIcon && onEditRequest);
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+    >
       <StatusBar translucent barStyle="dark-content" backgroundColor="transparent" />
 
       <ScrollView
         ref={scrollRef}
         style={styles.screen}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, keyboardOpen ? { paddingBottom: 24 } : null]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       >
         {/* COVER */}
         <View style={styles.coverWrap}>
@@ -900,7 +952,12 @@ export default function JobDetailView({
           {P?.canBid && (
             <>
               <View style={styles.divider} />
-              <View style={styles.section}>
+              <View
+                style={styles.section}
+                onLayout={(e) => {
+                  bidSectionYRef.current = e?.nativeEvent?.layout?.y ?? 0;
+                }}
+              >
                 <View style={styles.sectionTitleRow}>
                   <Ionicons name="pricetag-outline" size={18} color={styles._iconMuted.color} />
                   <Text style={styles.sectionTitle}>Afgiv dit bud</Text>
@@ -958,6 +1015,13 @@ export default function JobDetailView({
                   keyboardType="numeric"
                   value={price}
                   onChangeText={setPrice}
+                  onLayout={(e) => {
+                    bidPriceInputYRef.current = e?.nativeEvent?.layout?.y ?? 0;
+                  }}
+                  onFocus={() => {
+                    setFocusedBidInput("price");
+                    scrollBidSectionIntoView("price");
+                  }}
                   editable={!saving}
                   returnKeyType="next"
                 />
@@ -968,6 +1032,13 @@ export default function JobDetailView({
                   multiline
                   value={message}
                   onChangeText={setMessage}
+                  onLayout={(e) => {
+                    bidMessageInputYRef.current = e?.nativeEvent?.layout?.y ?? 0;
+                  }}
+                  onFocus={() => {
+                    setFocusedBidInput("message");
+                    scrollBidSectionIntoView("message");
+                  }}
                   editable={!saving}
                 />
               </View>
@@ -1045,46 +1116,48 @@ export default function JobDetailView({
       </ScrollView>
 
       {/* Sticky bottom bar */}
-      <View style={styles.bottomBar}>
-        <View style={styles.bottomLeft}>
-          <Text style={styles.bottomPrice}>{priceLabel}</Text>
-          <Text style={styles.bottomSub} numberOfLines={1}>
-            {deadlineLabel ? `Deadline: ${deadlineLabel}` : "Detaljer"}
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={[styles.ctaBtn, saving && styles.ctaBtnDisabled]}
-          onPress={onPrimaryPress}
-          disabled={saving}
-          activeOpacity={0.9}
-        >
-          <View style={styles.btnRow}>
-            {primaryCta?.action !== "scroll_bids" ? (
-              <Ionicons
-                name={
-                  primaryCta?.action === "bid"
-                    ? "paper-plane-outline"
-                    : primaryCta?.action === "start"
-                    ? "play-outline"
-                    : primaryCta?.action === "complete"
-                    ? "checkmark-done-outline"
-                    : primaryCta?.action === "status"
-                    ? "time-outline"
-                    : primaryCta?.action === "chat"
-                    ? "chatbubble-ellipses-outline"
-                    : primaryCta?.action === "route"
-                    ? "navigate-outline"
-                    : "checkmark-outline"
-                }
-                size={18}
-                color={styles._iconOnPrimary.color}
-              />
-            ) : null}
-            <Text style={styles.ctaBtnText}>{primaryCta?.label || "OK"}</Text>
+      {!keyboardOpen ? (
+        <View style={styles.bottomBar}>
+          <View style={styles.bottomLeft}>
+            <Text style={styles.bottomPrice}>{priceLabel}</Text>
+            <Text style={styles.bottomSub} numberOfLines={1}>
+              {deadlineLabel ? `Deadline: ${deadlineLabel}` : "Detaljer"}
+            </Text>
           </View>
-        </TouchableOpacity>
-      </View>
-    </View>
+
+          <TouchableOpacity
+            style={[styles.ctaBtn, saving && styles.ctaBtnDisabled]}
+            onPress={onPrimaryPress}
+            disabled={saving}
+            activeOpacity={0.9}
+          >
+            <View style={styles.btnRow}>
+              {primaryCta?.action !== "scroll_bids" ? (
+                <Ionicons
+                  name={
+                    primaryCta?.action === "bid"
+                      ? "paper-plane-outline"
+                      : primaryCta?.action === "start"
+                      ? "play-outline"
+                      : primaryCta?.action === "complete"
+                      ? "checkmark-done-outline"
+                      : primaryCta?.action === "status"
+                      ? "time-outline"
+                      : primaryCta?.action === "chat"
+                      ? "chatbubble-ellipses-outline"
+                      : primaryCta?.action === "route"
+                      ? "navigate-outline"
+                      : "checkmark-outline"
+                  }
+                  size={18}
+                  color={styles._iconOnPrimary.color}
+                />
+              ) : null}
+              <Text style={styles.ctaBtnText}>{primaryCta?.label || "OK"}</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </KeyboardAvoidingView>
   );
 }

@@ -187,6 +187,58 @@ function normalizeOwnerOnboardingDefaults(raw) {
   };
 }
 
+function compactAddressLabel(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+
+  const parts = raw
+    .split(",")
+    .map((p) => String(p || "").trim())
+    .filter(Boolean);
+  if (!parts.length) return raw;
+
+  const first = parts[0] || "";
+  const second = parts[1] || "";
+  const street =
+    /\d/.test(first) ? first : /^\d+[A-Za-z]?$/.test(second) ? `${first} ${second}`.trim() : first;
+
+  let postalCity = "";
+  for (let i = 0; i < parts.length; i += 1) {
+    const p = parts[i];
+    if (/^\d{3,5}\s+.+/.test(p)) {
+      postalCity = p;
+      break;
+    }
+    if (/^\d{3,5}$/.test(p)) {
+      const next = parts[i + 1] || "";
+      postalCity = next && !/^\d+$/.test(next) && !/^region\b/i.test(next) ? `${p} ${next}` : p;
+      break;
+    }
+  }
+
+  let country = "";
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const p = parts[i];
+    if (!p || /^\d/.test(p) || /^region\b/i.test(p)) continue;
+    country = p;
+    break;
+  }
+
+  const out = [];
+  const pushUnique = (v) => {
+    const s = String(v || "").trim();
+    if (!s) return;
+    if (out.some((x) => x.toLowerCase() === s.toLowerCase())) return;
+    out.push(s);
+  };
+
+  pushUnique(street);
+  pushUnique(postalCity);
+  pushUnique(country);
+
+  return out.length ? out.join(", ") : raw;
+}
+
 /* -----------------------------
    UI helper
 ------------------------------ */
@@ -461,6 +513,11 @@ export default function NewRequestScreen({ navigation, route }) {
         .map((s) => String(s.name || "").trim())
         .filter(Boolean),
     [selectedServices]
+  );
+
+  const pickedDisplayLabel = useMemo(
+    () => compactAddressLabel(picked?.label || ""),
+    [picked?.label]
   );
 
   const onPickService = (leaf) => {
@@ -1117,7 +1174,7 @@ export default function NewRequestScreen({ navigation, route }) {
                 <View style={styles.pickedRow}>
                   <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
                   <Text style={styles.pickedLabel} numberOfLines={2}>
-                    Valgt: {picked.label}
+                    Valgt: {pickedDisplayLabel || picked.label}
                   </Text>
                 </View>
               ) : null}
@@ -1596,7 +1653,7 @@ export default function NewRequestScreen({ navigation, route }) {
               <View style={styles.summaryItem}>
                 <Ionicons name="location-outline" size={16} color={styles._iconMuted.color} />
                 <Text style={styles.summaryText} numberOfLines={2}>
-                  <Text style={styles.summaryLabel}>Placering:</Text> {picked?.label || "-"}
+                  <Text style={styles.summaryLabel}>Placering:</Text> {pickedDisplayLabel || picked?.label || "-"}
                 </Text>
               </View>
 

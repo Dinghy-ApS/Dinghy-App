@@ -11,16 +11,20 @@ import {
   ScrollView,
   Dimensions,
   RefreshControl,
+  Animated,
+  Easing,
 } from "react-native";
-import MapView, { Marker } from "react-native-maps";
+import MapView, { Circle, Marker } from "react-native-maps";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supabase } from "../../../../supabase";
 
 import styles from "../../../../styles/mechanics/requests/requestsfeed/jobsFeedStyles";
 import JobCard from "../JobCard";
 import JobsSearchModal from "./JobsSearchModal";
+import RequestImage from "../../../shared/requests/RequestImage";
 
 import {
   DKK,
@@ -183,6 +187,10 @@ function applyAllFilters({ items, provider, filters }) {
 export default function JobsFeedScreen({ navigation }) {
   const width = Dimensions.get("window").width;
   const pagerRef = useRef(null);
+  const mapRef = useRef(null);
+  const lastMarkerPressTsRef = useRef(0);
+  const bannerAnim = useRef(new Animated.Value(0)).current;
+  const insets = useSafeAreaInsets();
 
   const [uid, setUid] = useState(null);
   const [tab, setTab] = useState("list"); // "list" | "map"
@@ -201,6 +209,7 @@ export default function JobsFeedScreen({ navigation }) {
 
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [selectedMapJobId, setSelectedMapJobId] = useState(null);
 
   // realtime debounce
   const rtTimerRef = useRef(null);
@@ -244,9 +253,13 @@ export default function JobsFeedScreen({ navigation }) {
 
       const services = Array.isArray(p?.services) ? p.services.map(String) : null;
 
-      setProvider({ km, geo, services });
+      setProvider((prev) => ({
+        km: km ?? prev?.km ?? null,
+        geo: geo ?? prev?.geo ?? null,
+        services: services ?? prev?.services ?? null,
+      }));
     } catch {
-      setProvider({ km: null, geo: null, services: null });
+      // behold sidste kendte provider-data ved midlertidige fetch-fejl
     }
   }, []);
 
@@ -485,6 +498,81 @@ export default function JobsFeedScreen({ navigation }) {
     };
   }, [filtered, provider]);
 
+  const providerGeoPoint = useMemo(() => {
+    const lat = Number(provider?.geo?.lat);
+    const lng = Number(provider?.geo?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    return { latitude: lat, longitude: lng };
+  }, [provider?.geo?.lat, provider?.geo?.lng]);
+
+  const providerRadiusMeters = useMemo(() => {
+    const km = Number(provider?.km);
+    if (!Number.isFinite(km) || km <= 0) return null;
+    return km * 1000;
+  }, [provider?.km]);
+
+  const mapJobs = useMemo(() => {
+    return filtered.filter((x) => x.locationParsed);
+  }, [filtered]);
+
+  const selectedMapJob = useMemo(() => {
+    if (!selectedMapJobId) return null;
+    return mapJobs.find((j) => String(j.id) === String(selectedMapJobId)) || null;
+  }, [mapJobs, selectedMapJobId]);
+
+  const selectedMapJobImage = useMemo(() => {
+    if (!selectedMapJob) return null;
+    const imageValue = selectedMapJob?.image_url ?? selectedMapJob?.imageUrl ?? null;
+    if (imageValue) return imageValue;
+
+    const mediaList = Array.isArray(selectedMapJob?.media) ? selectedMapJob.media : [];
+    const firstImage = mediaList.find(
+      (m) => m?.path && String(m?.type || "image").toLowerCase() === "image"
+    );
+    return firstImage?.path || null;
+  }, [selectedMapJob]);
+
+  useEffect(() => {
+    if (!selectedMapJobId) return;
+    const exists = mapJobs.some((j) => String(j.id) === String(selectedMapJobId));
+    if (!exists) setSelectedMapJobId(null);
+  }, [mapJobs, selectedMapJobId]);
+
+  useEffect(() => {
+    if (tab !== "map") return;
+    const coords = [];
+    for (const item of mapJobs) {
+      const lat = Number(item?.locationParsed?.lat);
+      const lng = Number(item?.locationParsed?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      coords.push({ latitude: lat, longitude: lng });
+    }
+    if (providerGeoPoint) coords.push(providerGeoPoint);
+    if (coords.length < 2) return;
+
+    const t = setTimeout(() => {
+      try {
+        mapRef.current?.fitToCoordinates(coords, {
+          edgePadding: { top: 110, right: 56, bottom: 220, left: 56 },
+          animated: true,
+        });
+      } catch {}
+    }, 140);
+
+    return () => clearTimeout(t);
+  }, [tab, mapJobs, providerGeoPoint]);
+
+  useEffect(() => {
+    if (!selectedMapJob) return;
+    bannerAnim.setValue(0);
+    Animated.timing(bannerAnim, {
+      toValue: 1,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [selectedMapJob, bannerAnim]);
+
   const openDetails = useCallback(
     (jobId) => navigation.navigate("JobDetail", { jobId, viewAs: "provider" }),
     [navigation]
@@ -493,6 +581,10 @@ export default function JobsFeedScreen({ navigation }) {
   const openFilters = useCallback(() => {
     navigation.navigate("ProviderFilters");
   }, [navigation]);
+
+  const mapBannerBottom = useMemo(() => {
+    return Math.max(16, Number(insets?.bottom || 0) + 40);
+  }, [insets?.bottom]);
 
   const hasRadiusConfigured =
     Number.isFinite(Number(provider?.geo?.lat)) &&
@@ -669,24 +761,170 @@ export default function JobsFeedScreen({ navigation }) {
 
           <View style={{ width }}>
             <View style={styles.mapWrap}>
-              <MapView style={styles.map} initialRegion={initialRegion}>
-                {filtered
-                  .filter((x) => x.locationParsed)
-                  .map((x) => (
-                    <Marker
-                      key={String(x.id)}
-                      coordinate={{
-                        latitude: x.locationParsed.lat,
-                        longitude: x.locationParsed.lng,
-                      }}
-                      title={x.service_name || x.title || "Opgave"}
-                      description={`${x.priceLabel}${x.deadlineLabel ? ` • ${x.deadlineLabel}` : ""}${
-                        x.transportHint ? ` • ${x.transportHint}` : ""
-                      }`}
-                      onCalloutPress={() => openDetails(x.id)}
-                    />
-                  ))}
-              </MapView>
+              <View style={styles.mapSurface}>
+                <MapView
+                  ref={mapRef}
+                  style={styles.map}
+                  initialRegion={initialRegion}
+                  onPress={() => {
+                    if (Date.now() - lastMarkerPressTsRef.current < 180) return;
+                    setSelectedMapJobId(null);
+                  }}
+                >
+                  {providerGeoPoint ? (
+                    <>
+                      {providerRadiusMeters ? (
+                        <Circle
+                          center={providerGeoPoint}
+                          radius={providerRadiusMeters}
+                          strokeWidth={2}
+                          strokeColor="rgba(10,132,255,0.40)"
+                          fillColor="rgba(10,132,255,0.10)"
+                        />
+                      ) : null}
+
+                      <Marker
+                        coordinate={providerGeoPoint}
+                        pinColor="#0A84FF"
+                        zIndex={999}
+                        onPress={() => {
+                          lastMarkerPressTsRef.current = Date.now();
+                          setSelectedMapJobId(null);
+                          try {
+                            mapRef.current?.animateToRegion(
+                              {
+                                latitude: providerGeoPoint.latitude,
+                                longitude: providerGeoPoint.longitude,
+                                latitudeDelta: 0.07,
+                                longitudeDelta: 0.07,
+                              },
+                              260
+                            );
+                          } catch {}
+                        }}
+                      />
+                    </>
+                  ) : null}
+
+                  {mapJobs.map((x) => {
+                    const selected = String(selectedMapJobId) === String(x.id);
+                    return (
+                      <Marker
+                        key={String(x.id)}
+                        coordinate={{
+                          latitude: x.locationParsed.lat,
+                          longitude: x.locationParsed.lng,
+                        }}
+                        pinColor={selected ? "#B91C1C" : "#EF4444"}
+                        zIndex={selected ? 30 : 20}
+                        onPress={() => {
+                          lastMarkerPressTsRef.current = Date.now();
+                          if (selected) {
+                            openDetails(x.id);
+                            return;
+                          }
+
+                          setSelectedMapJobId(x.id);
+                          try {
+                            mapRef.current?.animateToRegion(
+                              {
+                                latitude: x.locationParsed.lat,
+                                longitude: x.locationParsed.lng,
+                                latitudeDelta: 0.07,
+                                longitudeDelta: 0.07,
+                              },
+                              260
+                            );
+                          } catch {}
+                        }}
+                      />
+                    );
+                  })}
+                </MapView>
+
+                <View style={styles.mapLegendPill}>
+                  <View style={styles.legendItem}>
+                    <View style={styles.legendDotBlue} />
+                    <Text style={styles.legendText}>Din placering</Text>
+                  </View>
+                  <View style={styles.legendDivider} />
+                  <View style={styles.legendItem}>
+                    <View style={styles.legendDotRed} />
+                    <Text style={styles.legendText}>{mapJobs.length} opgaver</Text>
+                  </View>
+                </View>
+
+                {selectedMapJob ? (
+                  <Animated.View
+                    style={[
+                      styles.mapJobBannerWrap,
+                      { bottom: mapBannerBottom },
+                      {
+                        opacity: bannerAnim,
+                        transform: [
+                          {
+                            translateY: bannerAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [24, 0],
+                            }),
+                          },
+                        ],
+                      },
+                    ]}
+                  >
+                    <TouchableOpacity
+                      activeOpacity={0.95}
+                      style={styles.mapJobBanner}
+                      onPress={() => openDetails(selectedMapJob.id)}
+                    >
+                      <View style={styles.mapJobBannerRow}>
+                        <View style={styles.mapJobImageWrap}>
+                          <RequestImage
+                            value={selectedMapJobImage}
+                            imageStyle={styles.mapJobImage}
+                            placeholderStyle={styles.mapJobImagePlaceholder}
+                            placeholderText="Dinghy"
+                          />
+                        </View>
+
+                        <View style={styles.mapJobBody}>
+                          <View style={styles.mapJobBannerTop}>
+                            <Text style={styles.mapJobBannerTitle} numberOfLines={1}>
+                              {selectedMapJob.service_name || selectedMapJob.title || "Opgave"}
+                            </Text>
+                            <Text style={styles.mapJobBannerPrice}>{selectedMapJob.priceLabel}</Text>
+                          </View>
+
+                          <View style={styles.mapJobBannerMetaRow}>
+                            {!!selectedMapJob.locationParsed?.label ? (
+                              <View style={styles.mapJobMetaItem}>
+                                <Ionicons name="location-outline" size={14} color="#0A84FF" />
+                                <Text style={styles.mapJobMetaText} numberOfLines={1}>
+                                  {shortLocationLabel(selectedMapJob.locationParsed.label)}
+                                </Text>
+                              </View>
+                            ) : null}
+
+                            {!!selectedMapJob.deadlineLabel ? (
+                              <View style={styles.mapJobMetaItem}>
+                                <Ionicons name="calendar-outline" size={14} color="#0A84FF" />
+                                <Text style={styles.mapJobMetaText} numberOfLines={1}>
+                                  {selectedMapJob.deadlineLabel}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+
+                          <View style={styles.mapJobBannerCta}>
+                            <Text style={styles.mapJobBannerCtaText}>Se opgave</Text>
+                            <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
+                          </View>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  </Animated.View>
+                ) : null}
+              </View>
 
               {filtered.length === 0 && (
                 <View style={styles.mapEmptyOverlay}>
