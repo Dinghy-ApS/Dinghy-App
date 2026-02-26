@@ -1,5 +1,5 @@
 // components/mechanics/requests/StartTakingJobs.js
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -15,15 +15,25 @@ import {
 import Slider from "@react-native-community/slider";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import styles, { sliderColors } from "../../../styles/mechanics/requests/startTakingJobsStyles";
 import { saveProviderProfile, setUserRole } from "../../../services/providersService";
+import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
 
 const TOTAL_STEPS = 3;
 const PRESET_KM = [10, 30, 50, 100];
+const ADDRESS_SUGGEST_MIN_QUERY = 3;
+const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
+
+function toFiniteOrNull(v) {
+  if (v == null) return null;
+  if (typeof v === "string" && v.trim() === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
 
 export default function StartTakingJobs({ navigation, route }) {
   const [uid, setUid] = useState(null);
@@ -34,8 +44,14 @@ export default function StartTakingJobs({ navigation, route }) {
   const [saving, setSaving] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [picked, setPicked] = useState(null); // {lat,lng,label}
+  const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
+  const [addressSuggestError, setAddressSuggestError] = useState("");
+  const [resolvingAddress, setResolvingAddress] = useState(false);
 
   const [inlineError, setInlineError] = useState("");
+  const suppressAddressSuggestRef = useRef(false);
+  const addressSuggestReqRef = useRef(0);
 
   const kmLabel = useMemo(() => `${Math.round(km)} km`, [km]);
 
@@ -68,35 +84,145 @@ export default function StartTakingJobs({ navigation, route }) {
     };
   }, []);
 
-  const geocodeAddress = useCallback(async (addr) => {
-    try {
-      if (!addr?.trim()) return null;
+  const applyAddressSuggestion = useCallback((suggestion) => {
+    const lat = toFiniteOrNull(suggestion?.lat);
+    const lng = toFiniteOrNull(suggestion?.lng);
+    if (lat == null || lng == null) return false;
 
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") return null;
-
-      const results = await Location.geocodeAsync(addr.trim());
-      if (!results?.length) return null;
-
-      const { latitude, longitude } = results[0];
-      return {
-        lat: latitude,
-        lng: longitude,
-        geohash: geohashForLocation([latitude, longitude]),
-      };
-    } catch {
-      return null;
-    }
+    const label = String(suggestion?.label || "").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    suppressAddressSuggestRef.current = true;
+    setAddress(label);
+    setPicked({ lat, lng, label });
+    setAddressSuggestions([]);
+    setAddressSuggestError("");
+    setInlineError("");
+    return true;
   }, []);
+
+  const onChangeAddress = useCallback(
+    (text) => {
+      const next = String(text || "");
+      setAddress(next);
+      setAddressSuggestError("");
+      if (inlineError) setInlineError("");
+
+      const currentLabel = String(picked?.label || "").trim();
+      if (picked && next.trim() !== currentLabel) {
+        setPicked(null);
+      }
+
+      if (!next.trim()) {
+        setAddressSuggestions([]);
+      }
+    },
+    [inlineError, picked]
+  );
+
+  useEffect(() => {
+    const q = String(address || "").trim();
+
+    if (suppressAddressSuggestRef.current) {
+      suppressAddressSuggestRef.current = false;
+      return;
+    }
+
+    if (q.length < ADDRESS_SUGGEST_MIN_QUERY) {
+      setAddressSuggestions([]);
+      setAddressSuggestLoading(false);
+      setAddressSuggestError("");
+      return;
+    }
+
+    const reqId = addressSuggestReqRef.current + 1;
+    addressSuggestReqRef.current = reqId;
+    setAddressSuggestLoading(true);
+    setAddressSuggestError("");
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchAddressSuggestions(q, { limit: 6, preferDenmark: true });
+        if (addressSuggestReqRef.current !== reqId) return;
+        setAddressSuggestions(results);
+      } catch (err) {
+        if (addressSuggestReqRef.current !== reqId) return;
+        setAddressSuggestions([]);
+        setAddressSuggestError("Kunne ikke hente adresseforslag lige nu.");
+      } finally {
+        if (addressSuggestReqRef.current === reqId) {
+          setAddressSuggestLoading(false);
+        }
+      }
+    }, ADDRESS_SUGGEST_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [address]);
+
+  const resolveAddress = useCallback(
+    async (inputAddress) => {
+      const query = String(inputAddress || "").trim();
+      if (!query) return null;
+
+      const queryLower = query.toLowerCase();
+      const exact = addressSuggestions.find((s) => {
+        const l = String(s?.label || "").trim().toLowerCase();
+        const short = String(s?.shortLabel || "").trim().toLowerCase();
+        return l === queryLower || short === queryLower;
+      });
+      if (exact) {
+        const lat = toFiniteOrNull(exact?.lat);
+        const lng = toFiniteOrNull(exact?.lng);
+        if (lat != null && lng != null) {
+          return {
+            lat,
+            lng,
+            label: String(exact?.label || query).trim() || query,
+          };
+        }
+      }
+
+      try {
+        const top = await searchAddressSuggestions(query, { limit: 1, preferDenmark: true });
+        const best = top?.[0] || null;
+        const lat = toFiniteOrNull(best?.lat);
+        const lng = toFiniteOrNull(best?.lng);
+        if (lat != null && lng != null) {
+          return {
+            lat,
+            lng,
+            label: String(best?.label || query).trim() || query,
+          };
+        }
+      } catch {
+        // Fallback til expo geocode ved netværks-/API-fejl.
+      }
+
+      try {
+        const results = await Location.geocodeAsync(query);
+        if (!results?.length) return null;
+        const lat = toFiniteOrNull(results[0]?.latitude);
+        const lng = toFiniteOrNull(results[0]?.longitude);
+        if (lat == null || lng == null) return null;
+        return { lat, lng, label: query };
+      } catch {
+        return null;
+      }
+    },
+    [addressSuggestions]
+  );
 
   // Modtag valgt placering fra MapPicker
   const pickedLocation = route?.params?.pickedLocation;
   const pickedTs = route?.params?._pickedTs;
   useEffect(() => {
     const pl = pickedLocation;
-    if (pl?.lat && pl?.lng) {
-      setPicked({ lat: pl.lat, lng: pl.lng, label: pl.label || "" });
+    const lat = toFiniteOrNull(pl?.lat);
+    const lng = toFiniteOrNull(pl?.lng);
+    if (lat != null && lng != null) {
+      suppressAddressSuggestRef.current = true;
+      setPicked({ lat, lng, label: pl?.label || "" });
       if (pl.label) setAddress(pl.label);
+      setAddressSuggestions([]);
+      setAddressSuggestError("");
       setShowIntro(false);
       setInlineError("");
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
@@ -105,14 +231,36 @@ export default function StartTakingJobs({ navigation, route }) {
 
   const openMap = useCallback(() => {
     const label = String(picked?.label || address || "").trim();
-    const start =
-      picked?.lat && picked?.lng ? { lat: picked.lat, lng: picked.lng, label } : undefined;
+    const lat = toFiniteOrNull(picked?.lat);
+    const lng = toFiniteOrNull(picked?.lng);
+    const start = lat != null && lng != null ? { lat, lng, label } : undefined;
     navigation.navigate("MapPicker", {
       start,
       returnTo: route?.name,
       returnKey: route?.key,
     });
   }, [navigation, picked, address, route?.name, route?.key]);
+
+  const useTypedAddress = useCallback(async () => {
+    const query = String(address || "").trim();
+    if (!query) {
+      setInlineError("Skriv din adresse eller vælg din placering på kortet.");
+      return;
+    }
+
+    setResolvingAddress(true);
+    setInlineError("");
+    try {
+      const resolved = await resolveAddress(query);
+      if (!resolved || !applyAddressSuggestion(resolved)) {
+        setInlineError("Kunne ikke finde adressen. Vælg placeringen på kortet i stedet.");
+        openMap();
+        return;
+      }
+    } finally {
+      setResolvingAddress(false);
+    }
+  }, [address, resolveAddress, applyAddressSuggestion, openMap]);
 
   // Luk onboarding-flow og gå til jobs feed. Onboarding vises igen ved næste login,
   // hvis profil-data (geo/services) stadig er ufuldstændige.
@@ -146,29 +294,39 @@ export default function StartTakingJobs({ navigation, route }) {
 
     try {
       let homeGeo = null;
+      let baseAddress = String(picked?.label || address || "").trim();
+      const pickedLat = toFiniteOrNull(picked?.lat);
+      const pickedLng = toFiniteOrNull(picked?.lng);
 
-      if (picked?.lat && picked?.lng) {
+      if (pickedLat != null && pickedLng != null) {
         homeGeo = {
-          lat: picked.lat,
-          lng: picked.lng,
-          geohash: geohashForLocation([picked.lat, picked.lng]),
+          lat: pickedLat,
+          lng: pickedLng,
+          geohash: geohashForLocation([pickedLat, pickedLng]),
         };
       } else {
-        homeGeo = await geocodeAddress(address);
-        if (!homeGeo) {
+        const resolved = await resolveAddress(address);
+        if (!resolved) {
           setGeocoding(false);
           setSaving(false);
           setInlineError("Kunne ikke finde adressen. Vælg placeringen på kortet i stedet.");
           openMap();
           return;
         }
+        baseAddress = String(resolved?.label || address || "").trim();
+        homeGeo = {
+          lat: resolved.lat,
+          lng: resolved.lng,
+          geohash: geohashForLocation([resolved.lat, resolved.lng]),
+        };
+        applyAddressSuggestion(resolved);
       }
 
       setGeocoding(false);
 
       const payload = {
         willing_to_travel_km: Math.round(km),
-        base_address: (picked?.label || address || "").trim(),
+        base_address: baseAddress,
         geo: homeGeo,
         active: true,
       };
@@ -184,7 +342,7 @@ export default function StartTakingJobs({ navigation, route }) {
       setSaving(false);
       setGeocoding(false);
     }
-  }, [validate, uid, km, address, picked, geocodeAddress, navigation, openMap]);
+  }, [validate, uid, km, address, picked, navigation, openMap, resolveAddress, applyAddressSuggestion]);
 
   const onStart = useCallback(() => {
     setShowIntro(false);
@@ -324,25 +482,91 @@ export default function StartTakingJobs({ navigation, route }) {
 
             <Text style={[styles.label, { marginTop: 14 }]}>Adresse</Text>
             <View style={styles.inputRow}>
+              <Ionicons name="search-outline" size={18} color={styles._primary.color} />
               <TextInput
                 placeholder="Fx Howitzvej 60, 2000 Frederiksberg"
                 value={address}
-                onChangeText={(t) => {
-                  setAddress(t);
-                  if (inlineError) setInlineError("");
-                }}
+                onChangeText={onChangeAddress}
                 autoCapitalize="none"
                 style={styles.input}
                 returnKeyType="done"
+                autoCorrect={false}
                 editable={!saving}
               />
             </View>
+            <Text style={styles.addressHintText}>
+              Skriv adresse og vælg et forslag, eller vælg placering direkte på kortet.
+            </Text>
 
-            <TouchableOpacity onPress={openMap} style={styles.mapBtn} disabled={saving}>
-              <Text style={styles.mapBtnText}>
-                {picked ? "Redigér placering på kort" : "Vælg på kort"}
-              </Text>
-            </TouchableOpacity>
+            {addressSuggestLoading ? (
+              <View style={styles.addressSuggestStateRow}>
+                <ActivityIndicator size="small" color={styles._primary.color} />
+                <Text style={styles.addressSuggestStateText}>Søger adresser…</Text>
+              </View>
+            ) : null}
+
+            {!!addressSuggestError ? (
+              <Text style={styles.addressSuggestErrorText}>{addressSuggestError}</Text>
+            ) : null}
+
+            {addressSuggestions.length > 0 ? (
+              <View style={styles.addressSuggestionsList}>
+                {addressSuggestions.map((item, idx) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={[
+                      styles.addressSuggestionRow,
+                      idx === addressSuggestions.length - 1 && styles.addressSuggestionRowLast,
+                    ]}
+                    activeOpacity={0.9}
+                    onPress={() => applyAddressSuggestion(item)}
+                  >
+                    <View style={styles.addressSuggestionIconWrap}>
+                      <Ionicons name="location-outline" size={15} color={styles._primary.color} />
+                    </View>
+                    <View style={styles.addressSuggestionTextWrap}>
+                      <Text style={styles.addressSuggestionTitle} numberOfLines={1}>
+                        {item.shortLabel || item.label}
+                      </Text>
+                      {item.shortLabel && item.shortLabel !== item.label ? (
+                        <Text style={styles.addressSuggestionSubtitle} numberOfLines={1}>
+                          {item.label}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+
+            <View style={styles.mapBtnRow}>
+              <TouchableOpacity
+                onPress={useTypedAddress}
+                disabled={saving || resolvingAddress}
+                style={[styles.outlineBtn, styles.btnBig]}
+                activeOpacity={0.9}
+              >
+                <View style={styles.btnRow}>
+                  {resolvingAddress ? (
+                    <ActivityIndicator size="small" color={styles._primary.color} />
+                  ) : (
+                    <Ionicons name="pin-outline" size={18} color={styles._primary.color} />
+                  )}
+                  <Text style={styles.outlineBtnText}>
+                    {resolvingAddress ? "Finder adresse..." : "Brug adressen"}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={openMap} style={[styles.mapBtn, styles.btnBig]} disabled={saving}>
+                <View style={styles.btnRow}>
+                  <Ionicons name="map-outline" size={18} color="#fff" />
+                  <Text style={styles.mapBtnText}>
+                    {picked ? "Redigér på kort" : "Vælg på kort"}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
 
             {(picked?.label || address) ? (
               <View style={styles.pickedRow}>

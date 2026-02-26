@@ -299,7 +299,7 @@ export default function App() {
                     {/* ===== Shared ===== */}
                     <Stack.Screen
                       name="MapPicker"
-                      options={{ title: "Vælg placering" }}
+                      options={{ headerShown: false }}
                       getComponent={() =>
                         require("./components/shared/maps/MapPickerScreen").default
                       }
@@ -508,7 +508,7 @@ export default function App() {
                     {/* ===== Shared ===== */}
                     <Stack.Screen
                       name="MapPicker"
-                      options={{ title: "Vælg placering" }}
+                      options={{ headerShown: false }}
                       getComponent={() =>
                         require("./components/shared/maps/MapPickerScreen").default
                       }

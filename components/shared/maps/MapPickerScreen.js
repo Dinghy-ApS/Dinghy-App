@@ -10,11 +10,31 @@ import { CommonActions } from "@react-navigation/native";
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/shared/maps/mapPickerStyles";
 
+function cleanPart(value) {
+  return String(value || "").trim();
+}
+
 function buildAddressLabel(a) {
   if (!a) return "";
-  return [a.name, a.street, a.streetNumber, a.postalCode, a.city, a.region, a.country]
-    .filter(Boolean)
-    .join(", ");
+
+  const street = cleanPart(a.street || a.streetName || a.road || "");
+  const houseNumber = cleanPart(a.streetNumber || a.street_number || a.houseNumber || "");
+  const line1 = cleanPart([street, houseNumber].filter(Boolean).join(" ")) || cleanPart(a.name || "");
+
+  const postCode = cleanPart(a.postalCode || a.postcode || "");
+  const city = cleanPart(a.city || a.subregion || a.district || a.locality || "");
+  const line2 = cleanPart([postCode, city].filter(Boolean).join(" "));
+
+  const country = cleanPart(a.country || "");
+
+  const out = [];
+  [line1, line2, country].forEach((part) => {
+    if (!part) return;
+    const key = part.toLowerCase();
+    if (out.some((p) => p.toLowerCase() === key)) return;
+    out.push(part);
+  });
+  return out.join(", ");
 }
 
 function toFiniteNumber(v) {
@@ -57,19 +77,7 @@ export default function MapPickerScreen({ navigation, route }) {
   const [reverseLoading, setReverseLoading] = useState(false);
   const [addr, setAddr] = useState(start?.label ?? "");
 
-  const [showHint, setShowHint] = useState(!pin);
-
   const didAutoReverseRef = useRef(false);
-
-  useEffect(() => {
-    if (pin) {
-      setShowHint(false);
-      return;
-    }
-    setShowHint(true);
-    const t = setTimeout(() => setShowHint(false), 7000);
-    return () => clearTimeout(t);
-  }, [pin]);
 
   // Sync hvis MapPicker åbnes igen med nyt start
   useEffect(() => {
@@ -310,50 +318,59 @@ export default function MapPickerScreen({ navigation, route }) {
     });
   }, [pin, addr, navigateBackWithPick]);
 
-  const HINT_TOP_OFFSET = 5;
-
   return (
-    <View style={{ flex: 1 }}>
+    <View style={styles.screen}>
       <MapView
-        style={{ flex: 1 }}
+        style={styles.map}
         provider={PROVIDER_DEFAULT}
         region={region}
         onRegionChangeComplete={setRegion}
         onPress={onPress}
         onLongPress={onLongPress}
       >
-        {pin && <Marker coordinate={pin} draggable onDragEnd={onMarkerDragEnd} />}
+        {pin && (
+          <Marker
+            coordinate={pin}
+            draggable
+            onDragEnd={onMarkerDragEnd}
+            pinColor={styles._primary?.color || "#0A84FF"}
+          />
+        )}
       </MapView>
 
-      <View style={[styles.fabWrap, { top: -40 + insets.top }]}>
+      <View style={[styles.topPanel, { top: 6 + insets.top }]}>
+        <View style={styles.topBar}>
+          <TouchableOpacity onPress={closeSelf} style={styles.backBtn} activeOpacity={0.85}>
+            <Ionicons name="chevron-back" size={20} color={styles._primary.color} />
+          </TouchableOpacity>
+          <Text style={styles.topBarTitle}>Vælg placering</Text>
+          <View style={styles.backBtnSpacer} />
+        </View>
+        <Text style={styles.topSubtitle}>Tryk på kortet for at sætte en pin.</Text>
+
         <TouchableOpacity onPress={useMyLocation} style={styles.fab} activeOpacity={0.85}>
           <Ionicons name="locate-outline" size={18} color={styles.fabText.color} />
-          <Text style={styles.fabText}>Min position</Text>
+          <Text style={styles.fabText}>Brug min position</Text>
         </TouchableOpacity>
       </View>
 
-      {showHint && !pin && (
-        <View pointerEvents="none" style={[styles.hintToastWrap, { top: insets.top + HINT_TOP_OFFSET }]}>
-          <View style={styles.hintToast}>
-            <Ionicons name="hand-left-outline" size={18} color={styles.hintToastTitle.color} />
-            <Text style={styles.hintToastTitle}>Tryk på kortet for at placere en pin</Text>
-          </View>
-          <Text style={styles.hintToastSub}></Text>
+      <View style={[styles.panel, { bottom: 4 + insets.bottom }]}>
+        <View style={styles.panelHeadingRow}>
+          <Ionicons name="pin-outline" size={16} color={styles._primary.color} />
+          <Text style={styles.panelHeading}>Valgt adresse</Text>
         </View>
-      )}
 
-      <View style={[styles.panel, { bottom: 12 + insets.bottom }]}>
         {reverseLoading ? (
           <View style={styles.row}>
             <ActivityIndicator />
             <Text style={styles.addr}> Finder adresse...</Text>
           </View>
         ) : !pin ? (
-          <Text style={styles.addr} numberOfLines={2}>
-            Tryk på kortet for at placere en pin
+          <Text style={styles.addrPlaceholder} numberOfLines={2}>
+            Tryk på kortet for at placere en pin.
           </Text>
         ) : (
-          <Text style={styles.addr} numberOfLines={2}>
+          <Text style={styles.addr} numberOfLines={3}>
             {addr || "Ukendt adresse"}
           </Text>
         )}
