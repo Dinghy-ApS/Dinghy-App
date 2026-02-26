@@ -166,24 +166,6 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
     };
   }, [name, model, type, length, width, draft, year, avgSpeed, fuelConsumption, freeHarbor]);
 
-  const resetForm = () => {
-    setName("");
-    setModel("");
-    setType("sailboat");
-    setLength("");
-    setWidth("");
-    setDraft("");
-    setYear("");
-    setAvgSpeed("");
-    setFuelConsumption("");
-    setFreeHarbor(false);
-    setExistingImagePath(null);
-    setSelectedImageUri(null);
-    setRemoveImagePending(false);
-    setErrors({});
-    setTouched({});
-  };
-
   const validate = useCallback(() => {
     const next = {};
 
@@ -399,13 +381,6 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
   const closeAndGoBack = () => {
     setSuccessVisible(false);
     navigation.goBack();
-  };
-
-  const addAnother = () => {
-    setSuccessVisible(false);
-    resetForm();
-    // scroll to top for new entry
-    scrollRef.current?.scrollTo?.({ y: 0, animated: true });
   };
 
   const showError = (key) => touched?.[key] && errors?.[key];
@@ -751,16 +726,6 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
             </Text>
 
             <View style={styles.modalBtnRow}>
-              {!isEdit ? (
-                <TouchableOpacity
-                  style={styles.modalSecondaryBtn}
-                  onPress={addAnother}
-                  activeOpacity={0.9}
-                >
-                  <Text style={styles.modalSecondaryText}>Tilføj en mere</Text>
-                </TouchableOpacity>
-              ) : null}
-
               <TouchableOpacity style={styles.modalPrimaryBtn} onPress={closeAndGoBack} activeOpacity={0.9}>
                 <Text style={styles.modalPrimaryText}>Fortsæt</Text>
               </TouchableOpacity>
