@@ -561,13 +561,6 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
         <Text style={styles.detailH1}>{entry?.title || entry?.service_name || "Service"}</Text>
         <Text style={styles.detailMeta}>{fmtDate(dt)}</Text>
 
-        {isVerified && sourceMeta.tone === "verified" && (
-          <View style={styles.verifiedPill}>
-            <Ionicons name="checkmark-circle" size={16} color={colors.successText} />
-            <Text style={styles.verifiedText}>HARBORHUB VERIFIED</Text>
-          </View>
-        )}
-
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>KILDE & TILLID</Text>
 

@@ -34,7 +34,9 @@ function fmtDateDa(date: Date | null): string {
   }
 }
 
-function classifyReminderBucket(nextDueDate: Date, now: Date): "due_soon" | "overdue" | null {
+type ReminderBucket = "30_days" | "7_days" | "1_day" | "today" | "overdue";
+
+function classifyReminderBucket(nextDueDate: Date, now: Date): ReminderBucket | null {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
 
@@ -42,28 +44,49 @@ function classifyReminderBucket(nextDueDate: Date, now: Date): "due_soon" | "ove
   due.setHours(0, 0, 0, 0);
 
   const diffDays = Math.round((due.getTime() - today.getTime()) / DAY_MS);
-  if (diffDays < 0) return "overdue";
-  if (diffDays <= 14) return "due_soon";
+
+  if (diffDays < 0)          return "overdue";
+  if (diffDays === 0)         return "today";
+  if (diffDays === 1)         return "1_day";
+  if (diffDays <= 7)          return "7_days";
+  if (diffDays <= 30)         return "30_days";
   return null;
 }
 
-function buildCopy(entry: any, bucket: "due_soon" | "overdue") {
+function buildCopy(entry: any, bucket: ReminderBucket) {
   const title = String(entry?.title || "Service").trim() || "Service";
   const date = fmtDateDa(parseDateOnly(entry?.next_due_date));
 
-  if (bucket === "overdue") {
-    return {
-      title: "Service er forfaldet",
-      body: date
-        ? `"${title}" skulle senest have været fulgt op ${date}.`
-        : `"${title}" er klar til opfølgning i servicebogen.`,
-    };
+  switch (bucket) {
+    case "overdue":
+      return {
+        title: "Service er forfaldet ⚠️",
+        body: date
+          ? `"${title}" skulle have været udført senest ${date}.`
+          : `"${title}" er forfaldet — tjek servicebogen.`,
+      };
+    case "today":
+      return {
+        title: "Service i dag",
+        body: `"${title}" er planlagt til i dag${date ? ` (${date})` : ""}.`,
+      };
+    case "1_day":
+      return {
+        title: "Service i morgen",
+        body: `"${title}" er planlagt til i morgen${date ? ` (${date})` : ""}.`,
+      };
+    case "7_days":
+      return {
+        title: "Service inden for en uge",
+        body: date ? `"${title}" bør udføres senest ${date}.` : `"${title}" nærmer sig inden for 7 dage.`,
+      };
+    case "30_days":
+    default:
+      return {
+        title: "Service om ca. en måned",
+        body: date ? `"${title}" er planlagt til ${date}.` : `"${title}" nærmer sig næste service.`,
+      };
   }
-
-  return {
-    title: "Service nærmer sig",
-    body: date ? `"${title}" bør følges op senest ${date}.` : `"${title}" nærmer sig næste service.`,
-  };
 }
 
 serve(async (req) => {
@@ -124,7 +147,7 @@ serve(async (req) => {
         const bucket = dueDate ? classifyReminderBucket(dueDate, now) : null;
         return bucket ? { entry, bucket, dueDate } : null;
       })
-      .filter(Boolean) as Array<{ entry: any; bucket: "due_soon" | "overdue"; dueDate: Date }>;
+      .filter(Boolean) as Array<{ entry: any; bucket: ReminderBucket; dueDate: Date }>;
 
     if (!eligible.length) {
       return new Response(JSON.stringify({ ok: true, skipped: true, reason: "no_due_entries" }), {

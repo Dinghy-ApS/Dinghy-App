@@ -157,32 +157,11 @@ export default StyleSheet.create({
     ...ELEV,
   },
 
-  kpiCardWide: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 10,
-    flexBasis: "100%",
-    minHeight: 84,
-    ...ELEV,
-  },
-
   kpiIcon: { marginBottom: 6 },
 
   kpiValue: {
     fontSize: 18,
     fontWeight: "800",
-    color: COLORS.ink,
-    marginTop: 0,
-    fontFamily: FONT_FAMILY,
-  },
-  kpiValueWide: {
-    fontSize: 20,
-    fontWeight: "900",
     color: COLORS.ink,
     marginTop: 0,
     fontFamily: FONT_FAMILY,

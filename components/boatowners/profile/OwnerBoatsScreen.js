@@ -1,11 +1,9 @@
 // components/boatowners/profile/OwnerBoatsScreen.js
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { View, Text, FlatList, Pressable, Alert, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
-
 import { supabase } from "../../../supabase";
-import { getBoats, deleteBoat } from "../../../services/boatsService";
+import { listenBoats, deleteBoat } from "../../../services/boatsService";
 import BoatImage from "../../shared/boats/BoatImage";
 import styles, { colors } from "../../../styles/boatowners/profile/ownerBoatsStyles";
 
@@ -41,29 +39,24 @@ export default function OwnerBoatsScreen({ navigation }) {
     };
   }, []);
 
-  const fetchBoats = useCallback(async () => {
+  useEffect(() => {
     if (!uid) {
       setBoats([]);
       setLoading(false);
       return;
     }
-    setLoading(true);
-    try {
-      const list = await getBoats(uid);
-      setBoats(Array.isArray(list) ? list : []);
-    } catch (e) {
-      console.warn("[OwnerBoats] getBoats error:", e?.message || e);
-      setBoats([]);
-    } finally {
-      setLoading(false);
-    }
+    return listenBoats(
+      uid,
+      (list) => {
+        setBoats(Array.isArray(list) ? list : []);
+        setLoading(false);
+      },
+      (err) => {
+        console.warn("[OwnerBoats] realtime error:", err?.message || err);
+        setLoading(false);
+      }
+    );
   }, [uid]);
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchBoats();
-    }, [fetchBoats])
-  );
 
   const onAdd = () => navigation.navigate("OwnerBoatForm", { boatId: null });
   const onEdit = (boatId) => navigation.navigate("OwnerBoatForm", { boatId });
@@ -82,7 +75,7 @@ export default function OwnerBoatsScreen({ navigation }) {
             try {
               setDeletingId(String(boat.id));
               await deleteBoat(uid, boat.id);
-              await fetchBoats();
+              // realtime subscription picks up the deletion automatically
             } catch (e) {
               Alert.alert("Fejl", e?.message || "Kunne ikke slette båden.");
             } finally {

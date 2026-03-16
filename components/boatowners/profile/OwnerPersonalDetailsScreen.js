@@ -1,6 +1,6 @@
 // components/boatowners/profile/OwnerPersonalDetailsScreen.js
 import React, { useEffect, useState } from "react";
-import { View, Text, ActivityIndicator, ScrollView } from "react-native";
+import { View, Text, ActivityIndicator, ScrollView, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import styles from "../../../styles/boatowners/profile/boatProfileStyles";
 import { supabase } from "../../../supabase";
@@ -106,17 +106,10 @@ export default function OwnerPersonalDetailsScreen() {
   ].filter((r) => r.value && r.value !== "-");
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.hero}>
-        <View style={styles.heroBadge}>
-          <Ionicons name="person-circle-outline" size={22} color={styles._primary.color} />
-        </View>
-        <View style={styles.heroTextWrap}>
-          <Text style={styles.header} numberOfLines={1}>
-            Personlige detaljer
-          </Text>
-          <Text style={styles.subHeader}>Dine kontaktoplysninger på Dinghy</Text>
-        </View>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: 10 }]}>
+      <View style={local.pageHeader}>
+        <Text style={local.pageTitle}>Profiloplysninger</Text>
+        <Text style={local.pageSubtitle}>Dine kontaktoplysninger på Dinghy</Text>
       </View>
 
       <View style={styles.card}>
@@ -137,3 +130,9 @@ export default function OwnerPersonalDetailsScreen() {
     </ScrollView>
   );
 }
+
+const local = StyleSheet.create({
+  pageHeader: { marginBottom: 14 },
+  pageTitle: { fontSize: 24, fontWeight: "900", color: "#111827", lineHeight: 30 },
+  pageSubtitle: { marginTop: 4, color: "#4B5563", fontWeight: "700", fontSize: 14, lineHeight: 20 },
+});

@@ -1,5 +1,5 @@
 // components/boatowners/profile/OwnerProfileHomeScreen.js
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,23 +14,14 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
-import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../supabase";
-import { getBoats } from "../../../services/boatsService";
+import { listenBoats } from "../../../services/boatsService";
 import { listenOwnerRequestsSafe } from "../../../services/requestsService";
 import { uploadAvatar, saveAvatarToUserMetadata } from "../../../services/profile/avatarService";
 import styles, { COLORS } from "../../../styles/boatowners/profile/ownerProfileHomeStyles";
-
-const DKK = (n) =>
-  Number.isFinite(Number(n))
-    ? new Intl.NumberFormat("da-DK", {
-        style: "currency",
-        currency: "DKK",
-        maximumFractionDigits: 0,
-      }).format(Number(n))
-    : "—";
+import MenuRow from "../../shared/profile/MenuRow";
 
 function normalizeStatus(raw) {
   const s = String(raw || "").trim().toLowerCase();
@@ -168,21 +159,14 @@ export default function OwnerProfileHomeScreen({ navigation }) {
     return () => unsub?.();
   }, [uid]);
 
-  const refreshBoatsCount = useCallback(async () => {
+  useEffect(() => {
     if (!uid) return;
-    try {
-      const list = await getBoats(uid);
-      setBoatsCount(Array.isArray(list) ? list.length : 0);
-    } catch {
-      setBoatsCount(0);
-    }
+    return listenBoats(
+      uid,
+      (list) => setBoatsCount(Array.isArray(list) ? list.length : 0),
+      () => setBoatsCount(0)
+    );
   }, [uid]);
-
-  useFocusEffect(
-    useCallback(() => {
-      refreshBoatsCount();
-    }, [refreshBoatsCount])
-  );
 
   const displayName = user?.user_metadata?.full_name || "Bådejer";
   const email = user?.email || "";
@@ -202,15 +186,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
       return s === "completed" || s === "paid" || s === "reviewed";
     }).length;
 
-    const paidTotal = list.reduce((sum, r) => {
-      const s = normalizeStatus(r?.status);
-      const isPaid = s === "paid" || s === "reviewed" || !!r?.payment?.succeededAt;
-      if (!isPaid) return sum;
-      const price = Number(r?.acceptedPrice ?? r?.accepted_price ?? 0);
-      return Number.isFinite(price) ? sum + price : sum;
-    }, 0);
-
-    return { open, ongoing, done, paidTotal };
+    return { open, ongoing, done };
   }, [requests]);
 
   async function pickFromLibrary() {
@@ -399,48 +375,25 @@ export default function OwnerProfileHomeScreen({ navigation }) {
             {loadingStats ? <ActivityIndicator /> : <Text style={styles.kpiValue}>{stats.done}</Text>}
             <Text style={styles.kpiLabel}>Afsluttet</Text>
           </View>
-
-          <View style={styles.kpiCardWide}>
-            <Ionicons name="download-outline" size={22} color={COLORS.accent} style={styles.kpiIcon} />
-            {loadingStats ? (
-              <ActivityIndicator />
-            ) : (
-              <Text style={styles.kpiValueWide}>{DKK(stats.paidTotal)}</Text>
-            )}
-            <Text style={styles.kpiLabel}>Betalt i alt</Text>
-          </View>
         </View>
 
         <Text style={styles.sectionTitle}>Din hverdag</Text>
-        <MenuRow icon="boat-outline" label="Mine både" onPress={() => navigation.navigate("OwnerBoats")} />
-        <MenuRow icon="book-outline" label="Digital servicebog" onPress={() => navigation.navigate("OwnerServiceBookHome")} />
+        <MenuRow icon="anchor" title="Mine både" subtitle="Dine registrerede både" onPress={() => navigation.navigate("OwnerBoats")} />
+        <MenuRow icon="book-open" title="Digital servicebog" subtitle="Servicehistorik og vedligeholdelse" onPress={() => navigation.navigate("OwnerServiceBookHome")} />
 
         <Text style={[styles.sectionTitle, { marginTop: 14 }]}>Historik</Text>
         <MenuRow
-          icon="checkmark-done-outline"
-          label="Afsluttede opgaver"
+          icon="check-circle"
+          title="Afsluttede opgaver"
+          subtitle="Betalte og lukkede opgaver"
           onPress={() => navigation.navigate("OwnerHistory")}
         />
 
         <Text style={[styles.sectionTitle, { marginTop: 14 }]}>Konto</Text>
-        <MenuRow icon="chatbubble-ellipses-outline" label="Chatbot" onPress={() => navigation.navigate("OwnerChatBot")} />
-        <MenuRow icon="help-circle-outline" label="Hjælp & juridisk" onPress={() => navigation.navigate("OwnerHelpLegal")} />
-        <MenuRow icon="settings-outline" label="Kontoindstillinger" onPress={() => navigation.navigate("OwnerAccountSettings")} />
+        <MenuRow icon="message-circle" title="Chatbot" subtitle="Stil et spørgsmål til AI" onPress={() => navigation.navigate("OwnerChatBot")} />
+        <MenuRow icon="help-circle" title="Hjælp & juridisk" subtitle="Support, privatliv, vilkår" onPress={() => navigation.navigate("OwnerHelpLegal")} />
+        <MenuRow icon="settings" title="Kontoindstillinger" subtitle="Log ud og kontoadministration" onPress={() => navigation.navigate("OwnerAccountSettings")} />
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-function MenuRow({ icon, label, onPress }) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.menuRowPressed]}>
-      <View style={styles.menuIconWrap}>
-        <Ionicons name={icon} size={18} color={COLORS.accent} />
-      </View>
-
-      <Text style={styles.menuTitle}>{label}</Text>
-
-      <Ionicons name="chevron-forward" size={18} color={COLORS.muted} style={{ marginLeft: "auto" }} />
-    </Pressable>
   );
 }

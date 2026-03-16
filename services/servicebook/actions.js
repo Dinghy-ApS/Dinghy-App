@@ -19,6 +19,24 @@ export async function finalizeServiceBookEntry(args = {}) {
   }
 }
 
+export async function suggestNextServiceDate(entryId) {
+  try {
+    const { data, error } = await supabase.functions.invoke("suggest-next-service", {
+      body: { entry_id: entryId },
+    });
+
+    if (error) {
+      console.warn("[suggestNextServiceDate] edge function fejl:", error.message || error);
+      return { ok: false };
+    }
+
+    return data ?? { ok: true };
+  } catch (error) {
+    console.warn("[suggestNextServiceDate] exception:", error?.message || error);
+    return { ok: false };
+  }
+}
+
 export async function notifyOwnerServiceReminders(args = {}) {
   try {
     const { data, error } = await supabase.functions.invoke("notify-owner-service-reminders", {

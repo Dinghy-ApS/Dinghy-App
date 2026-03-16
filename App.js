@@ -376,6 +376,13 @@ export default function App() {
                           .default
                       }
                     />
+                    <Stack.Screen
+                      name="OwnerLogRepair"
+                      options={{ title: "" }}
+                      getComponent={() =>
+                        require("./components/boatowners/servicebook/OwnerLogRepairScreen").default
+                      }
+                    />
 
                     {/* ✅ Globalt tilgængelig i owner-flow også */}
                     <Stack.Screen
