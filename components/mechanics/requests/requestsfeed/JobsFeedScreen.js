@@ -30,11 +30,13 @@ import {
   DKK,
   getCurrentUserId,
   getServiceCatalogMap,
+  isDeadlineExpired,
   listOpenJobs,
   normalizeServiceRequest,
   shortLocationLabel,
   moneyOrNull,
 } from "../../../../services/requestsService";
+// moneyOrNull bruges til accepted_price check
 
 import { getProviderProfile } from "../../../../services/providersService";
 
@@ -118,6 +120,8 @@ function applyAllFilters({ items, provider, filters }) {
       : null;
 
   return (items || []).filter((j) => {
+    if (isDeadlineExpired(j)) return false;
+
     // ✅ mere robust service-type match (hvis schema varierer)
     const serviceKey =
       j?.service_type ??
@@ -411,10 +415,7 @@ export default function JobsFeedScreen({ navigation }) {
             : "Arbejde ved bådens lokation";
 
         const accepted = moneyOrNull(j.accepted_price);
-        const budget = moneyOrNull(j.budget);
-
-        const priceLabel =
-          accepted !== null ? DKK(accepted) : budget !== null ? DKK(budget) : "—";
+        const priceLabel = accepted !== null ? DKK(accepted) : null;
 
         const serviceKey =
           j?.service_type ?? j?.serviceType ?? j?.service_id ?? j?.serviceId ?? null;
@@ -890,9 +891,8 @@ export default function JobsFeedScreen({ navigation }) {
                         <View style={styles.mapJobBody}>
                           <View style={styles.mapJobBannerTop}>
                             <Text style={styles.mapJobBannerTitle} numberOfLines={1}>
-                              {selectedMapJob.service_name || selectedMapJob.title || "Opgave"}
+                              {selectedMapJob.title || selectedMapJob.service_name || "Opgave"}
                             </Text>
-                            <Text style={styles.mapJobBannerPrice}>{selectedMapJob.priceLabel}</Text>
                           </View>
 
                           <View style={styles.mapJobBannerMetaRow}>

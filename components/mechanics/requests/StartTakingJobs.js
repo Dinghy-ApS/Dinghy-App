@@ -528,9 +528,9 @@ export default function StartTakingJobs({ navigation, route }) {
                       <Text style={styles.addressSuggestionTitle} numberOfLines={1}>
                         {item.shortLabel || item.label}
                       </Text>
-                      {item.shortLabel && item.shortLabel !== item.label ? (
+                      {item.secondaryLabel ? (
                         <Text style={styles.addressSuggestionSubtitle} numberOfLines={1}>
-                          {item.label}
+                          {item.secondaryLabel}
                         </Text>
                       ) : null}
                     </View>

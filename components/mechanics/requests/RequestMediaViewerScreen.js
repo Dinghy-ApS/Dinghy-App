@@ -118,7 +118,6 @@ export default function RequestMediaViewerScreen() {
         }}
         FooterComponent={() => (
           <SafeAreaView style={viewerStyles.footer} pointerEvents="none">
-            <Text style={viewerStyles.footerText}>Pinch for at zoome • Swipe for næste</Text>
           </SafeAreaView>
         )}
       />

@@ -431,6 +431,14 @@ export default function App() {
                     />
 
                     <Stack.Screen
+                      name="PlaceBid"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/shared/requests/JobDetails/PlaceBidScreen").default
+                      }
+                    />
+
+                    <Stack.Screen
                       name="BidDetail"
                       options={{ headerShown: false }}
                       getComponent={() =>

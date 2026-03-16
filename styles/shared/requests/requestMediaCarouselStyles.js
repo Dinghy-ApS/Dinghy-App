@@ -32,23 +32,6 @@ export default StyleSheet.create({
   videoText: { marginTop: 10, color: "rgba(255,255,255,0.95)", fontWeight: "900" },
   videoSubText: { marginTop: 6, color: "rgba(255,255,255,0.80)", fontWeight: "800", fontSize: 12 },
 
-  zoomBadge: {
-    position: "absolute",
-    left: 12,
-    bottom: 12,
-    backgroundColor: "rgba(255,255,255,0.92)",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: Platform.OS === "ios" ? 6 : 5,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-
-  zoomText: { fontWeight: "900", fontSize: 12, color: "rgba(0,0,0,0.75)" },
-
   dotsWrap: {
     position: "absolute",
     left: 0,

@@ -7,8 +7,8 @@ import RequestImage from "../../shared/requests/RequestImage";
 export default function JobCard({ job, onPress, styles, variant = "tile" }) {
   if (!job) return null;
 
-  const title = job.service_name || job.title || "Opgave";
-  const price = job.priceLabel || "—";
+  const title = job.title || job.service_name || "Opgave";
+  const price = job.priceLabel || null;
   const infoRows = Array.isArray(job?.infoRows) ? job.infoRows.filter(Boolean) : [];
   const fallbackMeta = String(job?.meta || "").trim();
   const transportLabel = String(job?.transportLabel || "").trim();
@@ -69,7 +69,7 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
           </Text>
         )}
 
-        <Text style={styles.tilePrice}>{price}</Text>
+        {!!price && <Text style={styles.tilePrice}>{price}</Text>}
       </TouchableOpacity>
     );
   }

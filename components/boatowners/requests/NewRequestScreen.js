@@ -1111,11 +1111,11 @@ export default function NewRequestScreen({ navigation, route }) {
                       </View>
                       <View style={styles.addressSuggestionTextWrap}>
                         <Text style={styles.addressSuggestionTitle} numberOfLines={1}>
-                          {item.shortLabel || item.label}
-                        </Text>
-                        {item.shortLabel && item.shortLabel !== item.label ? (
+                        {item.shortLabel || item.label}
+                      </Text>
+                        {item.secondaryLabel ? (
                           <Text style={styles.addressSuggestionSubtitle} numberOfLines={1}>
-                            {item.label}
+                            {item.secondaryLabel}
                           </Text>
                         ) : null}
                       </View>

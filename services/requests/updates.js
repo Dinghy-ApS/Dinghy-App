@@ -42,6 +42,16 @@ function normalizePatchForDb(patch) {
     delete payload.serviceName;
   }
 
+  if (payload.ownerDeliversBoat !== undefined && payload.owner_delivers_boat === undefined) {
+    payload.owner_delivers_boat = payload.ownerDeliversBoat;
+    delete payload.ownerDeliversBoat;
+  }
+
+  if (payload.ownerDeliveryDistanceKm !== undefined && payload.owner_delivery_distance_km === undefined) {
+    payload.owner_delivery_distance_km = payload.ownerDeliveryDistanceKm;
+    delete payload.ownerDeliveryDistanceKm;
+  }
+
   // Ryd op
   Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k]);
 
@@ -103,7 +113,25 @@ export async function updateServiceRequestAsOwner({ jobId, ownerId, patch }) {
     deadline: safePatch.deadline_at ?? null,
     location: safePatch.location ?? null,
     image_url: safePatch.image_url ?? null,
+    owner_delivers_boat:
+      safePatch.owner_delivers_boat ??
+      incomingPayload.owner_delivers_boat ??
+      incomingPayload.ownerDeliversBoat,
+    owner_delivery_distance_km:
+      safePatch.owner_delivery_distance_km ??
+      incomingPayload.owner_delivery_distance_km ??
+      incomingPayload.ownerDeliveryDistanceKm,
+    transport_mode:
+      incomingPayload.transport_mode ??
+      incomingPayload.transportMode ??
+      (safePatch.owner_delivers_boat === true
+        ? "owner_delivers"
+        : safePatch.owner_delivers_boat === false
+          ? "mechanic_comes"
+          : undefined),
   };
+
+  Object.keys(payloadCompat).forEach((key) => payloadCompat[key] === undefined && delete payloadCompat[key]);
 
   safePatch.payload = {
     ...incomingPayload,

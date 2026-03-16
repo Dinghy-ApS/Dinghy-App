@@ -219,10 +219,6 @@ export default function RequestMediaCarousel({
               ) : (
                 <>
                   <Image source={{ uri: m.uri }} style={imageStyle} resizeMode="cover" />
-                  <View style={carouselStyles.zoomBadge}>
-                    <Ionicons name="search" size={14} color="rgba(0,0,0,0.75)" />
-                    <Text style={carouselStyles.zoomText}>Zoom</Text>
-                  </View>
                 </>
               )}
             </Pressable>

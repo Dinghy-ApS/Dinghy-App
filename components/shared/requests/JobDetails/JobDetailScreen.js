@@ -1,7 +1,7 @@
 // components/shared/requests/JobDetails/JobDetailScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
-import { useRoute, useNavigation } from "@react-navigation/native";
+import { useRoute, useNavigation, useFocusEffect } from "@react-navigation/native";
 import * as Location from "expo-location";
 
 import JobDetailView from "./JobDetailView";
@@ -11,7 +11,7 @@ import { searchAddressSuggestions } from "../../../../services/maps/addressAutoc
 
 import {
   DKK,
-  formatDateTimeDa,
+  formatRelativeTimeDa,
   normalizeServiceRequest,
   openMapsRoute,
   placeBid,
@@ -145,6 +145,18 @@ export default function JobDetailScreen() {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
 
+  // Reload job data when returning from PlaceBidScreen
+  const mountedRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!mountedRef.current) {
+        mountedRef.current = true;
+        return;
+      }
+      reload();
+    }, [reload])
+  );
+
   // flash banner (from params)
   useEffect(() => {
     if (!flashParam) return;
@@ -162,7 +174,7 @@ export default function JobDetailScreen() {
     useJobDetailData(jobId);
 
   const job = useMemo(() => normalizeServiceRequest(jobRaw, catalogMap), [jobRaw, catalogMap]);
-  const createdLabel = useMemo(() => formatDateTimeDa(jobRaw?.created_at), [jobRaw]);
+  const createdLabel = useMemo(() => formatRelativeTimeDa(jobRaw?.created_at), [jobRaw?.created_at]);
 
   useEffect(() => {
     setBidDeliveryLocation(null);
@@ -365,9 +377,7 @@ export default function JobDetailScreen() {
 
   const priceLabel = useMemo(() => {
     const accepted = moneyOrNull(job?.accepted_price);
-    const budget = moneyOrNull(job?.budget);
     if (accepted !== null) return DKK(accepted);
-    if (budget !== null) return DKK(budget);
     return "—";
   }, [job]);
 
@@ -806,16 +816,29 @@ export default function JobDetailScreen() {
 
 const onPrimaryPress = useCallback(() => {
   if (primaryCta.action === "bid") {
-    const hasPrice =
-      priceType === "hourly"
-        ? String(hourlyRate || "").trim() && String(estimatedHours || "").trim()
-        : String(fixedPrice || "").trim();
-    if (!hasPrice) {
-      scrollRef.current?.scrollTo({ y: 520, animated: true });
-      setTimeout(() => priceRef.current?.focus?.(), 250);
-      return;
-    }
-    onBid();
+    navigation.navigate("PlaceBid", {
+      jobId: job?.id,
+      bidId: myBidRow?.id ?? null,
+      uid,
+      jobTitle: title,
+      deadlineLabel: job?.deadlineLabel ?? null,
+      locationLabel,
+      ownerDeliversBoat,
+      ownerDeliveryDistanceKm: ownerDeliveryDistanceKm ?? null,
+      jobLat: toNum(job?.locationParsed?.lat) ?? null,
+      jobLng: toNum(job?.locationParsed?.lng) ?? null,
+      initialPriceType: priceType,
+      initialFixedPrice: fixedPrice,
+      initialHourlyRate: hourlyRate,
+      initialEstimatedHours: estimatedHours,
+      initialTransportCost: transportCost,
+      initialMaterialsCost: materialsCost,
+      initialMessage: message,
+      initialDeliveryAddress: bidDeliveryAddress,
+      initialDeliveryLat: bidDeliveryLocation?.lat ?? null,
+      initialDeliveryLng: bidDeliveryLocation?.lng ?? null,
+      initialDeliveryLabel: bidDeliveryLocation?.label ?? null,
+    });
     return;
   }
 
@@ -831,7 +854,13 @@ const onPrimaryPress = useCallback(() => {
   if (primaryCta.action === "route") return openRoute();
 
   return onBack();
-}, [primaryCta, priceType, fixedPrice, hourlyRate, estimatedHours, onBid, onStart, onComplete, openChat, openStatus, openRoute, onBack]);
+}, [
+  primaryCta, navigation, job, myBidRow, uid, title, locationLabel,
+  ownerDeliversBoat, ownerDeliveryDistanceKm,
+  priceType, fixedPrice, hourlyRate, estimatedHours, transportCost, materialsCost, message,
+  bidDeliveryAddress, bidDeliveryLocation,
+  onStart, onComplete, openChat, openStatus, openRoute, onBack,
+]);
 
 
   const toggleDesc = useCallback(() => setDescExpanded((v) => !v), []);

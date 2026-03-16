@@ -52,6 +52,54 @@ export function formatDateTimeDa(value) {
   }
 }
 
+export function formatRelativeTimeDa(value, { now = new Date() } = {}) {
+  const target = toDateSafe(value);
+  const reference = toDateSafe(now) || new Date();
+  if (!target) return "";
+
+  const diffSeconds = (target.getTime() - reference.getTime()) / 1000;
+  const absSeconds = Math.abs(diffSeconds);
+
+  if (absSeconds < 45) return "lige nu";
+
+  let unit = "second";
+  let divisor = 1;
+
+  if (absSeconds >= 60 * 60 * 24 * 365) {
+    unit = "year";
+    divisor = 60 * 60 * 24 * 365;
+  } else if (absSeconds >= 60 * 60 * 24 * 30) {
+    unit = "month";
+    divisor = 60 * 60 * 24 * 30;
+  } else if (absSeconds >= 60 * 60 * 24) {
+    unit = "day";
+    divisor = 60 * 60 * 24;
+  } else if (absSeconds >= 60 * 60) {
+    unit = "hour";
+    divisor = 60 * 60;
+  } else if (absSeconds >= 60) {
+    unit = "minute";
+    divisor = 60;
+  }
+
+  const amount = Math.max(1, Math.round(absSeconds / divisor));
+
+  const label = (() => {
+    if (unit === "year") return amount === 1 ? "1 år" : `${amount} år`;
+    if (unit === "month") return amount === 1 ? "1 måned" : `${amount} måneder`;
+    if (unit === "day") return amount === 1 ? "1 dag" : `${amount} dage`;
+    if (unit === "hour") return amount === 1 ? "1 time" : `${amount} timer`;
+    if (unit === "minute") return amount === 1 ? "1 minut" : `${amount} minutter`;
+    return amount === 1 ? "1 sekund" : `${amount} sekunder`;
+  })();
+
+  if (diffSeconds <= 0) {
+    return `for ${label} siden`;
+  }
+
+  return `om ${label}`;
+}
+
 export function formatDateDa(value) {
   const d = toDateSafe(value);
   if (!d) return "";
@@ -84,6 +132,45 @@ export function formatDeadline(job) {
 
   const date = formatDateDa(at);
   return date || "";
+}
+
+function isFlexibleDeadline(job) {
+  const deadlineType = (
+    job?.deadline_type ||
+    job?.deadlineType ||
+    job?.payload?.deadline_type ||
+    job?.payload?.deadlineType ||
+    ""
+  )
+    .toString()
+    .toLowerCase();
+
+  return deadlineType.includes("fleks") || deadlineType === "flexible";
+}
+
+function startOfLocalDay(value) {
+  const d = toDateSafe(value);
+  if (!d) return null;
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+export function isDeadlineExpired(job, { now = new Date() } = {}) {
+  if (!job || isFlexibleDeadline(job)) return false;
+
+  const rawDeadline =
+    job?.deadline_at ||
+    job?.deadlineAt ||
+    job?.payload?.deadline_at ||
+    job?.payload?.deadlineAt ||
+    job?.payload?.deadline;
+
+  const deadlineDay = startOfLocalDay(rawDeadline);
+  const today = startOfLocalDay(now);
+
+  if (!deadlineDay || !today) return false;
+  return deadlineDay.getTime() < today.getTime();
 }
 
 export function shortLocationLabel(label) {
@@ -458,7 +545,8 @@ export async function listOpenJobs() {
   );
 
   if (res.error) throw res.error;
-  return Array.isArray(res.data) ? res.data : [];
+  const rows = Array.isArray(res.data) ? res.data : [];
+  return rows.filter((row) => !isDeadlineExpired(row));
 }
 
 export async function listAssignedJobs(uid) {

@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import Slider from "@react-native-community/slider";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
@@ -22,6 +23,7 @@ import { supabase } from "../../../supabase";
 import { getBoats } from "../../../services/boatsService";
 import { getAvailableServices } from "../../../services/providersService";
 import { updateServiceRequestAsOwner } from "../../../services/requestsService";
+import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 
 import RequestImage from "../../shared/requests/RequestImage";
 import styles, { colors } from "../../../styles/boatowners/requests/editRequestStyles";
@@ -36,10 +38,6 @@ function startOfDay(d) {
 }
 function isPastDay(d) {
   return startOfDay(d).getTime() < startOfDay(new Date()).getTime();
-}
-function normalizeBudgetInput(v) {
-  const digits = String(v ?? "").replace(/\D+/g, "");
-  return digits.replace(/^0+(?=\d)/, "");
 }
 
 /* -----------------------------
@@ -62,6 +60,21 @@ function flattenLeaves(nodes, acc = []) {
 ------------------------------ */
 const REQUESTS_BUCKET = "requests";
 const MAX_MEDIA = 10;
+const DISTANCE_PRESETS = [10, 30, 50, 100];
+const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
+const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
+const ADDRESS_SUGGEST_MIN_QUERY = 3;
+const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
+
+function toFiniteOrNull(v) {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function toPositiveIntOrNull(v) {
+  const n = Number.parseInt(String(v ?? ""), 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
 
 function guessExtFromUri(uri, fallback = "jpg") {
   const clean = String(uri || "").split("?")[0];
@@ -134,6 +147,91 @@ function mapDeadlineTypeToUi(deadlineType) {
   return "På Dato";
 }
 
+function normalizeTransportMode(v) {
+  return String(v || "").trim().toLowerCase() === TRANSPORT_OWNER_DELIVERS
+    ? TRANSPORT_OWNER_DELIVERS
+    : TRANSPORT_MECHANIC_COMES;
+}
+
+function buildTransportStateFromRequest(request) {
+  const payload = request?.payload && typeof request.payload === "object" ? request.payload : {};
+  const distanceRaw = toPositiveIntOrNull(
+    request?.owner_delivery_distance_km ??
+      request?.ownerDeliveryDistanceKm ??
+      payload?.owner_delivery_distance_km ??
+      payload?.ownerDeliveryDistanceKm
+  );
+  const ownerDeliversBoat = Boolean(
+    request?.owner_delivers_boat ??
+      request?.ownerDeliversBoat ??
+      payload?.owner_delivers_boat ??
+      payload?.ownerDeliversBoat ??
+      (distanceRaw && distanceRaw > 0)
+  );
+
+  return {
+    transportMode: normalizeTransportMode(
+      payload?.transport_mode ??
+        payload?.transportMode ??
+        (ownerDeliversBoat ? TRANSPORT_OWNER_DELIVERS : TRANSPORT_MECHANIC_COMES)
+    ),
+    deliveryDistanceKm: distanceRaw ?? 30,
+  };
+}
+
+function buildSelectedServicesFromRequest(request, availableLeaves = []) {
+  const payload = request?.payload && typeof request.payload === "object" ? request.payload : {};
+  const leafNameById = new Map(availableLeaves.map((leaf) => [String(leaf.id), String(leaf.name)]));
+  const leafByName = new Map(availableLeaves.map((leaf) => [String(leaf.name).trim().toLowerCase(), leaf]));
+
+  const selected = [];
+  const seen = new Set();
+
+  const pushService = (idValue, nameValue) => {
+    const id = String(idValue || "").trim();
+    const name = String(nameValue || "").trim();
+    const fallbackName = id ? leafNameById.get(id) || id : "";
+    const matchedByName = !id && name ? leafByName.get(name.toLowerCase()) : null;
+
+    const nextId = id || String(matchedByName?.id || "").trim();
+    const nextName = name || String(matchedByName?.name || fallbackName || "").trim();
+
+    if (!nextId || !nextName || seen.has(nextId)) return;
+    seen.add(nextId);
+    selected.push({ id: nextId, name: nextName });
+  };
+
+  if (Array.isArray(payload.services) && payload.services.length) {
+    payload.services.forEach((service) => pushService(service?.id, service?.name));
+  }
+
+  if (!selected.length && Array.isArray(payload.service_types) && payload.service_types.length) {
+    const names = Array.isArray(payload.service_names) ? payload.service_names : [];
+    payload.service_types.forEach((serviceId, index) => pushService(serviceId, names[index]));
+  }
+
+  if (!selected.length && Array.isArray(payload.service_names) && payload.service_names.length) {
+    payload.service_names.forEach((name) => pushService("", name));
+  }
+
+  if (!selected.length) {
+    const singularId = request?.service_type ?? payload.service_type ?? "";
+    const singularName = String(request?.service_name ?? payload.service_name ?? "").trim();
+
+    if (singularName.includes(",")) {
+      singularName
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .forEach((name, index) => pushService(index === 0 ? singularId : "", name));
+    } else {
+      pushService(singularId, singularName);
+    }
+  }
+
+  return selected;
+}
+
 function SectionHeader({ icon, title, open, onPress, subtitle }) {
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.9} style={styles.sectionHead}>
@@ -177,8 +275,8 @@ export default function EditRequestScreen({ navigation, route }) {
 
   const [catalog, setCatalog] = useState([]);
   const [serviceQuery, setServiceQuery] = useState("");
-  const [serviceType, setServiceType] = useState("");
-  const [serviceName, setServiceName] = useState("");
+  const [selectedServices, setSelectedServices] = useState([]);
+  const [requestTitle, setRequestTitle] = useState("");
 
   const [description, setDescription] = useState("");
   const [budget, setBudget] = useState("");
@@ -201,19 +299,34 @@ export default function EditRequestScreen({ navigation, route }) {
 
   const [picked, setPicked] = useState(null); // { lat, lng, label }
   const [address, setAddress] = useState("");
+  const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
+  const [addressSuggestError, setAddressSuggestError] = useState("");
+  const [resolvingAddress, setResolvingAddress] = useState(false);
+  const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
 
   // media (mix af eksisterende + lokale)
   // item: { type, path? (remote), uri? (local), _local? }
   const [mediaItems, setMediaItems] = useState([]);
+  const addressSuggestReqRef = useRef(0);
+  const suppressAddressSuggestRef = useRef(false);
 
   // MapPicker return (brug _pickedTs så samme koordinat stadig trigger)
   const pickedLocation = route?.params?.pickedLocation;
   const pickedTs = route?.params?._pickedTs;
   useEffect(() => {
     const pl = pickedLocation;
-    if (pl?.lat && pl?.lng) {
-      setPicked(pl);
-      if (pl?.label) setAddress(pl.label);
+    const lat = toFiniteOrNull(pl?.lat);
+    const lng = toFiniteOrNull(pl?.lng);
+    if (lat != null && lng != null) {
+      const label = String(pl?.label || "").trim();
+      addressSuggestReqRef.current += 1;
+      suppressAddressSuggestRef.current = true;
+      setPicked({ lat, lng, label });
+      setAddress(label);
+      setAddressSuggestions([]);
+      setAddressSuggestError("");
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
   }, [pickedTs, pickedLocation, navigation]);
@@ -229,6 +342,35 @@ export default function EditRequestScreen({ navigation, route }) {
     if (!q) return leaves;
     return leaves.filter((l) => l.name.toLowerCase().includes(q) || l.id.toLowerCase().includes(q));
   }, [leaves, serviceQuery]);
+
+  const selectedServiceIds = useMemo(
+    () => new Set(selectedServices.map((service) => String(service.id))),
+    [selectedServices]
+  );
+
+  const selectedServiceNames = useMemo(
+    () =>
+      selectedServices
+        .map((service) => String(service.name || "").trim())
+        .filter(Boolean),
+    [selectedServices]
+  );
+
+  const deliveryDistanceValue = useMemo(() => toPositiveIntOrNull(deliveryDistanceKm), [deliveryDistanceKm]);
+
+  const onPickService = useCallback((leaf) => {
+    const leafId = String(leaf?.id || "").trim();
+    const leafName = String(leaf?.name || leafId).trim();
+    if (!leafId) return;
+
+    setSelectedServices((prev) => {
+      const exists = prev.some((service) => String(service.id) === leafId);
+      if (exists) {
+        return prev.filter((service) => String(service.id) !== leafId);
+      }
+      return [...prev, { id: leafId, name: leafName }];
+    });
+  }, []);
 
   const toggleSection = useCallback((k) => {
     setOpenKey((cur) => (cur === k ? null : k));
@@ -273,7 +415,9 @@ export default function EditRequestScreen({ navigation, route }) {
         const nextBoats = Array.isArray(boatsArr) ? boatsArr : [];
         setBoats(nextBoats);
 
-        setCatalog(Array.isArray(servicesArr) ? servicesArr : []);
+        const nextCatalog = Array.isArray(servicesArr) ? servicesArr : [];
+        const serviceLeaves = flattenLeaves(nextCatalog);
+        setCatalog(nextCatalog);
 
         // ✅ permission guard (owner + open + ikke tildelt/ikke startet)
         const status = String(sr?.status || "open").toLowerCase();
@@ -296,8 +440,8 @@ export default function EditRequestScreen({ navigation, route }) {
         // hydrate form fra række
         setBoatId(sr?.boat_id || (nextBoats[0]?.id ?? ""));
 
-        setServiceType(sr?.service_type || sr?.payload?.service_type || "");
-        setServiceName(sr?.service_name || sr?.payload?.service_name || "");
+        setRequestTitle(sr?.title ?? sr?.payload?.title ?? "");
+        setSelectedServices(buildSelectedServicesFromRequest(sr, serviceLeaves));
 
         setDescription(sr?.description ?? sr?.payload?.description ?? "");
         setBudget(sr?.budget != null ? String(sr.budget) : "");
@@ -312,10 +456,21 @@ export default function EditRequestScreen({ navigation, route }) {
         }
 
         const loc = sr?.location ?? sr?.payload?.location ?? null;
-        if (loc?.lat && loc?.lng) {
-          setPicked({ lat: loc.lat, lng: loc.lng, label: loc.label || "" });
-          setAddress(loc.label || "");
+        const lat = toFiniteOrNull(loc?.lat);
+        const lng = toFiniteOrNull(loc?.lng);
+        if (lat != null && lng != null) {
+          const label = String(loc?.label || "").trim();
+          addressSuggestReqRef.current += 1;
+          suppressAddressSuggestRef.current = true;
+          setPicked({ lat, lng, label });
+          setAddress(label);
+          setAddressSuggestions([]);
+          setAddressSuggestError("");
         }
+
+        const transportState = buildTransportStateFromRequest(sr);
+        setTransportMode(transportState.transportMode);
+        setDeliveryDistanceKm(transportState.deliveryDistanceKm);
 
         // media
         const existing = Array.isArray(sr?.media) ? sr.media : [];
@@ -343,25 +498,123 @@ export default function EditRequestScreen({ navigation, route }) {
   }, [jobId, navigation, fetchJob]);
 
   /* ---------- Location ---------- */
+  const applyAddressSuggestion = useCallback((suggestion) => {
+    const lat = toFiniteOrNull(suggestion?.lat);
+    const lng = toFiniteOrNull(suggestion?.lng);
+    if (lat == null || lng == null) return false;
+
+    const label = String(suggestion?.label || "").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    addressSuggestReqRef.current += 1;
+    suppressAddressSuggestRef.current = true;
+    setAddress(label);
+    setPicked({ lat, lng, label });
+    setAddressSuggestions([]);
+    setAddressSuggestError("");
+    return true;
+  }, []);
+
+  const onChangeAddress = useCallback(
+    (text) => {
+      const next = String(text || "");
+      setAddress(next);
+      setAddressSuggestError("");
+
+      const currentLabel = String(picked?.label || "").trim();
+      if (picked && next.trim() !== currentLabel) {
+        setPicked(null);
+      }
+
+      if (!next.trim()) {
+        addressSuggestReqRef.current += 1;
+        setAddressSuggestions([]);
+      }
+    },
+    [picked]
+  );
+
+  useEffect(() => {
+    const query = String(address || "").trim();
+
+    if (suppressAddressSuggestRef.current) {
+      suppressAddressSuggestRef.current = false;
+      return;
+    }
+
+    if (query.length < ADDRESS_SUGGEST_MIN_QUERY) {
+      addressSuggestReqRef.current += 1;
+      setAddressSuggestions([]);
+      setAddressSuggestLoading(false);
+      setAddressSuggestError("");
+      return;
+    }
+
+    const reqId = addressSuggestReqRef.current + 1;
+    addressSuggestReqRef.current = reqId;
+    setAddressSuggestLoading(true);
+    setAddressSuggestError("");
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchAddressSuggestions(query, { limit: 6, preferDenmark: true });
+        if (addressSuggestReqRef.current !== reqId) return;
+        setAddressSuggestions(results);
+      } catch (error) {
+        if (addressSuggestReqRef.current !== reqId) return;
+        setAddressSuggestions([]);
+        setAddressSuggestError("Kunne ikke hente adresseforslag lige nu.");
+      } finally {
+        if (addressSuggestReqRef.current === reqId) {
+          setAddressSuggestLoading(false);
+        }
+      }
+    }, ADDRESS_SUGGEST_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [address]);
+
   const geocodeAddress = useCallback(async () => {
-    if (!address.trim()) return Alert.alert("Adresse mangler", "Skriv en adresse.");
+    const query = String(address || "").trim();
+    if (!query) return Alert.alert("Adresse mangler", "Skriv en adresse.");
+
+    const queryLower = query.toLowerCase();
+    const exact = addressSuggestions.find((suggestion) => {
+      const label = String(suggestion?.label || "").trim().toLowerCase();
+      const shortLabel = String(suggestion?.shortLabel || "").trim().toLowerCase();
+      return label === queryLower || shortLabel === queryLower;
+    });
+
+    setResolvingAddress(true);
     try {
-      const res = await Location.geocodeAsync(address.trim());
+      if (exact && applyAddressSuggestion(exact)) {
+        Alert.alert("OK", "Placering sat ud fra adressen.");
+        return;
+      }
+
+      const best = await searchAddressSuggestions(query, { limit: 1, preferDenmark: true });
+      if (best[0] && applyAddressSuggestion(best[0])) {
+        Alert.alert("OK", "Placering sat ud fra adressen.");
+        return;
+      }
+
+      const res = await Location.geocodeAsync(query);
       if (!res?.length) {
         return Alert.alert("Ikke fundet", "Kunne ikke finde adressen. Vælg på kortet i stedet.");
       }
       const { latitude, longitude } = res[0];
-      setPicked({ lat: latitude, lng: longitude, label: address.trim() });
+      applyAddressSuggestion({ lat: latitude, lng: longitude, label: query });
       Alert.alert("OK", "Placering sat ud fra adressen.");
     } catch {
       Alert.alert("Fejl", "Kunne ikke slå adressen op. Vælg på kortet.");
+    } finally {
+      setResolvingAddress(false);
     }
-  }, [address]);
+  }, [address, addressSuggestions, applyAddressSuggestion]);
 
   const openMap = useCallback(() => {
     const label = String(picked?.label || address || "").trim();
-    const start =
-      picked?.lat && picked?.lng ? { lat: picked.lat, lng: picked.lng, label } : undefined;
+    const lat = toFiniteOrNull(picked?.lat);
+    const lng = toFiniteOrNull(picked?.lng);
+    const start = lat != null && lng != null ? { lat, lng, label } : undefined;
 
     navigation.navigate("MapPicker", {
       start,
@@ -500,14 +753,20 @@ export default function EditRequestScreen({ navigation, route }) {
   };
 
   const canSave = useMemo(() => {
-    return Boolean(boatId && serviceType && picked?.lat && picked?.lng && String(budget || "").trim());
-  }, [boatId, serviceType, picked, budget]);
+    const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
+    return Boolean(boatId && selectedServices.length > 0 && hasCoords);
+  }, [boatId, selectedServices, picked]);
 
   /* ---------- Save ---------- */
   const onSave = useCallback(async () => {
     if (!jobId || !ownerId) return;
     if (!canSave) {
-      Alert.alert("Manglende info", "Tjek at placering, service, båd og budget er udfyldt.");
+      Alert.alert("Manglende info", "Tjek at placering, service og båd er udfyldt.");
+      return;
+    }
+
+    if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
+      Alert.alert("Manglende info", "Angiv hvor langt du maksimalt afleverer båden.");
       return;
     }
 
@@ -523,6 +782,11 @@ export default function EditRequestScreen({ navigation, route }) {
       const normalizedBudget = Number.isFinite(budgetInt) ? budgetInt : null;
 
       const deadlineISO = selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
+      const primaryService = selectedServices[0] || null;
+      const mergedServiceName = selectedServiceNames.join(", ");
+      const currentPayload = job?.payload && typeof job.payload === "object" ? job.payload : {};
+      const ownerDeliversBoat = transportMode === TRANSPORT_OWNER_DELIVERS;
+      const ownerDeliveryDistanceKm = ownerDeliversBoat ? deliveryDistanceValue : null;
 
       const location = {
         lat: picked.lat,
@@ -556,15 +820,30 @@ export default function EditRequestScreen({ navigation, route }) {
         ownerId,
         patch: {
           boat_id: boatId,
-          service_type: serviceType,
-          service_name: serviceName || null,
+          title: String(requestTitle || "").trim() || null,
+          service_type: primaryService?.id || "",
+          service_name: mergedServiceName || null,
           description: String(description || "").trim(),
           budget: normalizedBudget,
           deadline_type: selectedOption,
           deadline_at: deadlineISO,
           location,
+          owner_delivers_boat: ownerDeliversBoat,
+          owner_delivery_distance_km: ownerDeliveryDistanceKm,
           media: nextMedia,
           image_url: firstImagePath,
+          payload: {
+            ...currentPayload,
+            service_types: selectedServices.map((service) => service.id),
+            service_names: selectedServiceNames,
+            services: selectedServices.map((service) => ({
+              id: service.id,
+              name: service.name,
+            })),
+            transport_mode: transportMode,
+            owner_delivers_boat: ownerDeliversBoat,
+            owner_delivery_distance_km: ownerDeliveryDistanceKm,
+          },
         },
       });
 
@@ -590,9 +869,13 @@ export default function EditRequestScreen({ navigation, route }) {
     picked,
     address,
     mediaItems,
+    job,
     boatId,
-    serviceType,
-    serviceName,
+    requestTitle,
+    selectedServices,
+    selectedServiceNames,
+    transportMode,
+    deliveryDistanceValue,
     description,
     navigation,
   ]);
@@ -608,7 +891,12 @@ export default function EditRequestScreen({ navigation, route }) {
 
   const boatName = boats.find((b) => String(b.id) === String(boatId))?.name || "—";
   const locLabel = picked?.label || "—";
-  const serviceLabel = serviceName || serviceType || "—";
+  const serviceLabel = selectedServiceNames.join(", ") || "—";
+  const transportLabel =
+    transportMode === TRANSPORT_OWNER_DELIVERS
+      ? `Jeg afleverer båden${deliveryDistanceValue ? ` (${deliveryDistanceValue} km)` : ""}`
+      : "Mekaniker kommer til båden";
+  const bottomSummary = requestTitle?.trim() || `${boatName} • ${serviceLabel}`;
 
   return (
     <KeyboardAvoidingView
@@ -638,6 +926,32 @@ export default function EditRequestScreen({ navigation, route }) {
           </View>
         </View>
 
+        {/* Titel */}
+        <View style={styles.card}>
+          <SectionHeader
+            icon="create-outline"
+            title="Titel"
+            open={openKey === "title"}
+            onPress={() => toggleSection("title")}
+            subtitle={requestTitle?.trim() || "—"}
+          />
+          {openKey === "title" ? (
+            <View style={styles.cardBody}>
+              <Text style={styles.label}>Opgavens titel</Text>
+              <View style={styles.inputWrap}>
+                <Ionicons name="create-outline" size={18} color={styles._iconMuted.color} />
+                <TextInput
+                  value={requestTitle}
+                  onChangeText={setRequestTitle}
+                  placeholder="Fx Klargøring til sæsonstart"
+                  style={styles.input}
+                  returnKeyType="done"
+                />
+              </View>
+            </View>
+          ) : null}
+        </View>
+
         {/* Placering */}
         <View style={styles.card}>
           <SectionHeader
@@ -649,24 +963,63 @@ export default function EditRequestScreen({ navigation, route }) {
           />
           {openKey === "loc" ? (
             <View style={styles.cardBody}>
-              <Text style={styles.label}>Adresse</Text>
-              <View style={styles.inputWrap}>
-                <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
-                <TextInput
-                  value={address}
-                  onChangeText={setAddress}
-                  placeholder="Fx Svanemøllehavnen, København"
-                  style={styles.input}
-                />
-              </View>
+                <Text style={styles.label}>Adresse</Text>
+                <View style={styles.inputWrap}>
+                  <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
+                  <TextInput
+                    value={address}
+                    onChangeText={onChangeAddress}
+                    placeholder="Fx Svanemøllehavnen, København"
+                    style={styles.input}
+                  />
+                </View>
 
-              <View style={styles.row2}>
-                <TouchableOpacity onPress={geocodeAddress} style={[styles.btn, styles.btnOutline]} activeOpacity={0.9}>
-                  <View style={styles.btnRow}>
-                    <Ionicons name="pin-outline" size={18} color={styles._iconPrimary.color} />
-                    <Text style={styles.btnOutlineText}>Brug adressen</Text>
+                {addressSuggestLoading ? (
+                  <View style={styles.suggestStatusRow}>
+                    <ActivityIndicator size="small" color={colors.primary} />
+                    <Text style={styles.suggestStatusText}>Henter adresseforslag…</Text>
                   </View>
-                </TouchableOpacity>
+                ) : null}
+
+                {!!addressSuggestError ? <Text style={styles.suggestStatusErrorText}>{addressSuggestError}</Text> : null}
+
+                {!!addressSuggestions.length ? (
+                  <View style={styles.suggestionsList}>
+                    {addressSuggestions.map((item, index) => (
+                      <TouchableOpacity
+                        key={item.id || `${item.label}-${index}`}
+                        onPress={() => applyAddressSuggestion(item)}
+                        activeOpacity={0.9}
+                        style={[styles.suggestionRow, index === addressSuggestions.length - 1 && styles.suggestionRowLast]}
+                      >
+                        <Ionicons name="location-outline" size={18} color={colors.primary} />
+                        <View style={styles.suggestionTextWrap}>
+                          <Text style={styles.suggestionTitle} numberOfLines={1}>
+                            {item.shortLabel || item.label}
+                          </Text>
+                          {item.secondaryLabel ? (
+                            <Text style={styles.suggestionSub} numberOfLines={1}>
+                              {item.secondaryLabel}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : null}
+
+                <View style={styles.row2}>
+                  <TouchableOpacity
+                    onPress={geocodeAddress}
+                    style={[styles.btn, styles.btnOutline, resolvingAddress && styles.btnDisabled]}
+                    activeOpacity={0.9}
+                    disabled={resolvingAddress}
+                  >
+                    <View style={styles.btnRow}>
+                      <Ionicons name="pin-outline" size={18} color={styles._iconPrimary.color} />
+                      <Text style={styles.btnOutlineText}>{resolvingAddress ? "Søger..." : "Brug adressen"}</Text>
+                    </View>
+                  </TouchableOpacity>
 
                 <TouchableOpacity onPress={openMap} style={[styles.btn, styles.btnPrimary]} activeOpacity={0.9}>
                   <View style={styles.btnRow}>
@@ -682,6 +1035,162 @@ export default function EditRequestScreen({ navigation, route }) {
                   <Text style={styles.pickedText} numberOfLines={2}>
                     Valgt: {picked.label}
                   </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+
+        {/* Transport */}
+        <View style={styles.card}>
+          <SectionHeader
+            icon="swap-horizontal-outline"
+            title="Transport"
+            open={openKey === "transport"}
+            onPress={() => toggleSection("transport")}
+            subtitle={transportLabel}
+          />
+          {openKey === "transport" ? (
+            <View style={styles.cardBody}>
+              <Text style={styles.transportHint}>
+                Vælg om mekanikeren skal komme til båden, eller om du afleverer båden selv.
+              </Text>
+
+              <View style={styles.transportModeGrid}>
+                <TouchableOpacity
+                  style={[
+                    styles.transportModeCard,
+                    transportMode === TRANSPORT_MECHANIC_COMES && styles.transportModeCardOn,
+                  ]}
+                  onPress={() => setTransportMode(TRANSPORT_MECHANIC_COMES)}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.transportModeIconWrap}>
+                    <Ionicons
+                      name="home-outline"
+                      size={18}
+                      color={
+                        transportMode === TRANSPORT_MECHANIC_COMES
+                          ? styles._iconPrimary.color
+                          : styles._iconMuted.color
+                      }
+                    />
+                  </View>
+
+                  <View style={styles.transportModeTextWrap}>
+                    <Text
+                      style={[
+                        styles.transportModeTitle,
+                        transportMode === TRANSPORT_MECHANIC_COMES && styles.transportModeTitleOn,
+                      ]}
+                    >
+                      Mekaniker kommer
+                    </Text>
+                    <Text style={styles.transportModeSub}>Mekanikeren kommer til bådens lokation.</Text>
+                  </View>
+
+                  <Ionicons
+                    name={transportMode === TRANSPORT_MECHANIC_COMES ? "checkmark-circle" : "ellipse-outline"}
+                    size={20}
+                    color={
+                      transportMode === TRANSPORT_MECHANIC_COMES ? styles._iconPrimary.color : styles._iconMuted.color
+                    }
+                  />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.transportModeCard,
+                    transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportModeCardOn,
+                  ]}
+                  onPress={() => setTransportMode(TRANSPORT_OWNER_DELIVERS)}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.transportModeIconWrap}>
+                    <Ionicons
+                      name="car-outline"
+                      size={18}
+                      color={
+                        transportMode === TRANSPORT_OWNER_DELIVERS
+                          ? styles._iconPrimary.color
+                          : styles._iconMuted.color
+                      }
+                    />
+                  </View>
+
+                  <View style={styles.transportModeTextWrap}>
+                    <Text
+                      style={[
+                        styles.transportModeTitle,
+                        transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportModeTitleOn,
+                      ]}
+                    >
+                      Jeg afleverer båden
+                    </Text>
+                    <Text style={styles.transportModeSub}>Du afleverer båden hos mekanikeren.</Text>
+                  </View>
+
+                  <Ionicons
+                    name={transportMode === TRANSPORT_OWNER_DELIVERS ? "checkmark-circle" : "ellipse-outline"}
+                    size={20}
+                    color={
+                      transportMode === TRANSPORT_OWNER_DELIVERS ? styles._iconPrimary.color : styles._iconMuted.color
+                    }
+                  />
+                </TouchableOpacity>
+              </View>
+
+              {transportMode === TRANSPORT_OWNER_DELIVERS ? (
+                <View style={styles.transportDistanceCard}>
+                  <View style={styles.transportDistanceHeader}>
+                    <View style={styles.transportDistanceHeaderTextWrap}>
+                      <Text style={styles.transportDistanceLabel}>Max afstand du vil aflevere</Text>
+                      <Text style={styles.transportDistanceHint}>Brug slider eller preset.</Text>
+                    </View>
+
+                    <View style={styles.transportDistancePill}>
+                      <Text style={styles.transportDistancePillValue}>{Math.round(deliveryDistanceKm)}</Text>
+                      <Text style={styles.transportDistancePillUnit}>km</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.transportSliderWrap}>
+                    <Slider
+                      style={styles.transportSlider}
+                      value={deliveryDistanceKm}
+                      onValueChange={(value) => setDeliveryDistanceKm(Math.round(value))}
+                      minimumValue={1}
+                      maximumValue={200}
+                      step={1}
+                      minimumTrackTintColor={colors.primary}
+                      maximumTrackTintColor="#D5DFEA"
+                      thumbTintColor={colors.primary}
+                      accessibilityLabel="Maks afstand i kilometer"
+                    />
+
+                    <View style={styles.transportRangeMeta}>
+                      <Text style={styles.transportRangeMetaText}>1 km</Text>
+                      <Text style={styles.transportRangeMetaText}>200 km</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.transportPresetRow}>
+                    {DISTANCE_PRESETS.map((km) => {
+                      const active = deliveryDistanceValue === km;
+                      return (
+                        <TouchableOpacity
+                          key={km}
+                          onPress={() => setDeliveryDistanceKm(km)}
+                          style={[styles.transportPreset, active && styles.transportPresetOn]}
+                          activeOpacity={0.9}
+                        >
+                          <Text style={[styles.transportPresetText, active && styles.transportPresetTextOn]}>
+                            {km} km
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
               ) : null}
             </View>
@@ -749,14 +1258,11 @@ export default function EditRequestScreen({ navigation, route }) {
 
               <View style={styles.grid}>
                 {(filteredLeaves.length ? filteredLeaves : leaves).slice(0, 80).map((leaf) => {
-                  const active = serviceType === leaf.id;
+                  const active = selectedServiceIds.has(String(leaf.id));
                   return (
                     <TouchableOpacity
                       key={leaf.id}
-                      onPress={() => {
-                        setServiceType(leaf.id);
-                        setServiceName(leaf.name);
-                      }}
+                      onPress={() => onPickService(leaf)}
                       activeOpacity={0.9}
                       style={[styles.pill, active && styles.pillActive]}
                     >
@@ -773,11 +1279,11 @@ export default function EditRequestScreen({ navigation, route }) {
                 })}
               </View>
 
-              {!!serviceType ? (
+              {selectedServices.length > 0 ? (
                 <View style={styles.selectedRow}>
                   <Ionicons name="checkmark" size={16} color={styles._iconOnPrimary.color} />
-                  <Text style={styles.selectedText} numberOfLines={1}>
-                    Valgt: {serviceName || serviceType}
+                  <Text style={styles.selectedText} numberOfLines={2}>
+                    Valgt ({selectedServices.length}): {selectedServiceNames.join(", ")}
                   </Text>
                 </View>
               ) : null}
@@ -785,32 +1291,20 @@ export default function EditRequestScreen({ navigation, route }) {
           ) : null}
         </View>
 
-        {/* Budget & deadline */}
+        {/* Deadline */}
         <View style={styles.card}>
           <SectionHeader
-            icon="cash-outline"
-            title="Budget & deadline"
-            open={openKey === "budget"}
-            onPress={() => toggleSection("budget")}
-            subtitle={`${budget ? `${Number(budget).toLocaleString("da-DK")} kr.` : "—"} • ${
+            icon="calendar-outline"
+            title="Deadline"
+            open={openKey === "deadline"}
+            onPress={() => toggleSection("deadline")}
+            subtitle={
               selectedOption === "Fleksibel" ? "Fleksibel" : `${selectedOption} ${date.toLocaleDateString("da-DK")}`
-            }`}
+            }
           />
-          {openKey === "budget" ? (
+          {openKey === "deadline" ? (
             <View style={styles.cardBody}>
-              <Text style={styles.label}>Budget (DKK)</Text>
-              <View style={styles.inputWrap}>
-                <Ionicons name="cash-outline" size={18} color={styles._iconMuted.color} />
-                <TextInput
-                  value={budget}
-                  onChangeText={(v) => setBudget(normalizeBudgetInput(v))}
-                  keyboardType="number-pad"
-                  placeholder="Indtast budget"
-                  style={styles.input}
-                />
-              </View>
-
-              <Text style={[styles.label, { marginTop: 10 }]}>Hvornår skal det ordnes?</Text>
+              <Text style={styles.label}>Hvornår skal det ordnes?</Text>
               <View style={styles.row3}>
                 {["På Dato", "Før Dato", "Fleksibel"].map((opt) => {
                   const active = selectedOption === opt;
@@ -980,7 +1474,7 @@ export default function EditRequestScreen({ navigation, route }) {
         <View style={styles.bottomLeft}>
           <Text style={styles.bottomTitle}>Klar?</Text>
           <Text style={styles.bottomSub} numberOfLines={1}>
-            {boatName} • {serviceLabel}
+            {bottomSummary}
           </Text>
         </View>
 

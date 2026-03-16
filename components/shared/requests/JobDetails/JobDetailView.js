@@ -846,7 +846,7 @@ export default function JobDetailView({
               <Text style={styles.title} numberOfLines={2}>
                 {title}
               </Text>
-              {!!createdLabel && <Text style={styles.created}>Oprettet: {createdLabel}</Text>}
+              {!!createdLabel && <Text style={styles.created}>Oprettet {createdLabel}</Text>}
               {!!compactLocationLabel && (
                 <Text style={styles.subtle} numberOfLines={2}>
                   {compactLocationLabel}
@@ -859,15 +859,18 @@ export default function JobDetailView({
 
           {/* Facts */}
           <View style={styles.factsRow}>
-            <View style={styles.fact}>
-              <View style={styles.factIconWrap}>
-                <Ionicons name="cash-outline" size={18} color={styles._iconPrimary.color} />
-              </View>
-              <Text style={styles.factLabel}>Budget</Text>
-              <Text style={styles.factValue}>{priceLabel}</Text>
-            </View>
-
-            <View style={styles.factDivider} />
+            {priceLabel && priceLabel !== "—" && (
+              <>
+                <View style={styles.fact}>
+                  <View style={styles.factIconWrap}>
+                    <Ionicons name="cash-outline" size={18} color={styles._iconPrimary.color} />
+                  </View>
+                  <Text style={styles.factLabel}>Aftalt pris</Text>
+                  <Text style={styles.factValue}>{priceLabel}</Text>
+                </View>
+                <View style={styles.factDivider} />
+              </>
+            )}
 
             <View style={styles.fact}>
               <View style={styles.factIconWrap}>
@@ -1056,292 +1059,6 @@ export default function JobDetailView({
             </>
           )}
 
-          {/* Provider: afgiv bud */}
-          {P?.canBid && (
-            <>
-              <View style={styles.divider} />
-              <View
-                style={styles.section}
-                onLayout={(e) => {
-                  bidSectionYRef.current = e?.nativeEvent?.layout?.y ?? 0;
-                }}
-              >
-                <View style={styles.sectionTitleRow}>
-                  <Ionicons name="pricetag-outline" size={18} color={styles._iconMuted.color} />
-                  <Text style={styles.sectionTitle}>Afgiv dit bud</Text>
-                </View>
-
-                {!!myBid && (
-                  <View style={styles.myBidRow}>
-                    <Text style={[styles.myBidText, styles.myBidTextInline]} numberOfLines={1}>
-                      Dit aktive bud: <Text style={styles.myBidStrong}>{myBid}</Text>
-                    </Text>
-
-                    {canWithdrawMyBid ? (
-                      <TouchableOpacity
-                        onPress={onWithdrawMyBid}
-                        style={styles.myBidActionBtn}
-                        activeOpacity={0.9}
-                        disabled={saving}
-                      >
-                        <Ionicons name="arrow-undo-outline" size={16} color={styles._iconDanger.color} />
-                        <Text style={styles.myBidActionText}>Træk tilbage</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                )}
-
-                {ownerDeliversBoat ? (
-                  <View style={styles.transportBidCard}>
-                    <View style={styles.transportBidHeader}>
-                      <Ionicons name="location-outline" size={16} color={styles._iconPrimary.color} />
-                      <Text style={styles.transportBidTitle}>Afleveringslokation</Text>
-                    </View>
-                    <Text style={styles.transportBidHint}>
-                      Skriv adresse og vælg et forslag, eller vælg lokationen direkte på kortet.
-                    </Text>
-                    <View style={styles.transportBidInputRow}>
-                      <Ionicons name="search-outline" size={18} color={styles._iconPrimary.color} />
-                      <TextInput
-                        style={styles.transportBidInput}
-                        placeholder="Skriv afleveringsadresse"
-                        value={bidDeliveryAddress}
-                        onChangeText={onChangeBidDeliveryAddress}
-                        editable={!saving}
-                        autoCorrect={false}
-                        autoCapitalize="none"
-                        returnKeyType="done"
-                        onSubmitEditing={onUseBidDeliveryAddress}
-                      />
-                    </View>
-
-                    {bidDeliverySuggestLoading ? (
-                      <View style={styles.transportBidStateRow}>
-                        <ActivityIndicator size="small" color={styles._iconPrimary.color} />
-                        <Text style={styles.transportBidStateText}>Søger adresser…</Text>
-                      </View>
-                    ) : null}
-
-                    {!!bidDeliverySuggestError ? (
-                      <Text style={styles.transportBidErrorText}>{bidDeliverySuggestError}</Text>
-                    ) : null}
-
-                    {bidDeliverySuggestions.length > 0 ? (
-                      <View style={styles.transportBidSuggestionsList}>
-                        {bidDeliverySuggestions.map((item, idx) => (
-                          <TouchableOpacity
-                            key={item.id}
-                            style={[
-                              styles.transportBidSuggestionRow,
-                              idx === bidDeliverySuggestions.length - 1 &&
-                                styles.transportBidSuggestionRowLast,
-                            ]}
-                            activeOpacity={0.9}
-                            onPress={() => onSelectBidDeliverySuggestion(item)}
-                            disabled={saving}
-                          >
-                            <View style={styles.transportBidSuggestionIconWrap}>
-                              <Ionicons
-                                name="location-outline"
-                                size={15}
-                                color={styles._iconPrimary.color}
-                              />
-                            </View>
-                            <View style={styles.transportBidSuggestionTextWrap}>
-                              <Text style={styles.transportBidSuggestionTitle} numberOfLines={1}>
-                                {item.shortLabel || item.label}
-                              </Text>
-                              {item.shortLabel && item.shortLabel !== item.label ? (
-                                <Text style={styles.transportBidSuggestionSubtitle} numberOfLines={1}>
-                                  {item.label}
-                                </Text>
-                              ) : null}
-                            </View>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    ) : null}
-
-                    <Text style={styles.transportBidText}>
-                      {selectedBidDeliverySummary
-                        ? `Valgt afleveringssted: ${selectedBidDeliverySummary}`
-                        : "Vælg hvor bådejeren skal aflevere båden, før du sender buddet."}
-                    </Text>
-                    <View style={styles.transportBidActions}>
-                      <TouchableOpacity
-                        onPress={onUseBidDeliveryAddress}
-                        style={[styles.transportBidBtn, styles.transportBidAddressBtn]}
-                        activeOpacity={0.9}
-                        disabled={saving || resolvingBidDeliveryAddress}
-                      >
-                        {resolvingBidDeliveryAddress ? (
-                          <ActivityIndicator size="small" color={styles._iconPrimary.color} />
-                        ) : (
-                          <Ionicons name="pin-outline" size={16} color={styles._iconPrimary.color} />
-                        )}
-                        <Text style={styles.transportBidBtnText}>
-                          {resolvingBidDeliveryAddress ? "Finder adresse..." : "Brug adressen"}
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={onOpenBidDeliveryMap}
-                        style={styles.transportBidBtn}
-                        activeOpacity={0.9}
-                        disabled={saving}
-                      >
-                        <Ionicons name="map-outline" size={16} color={styles._iconPrimary.color} />
-                        <Text style={styles.transportBidBtnText}>
-                          {selectedBidDeliverySummary ? "Skift på kort" : "Vælg på kort"}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ) : null}
-
-                {/* ── Pristype toggle ─────────────────────────────── */}
-                <View style={styles.priceTypeRow}>
-                  <TouchableOpacity
-                    style={[styles.priceTypeBtn, priceType === "fixed" && styles.priceTypeBtnActive]}
-                    onPress={() => !saving && setPriceType("fixed")}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons
-                      name="pricetag-outline"
-                      size={14}
-                      color={priceType === "fixed" ? styles._iconOnPrimary.color : styles._iconMuted.color}
-                    />
-                    <Text style={[styles.priceTypeTxt, priceType === "fixed" && styles.priceTypeTxtActive]}>
-                      Fast pris
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.priceTypeBtn, priceType === "hourly" && styles.priceTypeBtnActive]}
-                    onPress={() => !saving && setPriceType("hourly")}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons
-                      name="time-outline"
-                      size={14}
-                      color={priceType === "hourly" ? styles._iconOnPrimary.color : styles._iconMuted.color}
-                    />
-                    <Text style={[styles.priceTypeTxt, priceType === "hourly" && styles.priceTypeTxtActive]}>
-                      Timepris
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* ── Fast pris ───────────────────────────────────── */}
-                {priceType === "fixed" && (
-                  <TextInput
-                    ref={priceRef}
-                    style={styles.input}
-                    placeholder="Fast pris (DKK)"
-                    keyboardType="numeric"
-                    value={fixedPrice}
-                    onChangeText={setFixedPrice}
-                    onLayout={(e) => {
-                      bidPriceInputYRef.current = e?.nativeEvent?.layout?.y ?? 0;
-                    }}
-                    onFocus={() => {
-                      setFocusedBidInput("price");
-                      scrollBidSectionIntoView("price");
-                    }}
-                    editable={!saving}
-                    returnKeyType="next"
-                  />
-                )}
-
-                {/* ── Timepris ────────────────────────────────────── */}
-                {priceType === "hourly" && (
-                  <>
-                    <TextInput
-                      ref={priceRef}
-                      style={styles.input}
-                      placeholder="Timepris (DKK/time)"
-                      keyboardType="numeric"
-                      value={hourlyRate}
-                      onChangeText={setHourlyRate}
-                      onLayout={(e) => {
-                        bidPriceInputYRef.current = e?.nativeEvent?.layout?.y ?? 0;
-                      }}
-                      onFocus={() => {
-                        setFocusedBidInput("price");
-                        scrollBidSectionIntoView("price");
-                      }}
-                      editable={!saving}
-                      returnKeyType="next"
-                    />
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Estimeret antal timer"
-                      keyboardType="decimal-pad"
-                      value={estimatedHours}
-                      onChangeText={setEstimatedHours}
-                      editable={!saving}
-                      returnKeyType="next"
-                    />
-                    {!!hourlyRate && !!estimatedHours &&
-                      Number(hourlyRate) > 0 && Number(estimatedHours) > 0 && (
-                        <Text style={styles.bidEstimateText}>
-                          Estimeret arbejdspris:{" "}
-                          {DKK(Math.round(Number(hourlyRate) * Number(estimatedHours)))}
-                        </Text>
-                      )}
-                  </>
-                )}
-
-                {/* ── Tillæg: transport ───────────────────────────── */}
-                <BidAddon
-                  label="Transport-tillæg"
-                  icon="car-outline"
-                  value={transportCost}
-                  onChangeValue={setTransportCost}
-                  saving={saving}
-                  styles={styles}
-                />
-
-                {/* ── Tillæg: materialer ──────────────────────────── */}
-                <BidAddon
-                  label="Materialer"
-                  icon="construct-outline"
-                  value={materialsCost}
-                  onChangeValue={setMaterialsCost}
-                  saving={saving}
-                  styles={styles}
-                />
-
-                {/* ── Samlet pris ─────────────────────────────────── */}
-                <BidTotalRow
-                  priceType={priceType}
-                  fixedPrice={fixedPrice}
-                  hourlyRate={hourlyRate}
-                  estimatedHours={estimatedHours}
-                  transportCost={transportCost}
-                  materialsCost={materialsCost}
-                  styles={styles}
-                />
-
-                {/* ── Besked ──────────────────────────────────────── */}
-                <TextInput
-                  style={[styles.input, styles.inputMultiline]}
-                  placeholder="Besked til ejeren (valgfrit)"
-                  multiline
-                  value={message}
-                  onChangeText={setMessage}
-                  onLayout={(e) => {
-                    bidMessageInputYRef.current = e?.nativeEvent?.layout?.y ?? 0;
-                  }}
-                  onFocus={() => {
-                    setFocusedBidInput("message");
-                    scrollBidSectionIntoView("message");
-                  }}
-                  editable={!saving}
-                />
-              </View>
-            </>
-          )}
-
           {/* Bud sektion */}
           {canSeeBids ? (
             <>
@@ -1416,10 +1133,14 @@ export default function JobDetailView({
       {!keyboardOpen ? (
         <View style={styles.bottomBar}>
           <View style={styles.bottomLeft}>
-            <Text style={styles.bottomPrice}>{priceLabel}</Text>
-            <Text style={styles.bottomSub} numberOfLines={1}>
-              {deadlineLabel ? `Deadline: ${deadlineLabel}` : "Detaljer"}
-            </Text>
+            {priceLabel && priceLabel !== "—" && (
+              <Text style={styles.bottomPrice}>{priceLabel}</Text>
+            )}
+            {primaryCta?.action !== "bid" ? (
+              <Text style={styles.bottomSub} numberOfLines={1}>
+                {deadlineLabel ? `Deadline: ${deadlineLabel}` : "Detaljer"}
+              </Text>
+            ) : null}
           </View>
 
           <TouchableOpacity
