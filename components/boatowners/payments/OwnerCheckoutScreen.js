@@ -78,6 +78,7 @@ export default function OwnerCheckoutScreen() {
   const [jobTitle, setJobTitle]     = useState("");
   const [amounts, setAmounts]       = useState(() => calcAmounts(amountMajorFromParams));
   const [today]                     = useState(formatDate());
+  const [bidBreakdown, setBidBreakdown] = useState(null);
 
   // Animations
   const printAnim = useRef(new Animated.Value(0)).current;
@@ -141,7 +142,14 @@ export default function OwnerCheckoutScreen() {
     if (!jobId) return { amountMajor: null, title: "" };
     const { data, error } = await supabase
       .from("service_requests")
-      .select("accepted_price, service_name, title, status, accepted_provider_id, owner_id")
+      .select(`
+        accepted_price, service_name, title, status,
+        accepted_provider_id, owner_id, accepted_bid_id,
+        accepted_bid:bids!service_requests_accepted_bid_fk(
+          price_type, hourly_rate, estimated_hours,
+          transport_cost, materials_cost, price
+        )
+      `)
       .eq("id", jobId)
       .maybeSingle();
     if (error) throw error;
@@ -152,6 +160,8 @@ export default function OwnerCheckoutScreen() {
       throw new Error("Opgaven er ikke tildelt den valgte mekaniker.");
     const title = data.service_name || data.title || "Serviceopgave";
     const v = Number(data.accepted_price);
+    const bid = data.accepted_bid || null;
+    if (bid) setBidBreakdown(bid);
     return { amountMajor: Number.isFinite(v) && v > 0 ? v : null, title };
   }, [jobId, ownerId, providerId]);
 
@@ -268,10 +278,39 @@ export default function OwnerCheckoutScreen() {
 
             {/* Linjer */}
             <View style={styles.receiptSection}>
-              <View style={styles.lineRow}>
-                <Text style={styles.lineLabel}>Servicepris til mekaniker</Text>
-                <Text style={styles.lineValue}>{amounts ? DKK(amounts.jobPrice) : "—"}</Text>
-              </View>
+              {bidBreakdown?.price_type === "hourly" ? (
+                <>
+                  <View style={styles.lineRow}>
+                    <Text style={styles.lineLabel}>Timepris</Text>
+                    <Text style={styles.lineValue}>{DKK(bidBreakdown.hourly_rate)}/time</Text>
+                  </View>
+                  <View style={[styles.lineRow, { marginTop: 8 }]}>
+                    <Text style={styles.lineLabelMuted}>× {Number(bidBreakdown.estimated_hours)} timer</Text>
+                    <Text style={styles.lineValueMuted}>{DKK(Math.round(Number(bidBreakdown.hourly_rate) * Number(bidBreakdown.estimated_hours)))}</Text>
+                  </View>
+                  {Number(bidBreakdown.transport_cost) > 0 && (
+                    <View style={[styles.lineRow, { marginTop: 8 }]}>
+                      <Text style={styles.lineLabelMuted}>Transport</Text>
+                      <Text style={styles.lineValueMuted}>{DKK(bidBreakdown.transport_cost)}</Text>
+                    </View>
+                  )}
+                  {Number(bidBreakdown.materials_cost) > 0 && (
+                    <View style={[styles.lineRow, { marginTop: 8 }]}>
+                      <Text style={styles.lineLabelMuted}>Materialer</Text>
+                      <Text style={styles.lineValueMuted}>{DKK(bidBreakdown.materials_cost)}</Text>
+                    </View>
+                  )}
+                  <View style={[styles.lineRow, { marginTop: 10 }]}>
+                    <Text style={styles.lineLabel}>Servicepris til mekaniker</Text>
+                    <Text style={styles.lineValue}>{amounts ? DKK(amounts.jobPrice) : "—"}</Text>
+                  </View>
+                </>
+              ) : (
+                <View style={styles.lineRow}>
+                  <Text style={styles.lineLabel}>Servicepris til mekaniker</Text>
+                  <Text style={styles.lineValue}>{amounts ? DKK(amounts.jobPrice) : "—"}</Text>
+                </View>
+              )}
               <View style={[styles.lineRow, { marginTop: 10 }]}>
                 <View>
                   <Text style={styles.lineLabelMuted}>Servicegebyr (1%)</Text>
