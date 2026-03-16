@@ -203,21 +203,28 @@ Deno.serve(async (req) => {
             ? "failed"
             : (pi.status ?? "unknown");
 
+      // Aflæs gebyr og netto fra PI-metadata (sat af create-payment-intent)
+      const feeMinor = pi.application_fee_amount ?? null;
+      const netMinor = (feeMinor != null && amount != null) ? (amount as number) - feeMinor : null;
+
       // Upsert på provider+external_id
+      // Inkludér fee_amount + net_amount så de aldrig er NULL efter webhook
       const { error: upsertErr } = await supabase
         .from("payments")
         .upsert(
           {
             service_request_id: srId,
-            payer_id: payerId,
-            payee_id: payeeId,
-            provider: "stripe",
+            payer_id:    payerId,
+            payee_id:    payeeId,
+            provider:    "stripe",
             external_id: pi.id,
             amount,
+            ...(feeMinor != null ? { fee_amount: feeMinor } : {}),
+            ...(netMinor != null ? { net_amount: netMinor } : {}),
             currency,
             status,
-            event_id: event.id,
-            updated_at: new Date().toISOString(),
+            event_id:    event.id,
+            updated_at:  new Date().toISOString(),
           },
           { onConflict: "provider,external_id" }
         );

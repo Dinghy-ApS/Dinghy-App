@@ -781,4 +781,126 @@ boatLink: {
     borderColor: "rgba(239,68,68,0.18)",
   },
 
+  // ── Ny budformular ────────────────────────────────────
+  priceTypeRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 10,
+  },
+  priceTypeBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: "#D1D5DB",
+    backgroundColor: "#F9FAFB",
+  },
+  priceTypeBtnActive: {
+    backgroundColor: PRIMARY,
+    borderColor: PRIMARY,
+  },
+  priceTypeTxt: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#6B7280",
+  },
+  priceTypeTxtActive: {
+    color: "#fff",
+  },
+  bidEstimateText: {
+    fontSize: 12,
+    color: "#6B7280",
+    fontStyle: "italic",
+    marginTop: -4,
+    marginBottom: 8,
+    paddingHorizontal: 2,
+  },
+  bidAddonWrap: {
+    marginBottom: 8,
+  },
+  bidAddonToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 6,
+  },
+  bidAddonCheck: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: "#D1D5DB",
+    backgroundColor: "#F9FAFB",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bidAddonCheckActive: {
+    backgroundColor: PRIMARY,
+    borderColor: PRIMARY,
+  },
+  bidAddonLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#6B7280",
+  },
+  bidAddonLabelActive: {
+    color: PRIMARY,
+  },
+  bidAddonInput: {
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === "ios" ? 12 : 10,
+    fontSize: 15,
+    color: "#111827",
+    backgroundColor: "#fff",
+    marginTop: 4,
+  },
+  bidTotalRow: {
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  bidTotalDivider: {
+    height: 1,
+    backgroundColor: "#E5E7EB",
+    marginBottom: 8,
+  },
+  bidTotalLineRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  bidTotalLineLabel: {
+    fontSize: 13,
+    color: "#6B7280",
+  },
+  bidTotalLineValue: {
+    fontSize: 13,
+    color: "#374151",
+    fontWeight: "600",
+  },
+  bidTotalSumRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 4,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
+  },
+  bidTotalSumLabel: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#111827",
+  },
+  bidTotalSumValue: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: PRIMARY,
+  },
+
 });

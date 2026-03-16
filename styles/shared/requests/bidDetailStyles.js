@@ -181,4 +181,49 @@ export default StyleSheet.create({
   _iconMuted: { color: colors.muted },
   _iconOnPrimary: { color: colors.white },
   _iconDanger: { color: colors.danger },
+
+  /* Prisspecifikation */
+  priceBreakdown: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+    paddingTop: 10,
+    gap: 5,
+  },
+  priceBreakdownRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 8,
+  },
+  priceBreakdownLabel: {
+    fontSize: 13,
+    color: colors.muted,
+    flexShrink: 0,
+  },
+  priceBreakdownValue: {
+    fontSize: 13,
+    color: colors.text,
+    fontWeight: "600",
+    textAlign: "right",
+    flex: 1,
+  },
+  priceBreakdownTotal: {
+    marginTop: 4,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+  },
+  priceBreakdownTotalLabel: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  priceBreakdownTotalValue: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.primary,
+    flex: 1,
+    textAlign: "right",
+  },
 });

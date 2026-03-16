@@ -50,7 +50,7 @@ export default function OwnerJobTile({
 
   const payLabel = useMemo(() => {
     if (!canPay) return "";
-    return `Betal nu (${DKK(acceptedPrice)})`;
+    return `Betal nu`;
   }, [canPay, acceptedPrice]);
 
   return (

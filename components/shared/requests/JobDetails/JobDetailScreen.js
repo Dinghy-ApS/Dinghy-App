@@ -85,7 +85,12 @@ export default function JobDetailScreen() {
   const scrollRef = useRef(null);
   const priceRef = useRef(null);
 
-  const [price, setPrice] = useState("");
+  const [priceType, setPriceType] = useState("fixed");
+  const [fixedPrice, setFixedPrice] = useState("");
+  const [hourlyRate, setHourlyRate] = useState("");
+  const [estimatedHours, setEstimatedHours] = useState("");
+  const [transportCost, setTransportCost] = useState("");
+  const [materialsCost, setMaterialsCost] = useState("");
   const [message, setMessage] = useState("");
   const [descExpanded, setDescExpanded] = useState(false);
 
@@ -552,11 +557,20 @@ export default function JobDetailScreen() {
 
     setSaving(true);
     try {
+      const bidPricing = {
+        priceType,
+        fixedPrice,
+        hourlyRate,
+        estimatedHours,
+        transportCost,
+        materialsCost,
+      };
+
       if (myBidRow?.id) {
         await updateBid({
           bidId: myBidRow.id,
           uid,
-          price,
+          ...bidPricing,
           message,
           deliveryLocation: mustPickDeliveryLocation ? deliveryLocationPayload : null,
           deliveryDistanceKm: mustPickDeliveryLocation ? deliveryDistanceKmPayload : null,
@@ -566,7 +580,7 @@ export default function JobDetailScreen() {
         await placeBid({
           jobId: job.id,
           uid,
-          price,
+          ...bidPricing,
           message,
           deliveryLocation: mustPickDeliveryLocation ? deliveryLocationPayload : null,
           deliveryDistanceKm: mustPickDeliveryLocation ? deliveryDistanceKmPayload : null,
@@ -574,7 +588,12 @@ export default function JobDetailScreen() {
         navigation.setParams({ flash: "Bud sendt" });
       }
 
-      setPrice("");
+      setPriceType("fixed");
+      setFixedPrice("");
+      setHourlyRate("");
+      setEstimatedHours("");
+      setTransportCost("");
+      setMaterialsCost("");
       setMessage("");
       await reload();
     } catch (e) {
@@ -591,7 +610,12 @@ export default function JobDetailScreen() {
     bidDeliveryLocation,
     bidDeliveryAddress,
     myBidRow,
-    price,
+    priceType,
+    fixedPrice,
+    hourlyRate,
+    estimatedHours,
+    transportCost,
+    materialsCost,
     message,
     openBidDeliveryMap,
     resolveBidDeliveryAddress,
@@ -613,7 +637,12 @@ export default function JobDetailScreen() {
       );
     }
 
-    const prevPrice = myBidRow?.price;
+    const prevPriceType = myBidRow?.price_type || "fixed";
+    const prevFixedPrice = prevPriceType === "fixed" ? String(myBidRow?.price || "") : "";
+    const prevHourlyRate = prevPriceType === "hourly" ? String(myBidRow?.hourly_rate || "") : "";
+    const prevEstimatedHours = prevPriceType === "hourly" ? String(myBidRow?.estimated_hours || "") : "";
+    const prevTransportCost = String(myBidRow?.transport_cost > 0 ? myBidRow.transport_cost : "");
+    const prevMaterialsCost = String(myBidRow?.materials_cost > 0 ? myBidRow.materials_cost : "");
     const prevMessage = myBidRow?.message;
 
     const doWithdraw = async ({ editAfter = false } = {}) => {
@@ -627,7 +656,12 @@ export default function JobDetailScreen() {
         });
 
         if (editAfter) {
-          setPrice(prevPrice != null ? String(prevPrice) : "");
+          setPriceType(prevPriceType);
+          setFixedPrice(prevFixedPrice);
+          setHourlyRate(prevHourlyRate);
+          setEstimatedHours(prevEstimatedHours);
+          setTransportCost(prevTransportCost);
+          setMaterialsCost(prevMaterialsCost);
           setMessage(prevMessage != null ? String(prevMessage) : "");
 
           requestAnimationFrame(() => {
@@ -772,7 +806,11 @@ export default function JobDetailScreen() {
 
 const onPrimaryPress = useCallback(() => {
   if (primaryCta.action === "bid") {
-    if (!String(price || "").trim()) {
+    const hasPrice =
+      priceType === "hourly"
+        ? String(hourlyRate || "").trim() && String(estimatedHours || "").trim()
+        : String(fixedPrice || "").trim();
+    if (!hasPrice) {
       scrollRef.current?.scrollTo({ y: 520, animated: true });
       setTimeout(() => priceRef.current?.focus?.(), 250);
       return;
@@ -793,7 +831,7 @@ const onPrimaryPress = useCallback(() => {
   if (primaryCta.action === "route") return openRoute();
 
   return onBack();
-}, [primaryCta, price, onBid, onStart, onComplete, openChat, openStatus, openRoute, onBack]);
+}, [primaryCta, priceType, fixedPrice, hourlyRate, estimatedHours, onBid, onStart, onComplete, openChat, openStatus, openRoute, onBack]);
 
 
   const toggleDesc = useCallback(() => setDescExpanded((v) => !v), []);
@@ -833,12 +871,22 @@ const onPrimaryPress = useCallback(() => {
       resolvingBidDeliveryAddress={resolvingBidDeliveryAddress}
       P={P}
       saving={saving}
-      price={price}
+      priceType={priceType}
+      fixedPrice={fixedPrice}
+      hourlyRate={hourlyRate}
+      estimatedHours={estimatedHours}
+      transportCost={transportCost}
+      materialsCost={materialsCost}
       message={message}
       descExpanded={descExpanded}
       scrollRef={scrollRef}
       priceRef={priceRef}
-      setPrice={setPrice}
+      setPriceType={setPriceType}
+      setFixedPrice={setFixedPrice}
+      setHourlyRate={setHourlyRate}
+      setEstimatedHours={setEstimatedHours}
+      setTransportCost={setTransportCost}
+      setMaterialsCost={setMaterialsCost}
       setMessage={setMessage}
       toggleDesc={toggleDesc}
       onBack={onBack}

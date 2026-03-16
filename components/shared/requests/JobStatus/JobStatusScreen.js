@@ -387,7 +387,7 @@ export default function JobStatusScreen() {
         icon: "card-outline",
         action:
           canPay
-            ? { label: `Betal nu (${amountToPay != null ? DKK(amountToPay) : "—"})`, onPress: goToPayment, visible: true }
+            ? { label: `Betal nu`, onPress: goToPayment, visible: true }
             : { visible: false },
       },
       {

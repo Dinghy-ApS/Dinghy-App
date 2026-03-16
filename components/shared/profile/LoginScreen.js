@@ -30,6 +30,7 @@ import {
 import { signInWithAppleNative } from "../../../services/auth/socialAuth";
 
 import styles from "../../../styles/shared/profile/loginStyles";
+import PasswordInput from "./PasswordInput";
 
 // Sentry er valgfrit – undgår bundler-crash hvis filen ikke findes
 let SentryMod = null;
@@ -339,18 +340,15 @@ const handleAppleLogin = async () => {
                 onSubmitEditing={() => passwordRef.current?.focus()}
               />
 
-              <TextInput
+              <PasswordInput
                 ref={passwordRef}
-                style={styles.input}
-                placeholder="Adgangskode"
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                placeholder="Adgangskode"
                 editable={!anyLoading}
                 returnKeyType="go"
                 textContentType="password"
                 autoComplete="password"
-                onFocus={() => scrollToInput(passwordRef)}
                 onSubmitEditing={handleEmailLogin}
               />
 

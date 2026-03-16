@@ -206,6 +206,96 @@ function StatusPill({ status }) {
   );
 }
 
+/* ── BidAddon: toggle + input for transport/materials ── */
+function BidAddon({ label, icon, value, onChangeValue, saving, styles }) {
+  const [open, setOpen] = useState(false);
+
+  const toggle = () => {
+    if (open) {
+      onChangeValue("");
+    }
+    setOpen((v) => !v);
+  };
+
+  return (
+    <View style={styles.bidAddonWrap}>
+      <TouchableOpacity
+        style={styles.bidAddonToggle}
+        onPress={toggle}
+        disabled={saving}
+        activeOpacity={0.85}
+      >
+        <View style={[styles.bidAddonCheck, open && styles.bidAddonCheckActive]}>
+          {open && <Ionicons name="checkmark" size={12} color="#fff" />}
+        </View>
+        <Ionicons name={icon} size={15} color={open ? styles._iconPrimary.color : styles._iconMuted.color} />
+        <Text style={[styles.bidAddonLabel, open && styles.bidAddonLabelActive]}>{label}</Text>
+      </TouchableOpacity>
+      {open && (
+        <TextInput
+          style={styles.bidAddonInput}
+          placeholder={`${label} (DKK)`}
+          keyboardType="numeric"
+          value={value}
+          onChangeText={onChangeValue}
+          editable={!saving}
+          returnKeyType="next"
+        />
+      )}
+    </View>
+  );
+}
+
+/* ── BidTotalRow: live samlet bud ────────────────────── */
+function BidTotalRow({ priceType, fixedPrice, hourlyRate, estimatedHours, transportCost, materialsCost, styles }) {
+  const transport = Math.max(0, Number(transportCost || 0) || 0);
+  const materials = Math.max(0, Number(materialsCost || 0) || 0);
+
+  let base = null;
+  if (priceType === "hourly") {
+    const r = Number(hourlyRate || 0);
+    const h = Number(estimatedHours || 0);
+    if (r > 0 && h > 0) base = Math.round(r * h);
+  } else {
+    const fp = Number(fixedPrice || 0);
+    if (fp > 0) base = Math.round(fp);
+  }
+
+  if (base === null && transport === 0 && materials === 0) return null;
+
+  const total = (base ?? 0) + transport + materials;
+
+  return (
+    <View style={styles.bidTotalRow}>
+      <View style={styles.bidTotalDivider} />
+      {base !== null && (transport > 0 || materials > 0) && (
+        <View style={styles.bidTotalLineRow}>
+          <Text style={styles.bidTotalLineLabel}>
+            {priceType === "hourly" ? "Arbejde (estimat)" : "Fast pris"}
+          </Text>
+          <Text style={styles.bidTotalLineValue}>{DKK(base)}</Text>
+        </View>
+      )}
+      {transport > 0 && (
+        <View style={styles.bidTotalLineRow}>
+          <Text style={styles.bidTotalLineLabel}>Transport</Text>
+          <Text style={styles.bidTotalLineValue}>{DKK(transport)}</Text>
+        </View>
+      )}
+      {materials > 0 && (
+        <View style={styles.bidTotalLineRow}>
+          <Text style={styles.bidTotalLineLabel}>Materialer</Text>
+          <Text style={styles.bidTotalLineValue}>{DKK(materials)}</Text>
+        </View>
+      )}
+      <View style={styles.bidTotalSumRow}>
+        <Text style={styles.bidTotalSumLabel}>Samlet bud</Text>
+        <Text style={styles.bidTotalSumValue}>{DKK(total)}</Text>
+      </View>
+    </View>
+  );
+}
+
 export default function JobDetailView({
   loading,
   job,
@@ -225,12 +315,22 @@ export default function JobDetailView({
   resolvingBidDeliveryAddress,
   P,
   saving,
-  price,
+  priceType,
+  fixedPrice,
+  hourlyRate,
+  estimatedHours,
+  transportCost,
+  materialsCost,
   message,
   descExpanded,
   scrollRef,
   priceRef,
-  setPrice,
+  setPriceType,
+  setFixedPrice,
+  setHourlyRate,
+  setEstimatedHours,
+  setTransportCost,
+  setMaterialsCost,
   setMessage,
   toggleDesc,
   onBack,
@@ -1099,24 +1199,130 @@ export default function JobDetailView({
                   </View>
                 ) : null}
 
-                <TextInput
-                  ref={priceRef}
-                  style={styles.input}
-                  placeholder="Pris (DKK)"
-                  keyboardType="numeric"
-                  value={price}
-                  onChangeText={setPrice}
-                  onLayout={(e) => {
-                    bidPriceInputYRef.current = e?.nativeEvent?.layout?.y ?? 0;
-                  }}
-                  onFocus={() => {
-                    setFocusedBidInput("price");
-                    scrollBidSectionIntoView("price");
-                  }}
-                  editable={!saving}
-                  returnKeyType="next"
+                {/* ── Pristype toggle ─────────────────────────────── */}
+                <View style={styles.priceTypeRow}>
+                  <TouchableOpacity
+                    style={[styles.priceTypeBtn, priceType === "fixed" && styles.priceTypeBtnActive]}
+                    onPress={() => !saving && setPriceType("fixed")}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons
+                      name="pricetag-outline"
+                      size={14}
+                      color={priceType === "fixed" ? styles._iconOnPrimary.color : styles._iconMuted.color}
+                    />
+                    <Text style={[styles.priceTypeTxt, priceType === "fixed" && styles.priceTypeTxtActive]}>
+                      Fast pris
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.priceTypeBtn, priceType === "hourly" && styles.priceTypeBtnActive]}
+                    onPress={() => !saving && setPriceType("hourly")}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons
+                      name="time-outline"
+                      size={14}
+                      color={priceType === "hourly" ? styles._iconOnPrimary.color : styles._iconMuted.color}
+                    />
+                    <Text style={[styles.priceTypeTxt, priceType === "hourly" && styles.priceTypeTxtActive]}>
+                      Timepris
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* ── Fast pris ───────────────────────────────────── */}
+                {priceType === "fixed" && (
+                  <TextInput
+                    ref={priceRef}
+                    style={styles.input}
+                    placeholder="Fast pris (DKK)"
+                    keyboardType="numeric"
+                    value={fixedPrice}
+                    onChangeText={setFixedPrice}
+                    onLayout={(e) => {
+                      bidPriceInputYRef.current = e?.nativeEvent?.layout?.y ?? 0;
+                    }}
+                    onFocus={() => {
+                      setFocusedBidInput("price");
+                      scrollBidSectionIntoView("price");
+                    }}
+                    editable={!saving}
+                    returnKeyType="next"
+                  />
+                )}
+
+                {/* ── Timepris ────────────────────────────────────── */}
+                {priceType === "hourly" && (
+                  <>
+                    <TextInput
+                      ref={priceRef}
+                      style={styles.input}
+                      placeholder="Timepris (DKK/time)"
+                      keyboardType="numeric"
+                      value={hourlyRate}
+                      onChangeText={setHourlyRate}
+                      onLayout={(e) => {
+                        bidPriceInputYRef.current = e?.nativeEvent?.layout?.y ?? 0;
+                      }}
+                      onFocus={() => {
+                        setFocusedBidInput("price");
+                        scrollBidSectionIntoView("price");
+                      }}
+                      editable={!saving}
+                      returnKeyType="next"
+                    />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Estimeret antal timer"
+                      keyboardType="decimal-pad"
+                      value={estimatedHours}
+                      onChangeText={setEstimatedHours}
+                      editable={!saving}
+                      returnKeyType="next"
+                    />
+                    {!!hourlyRate && !!estimatedHours &&
+                      Number(hourlyRate) > 0 && Number(estimatedHours) > 0 && (
+                        <Text style={styles.bidEstimateText}>
+                          Estimeret arbejdspris:{" "}
+                          {DKK(Math.round(Number(hourlyRate) * Number(estimatedHours)))}
+                        </Text>
+                      )}
+                  </>
+                )}
+
+                {/* ── Tillæg: transport ───────────────────────────── */}
+                <BidAddon
+                  label="Transport-tillæg"
+                  icon="car-outline"
+                  value={transportCost}
+                  onChangeValue={setTransportCost}
+                  saving={saving}
+                  styles={styles}
                 />
 
+                {/* ── Tillæg: materialer ──────────────────────────── */}
+                <BidAddon
+                  label="Materialer"
+                  icon="construct-outline"
+                  value={materialsCost}
+                  onChangeValue={setMaterialsCost}
+                  saving={saving}
+                  styles={styles}
+                />
+
+                {/* ── Samlet pris ─────────────────────────────────── */}
+                <BidTotalRow
+                  priceType={priceType}
+                  fixedPrice={fixedPrice}
+                  hourlyRate={hourlyRate}
+                  estimatedHours={estimatedHours}
+                  transportCost={transportCost}
+                  materialsCost={materialsCost}
+                  styles={styles}
+                />
+
+                {/* ── Besked ──────────────────────────────────────── */}
                 <TextInput
                   style={[styles.input, styles.inputMultiline]}
                   placeholder="Besked til ejeren (valgfrit)"

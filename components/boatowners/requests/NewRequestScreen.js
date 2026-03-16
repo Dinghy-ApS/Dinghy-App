@@ -40,10 +40,6 @@ function startOfDay(d) {
 function isPastDay(d) {
   return startOfDay(d).getTime() < startOfDay(new Date()).getTime();
 }
-function normalizeBudgetInput(v) {
-  const digits = String(v ?? "").replace(/\D+/g, "");
-  return digits.replace(/^0+(?=\d)/, "");
-}
 
 /* -----------------------------
    Træ -> leaves
@@ -254,7 +250,7 @@ function SectionHeader({ icon, title }) {
 }
 
 export default function NewRequestScreen({ navigation, route }) {
-  const steps = ["Placering & båd", "Service", "Budget & deadline", "Detaljer"];
+  const steps = ["Placering & båd", "Service", "Deadline", "Detaljer"];
   const [step, setStep] = useState(0);
 
   // Stepper
@@ -286,7 +282,6 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const [requestTitle, setRequestTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [budget, setBudget] = useState("");
   const [selectedOption, setSelectedOption] = useState("Fleksibel");
 
   // ✅ Dato: default = i dag (startOfDay)
@@ -769,8 +764,6 @@ export default function NewRequestScreen({ navigation, route }) {
       if (idx === 1) return selectedServices.length > 0;
 
       if (idx === 2) {
-        if (!budget) return false;
-
         // ✅ hvis dato-option, så må den ikke være i fortiden
         if (selectedOption !== "Fleksibel") {
           if (!date) return false;
@@ -788,7 +781,6 @@ export default function NewRequestScreen({ navigation, route }) {
       transportMode,
       deliveryDistanceValue,
       selectedServices.length,
-      budget,
       selectedOption,
       date,
     ]
@@ -820,7 +812,6 @@ export default function NewRequestScreen({ navigation, route }) {
     if (!validateStep(step)) {
       if (step === 1) return Alert.alert("Tjek trin 2", "Vælg mindst én service.");
       if (step === 2) {
-        if (!budget) return Alert.alert("Tjek trin 3", "Angiv budget.");
         if (selectedOption !== "Fleksibel" && isPastDay(date)) {
           return Alert.alert("Tjek trin 3", "Du kan ikke vælge en dato der er gået. Vælg i dag eller frem.");
         }
@@ -846,7 +837,6 @@ export default function NewRequestScreen({ navigation, route }) {
     setSelectedServices([]);
     setRequestTitle("");
     setDescription("");
-    setBudget("");
     setSelectedOption("Fleksibel");
     setDate(startOfDay(new Date()));
     setShowDatePicker(false);
@@ -866,7 +856,6 @@ export default function NewRequestScreen({ navigation, route }) {
   const handleSave = async () => {
     if (!boatId) return Alert.alert("Fejl", "Vælg en båd først.");
     if (selectedServices.length === 0) return Alert.alert("Fejl", "Vælg mindst én service.");
-    if (!budget) return Alert.alert("Fejl", "Indtast et budget.");
     const pickedLat = toFiniteOrNull(picked?.lat);
     const pickedLng = toFiniteOrNull(picked?.lng);
     if (pickedLat == null || pickedLng == null) {
@@ -899,9 +888,6 @@ export default function NewRequestScreen({ navigation, route }) {
         geohash: geohashForLocation([pickedLat, pickedLng]),
       };
 
-      const budgetInt = Number.parseInt(String(budget), 10);
-      const normalizedBudget = Number.isFinite(budgetInt) ? budgetInt : null;
-
       // ✅ deadline = null hvis fleksibel, ellers startOfDay(dato)
       const deadlineISO =
         selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
@@ -915,7 +901,6 @@ export default function NewRequestScreen({ navigation, route }) {
         service_type: primaryService?.id || "",
         service_name: mergedServiceName || null,
         description: description?.trim() || "",
-        budget: normalizedBudget,
         deadline: deadlineISO,
         deadlineType: selectedOption,
         status: "open",
@@ -1436,21 +1421,7 @@ export default function NewRequestScreen({ navigation, route }) {
         {/* STEP 3 */}
         {step === 2 && (
           <View style={styles.card}>
-            <SectionHeader icon="cash-outline" title="Budget & deadline" />
-
-            <Text style={styles.label}>Budget (DKK)</Text>
-            <View style={styles.inputWrapper}>
-              <View style={styles.inputRow}>
-                <Ionicons name="cash-outline" size={18} color={styles._iconMuted.color} />
-                <TextInput
-                  style={styles.input}
-                  keyboardType="number-pad"
-                  placeholder="Indtast budget"
-                  value={budget}
-                  onChangeText={(v) => setBudget(normalizeBudgetInput(v))}
-                />
-              </View>
-            </View>
+            <SectionHeader icon="calendar-outline" title="Deadline" />
 
             <Text style={styles.label}>Hvornår skal det ordnes?</Text>
             <View style={styles.optionRow}>
@@ -1664,14 +1635,6 @@ export default function NewRequestScreen({ navigation, route }) {
                   {transportMode === TRANSPORT_OWNER_DELIVERS
                     ? `Jeg afleverer båden (${deliveryDistanceValue || "-"} km)`
                     : "Mekaniker kommer til båden"}
-                </Text>
-              </View>
-
-              <View style={styles.summaryItem}>
-                <Ionicons name="cash-outline" size={16} color={styles._iconMuted.color} />
-                <Text style={styles.summaryText}>
-                  <Text style={styles.summaryLabel}>Budget:</Text>{" "}
-                  {budget ? `${Number(budget).toLocaleString("da-DK")} kr.` : "-"}
                 </Text>
               </View>
 

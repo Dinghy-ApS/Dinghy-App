@@ -500,11 +500,41 @@ export async function listBidsForJob(jobId) {
   return Array.isArray(data) ? data : [];
 }
 
-export async function placeBid({ jobId, uid, price, message, deliveryLocation, deliveryDistanceKm }) {
+export async function placeBid({
+  jobId,
+  uid,
+  priceType,
+  fixedPrice,
+  hourlyRate,
+  estimatedHours,
+  transportCost,
+  materialsCost,
+  message,
+  deliveryLocation,
+  deliveryDistanceKm,
+}) {
   if (!jobId || !uid) throw new Error("Missing jobId/uid");
 
-  const p = parseInt(String(price).replace(/[^\d]/g, ""), 10);
-  if (!Number.isFinite(p) || p <= 0) throw new Error("Ugyldig pris");
+  const pt = priceType === "hourly" ? "hourly" : "fixed";
+  const transportInt = Math.max(0, Math.round(Number(transportCost || 0)) || 0);
+  const materialsInt = Math.max(0, Math.round(Number(materialsCost || 0)) || 0);
+
+  let basePrice;
+  let hourlyRateInt = null;
+  let estimatedHoursFloat = null;
+
+  if (pt === "hourly") {
+    hourlyRateInt = parseInt(String(hourlyRate || "").replace(/[^\d]/g, ""), 10);
+    estimatedHoursFloat = parseFloat(String(estimatedHours || "").replace(",", "."));
+    if (!Number.isFinite(hourlyRateInt) || hourlyRateInt <= 0) throw new Error("Ugyldig timepris");
+    if (!Number.isFinite(estimatedHoursFloat) || estimatedHoursFloat <= 0) throw new Error("Ugyldigt timetal");
+    basePrice = Math.round(hourlyRateInt * estimatedHoursFloat);
+  } else {
+    basePrice = parseInt(String(fixedPrice || "").replace(/[^\d]/g, ""), 10);
+    if (!Number.isFinite(basePrice) || basePrice <= 0) throw new Error("Ugyldig pris");
+  }
+
+  const totalPrice = basePrice + transportInt + materialsInt;
 
   const normalizedDeliveryLocation = normalizeBidDeliveryLocation(deliveryLocation);
   const normalizedDeliveryDistanceKm = toFiniteOrNull(deliveryDistanceKm);
@@ -514,7 +544,12 @@ export async function placeBid({ jobId, uid, price, message, deliveryLocation, d
     .insert({
       service_request_id: jobId,
       provider_id: uid,
-      price: p,
+      price: totalPrice,
+      price_type: pt,
+      hourly_rate: hourlyRateInt,
+      estimated_hours: estimatedHoursFloat,
+      transport_cost: transportInt,
+      materials_cost: materialsInt,
       message: message?.trim() ? message.trim() : null,
       delivery_location: normalizedDeliveryLocation?.location ?? null,
       delivery_location_lat: normalizedDeliveryLocation?.lat ?? null,

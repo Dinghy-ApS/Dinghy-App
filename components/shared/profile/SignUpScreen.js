@@ -25,6 +25,7 @@ import {
   isProviderEmailVerificationRequired,
 } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/signUpStyles";
+import PasswordInput, { isPasswordStrong } from "./PasswordInput";
 
 // ✅ RIGTIG import (named export)
 import { PhoneNumberInput } from "react-native-paper-phone-number-input";
@@ -79,7 +80,9 @@ export default function SignUpScreen({ navigation }) {
     }
 
     if (!isValidAsciiEmail(cleanEmail)) return "Ugyldig e-mail.";
-    if ((password || "").length < 6) return "Adgangskoden skal være mindst 6 tegn.";
+    if ((password || "").length < 8) return "Adgangskoden skal være mindst 8 tegn.";
+    if (!/[A-Z]/.test(password)) return "Adgangskoden skal indeholde mindst ét stort bogstav.";
+    if (!/[0-9]/.test(password)) return "Adgangskoden skal indeholde mindst ét tal.";
     return null;
   }, [name, email, password]);
 
@@ -183,17 +186,16 @@ export default function SignUpScreen({ navigation }) {
               onSubmitEditing={() => passRef.current?.focus?.()}
             />
 
-            <TextInput
+            <PasswordInput
               ref={passRef}
-              style={styles.input}
-              placeholder="Adgangskode"
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
+              placeholder="Adgangskode"
               textContentType="newPassword"
               editable={!loading}
               returnKeyType="next"
               blurOnSubmit={false}
+              showStrength
               onSubmitEditing={() => {
                 phoneRef.current?.focus?.();
                 scrollToBottomSoon();

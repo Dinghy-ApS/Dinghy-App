@@ -79,15 +79,50 @@ export async function addBid(jobId, providerId, price, message) {
  * - forhindrer flere aktive bud fra samme provider på samme job
  */
 export async function updateBid(args = {}) {
-  const { bidId, uid, price, message, deliveryLocation, deliveryDistanceKm } = args;
+  const {
+    bidId,
+    uid,
+    priceType,
+    fixedPrice,
+    hourlyRate,
+    estimatedHours,
+    transportCost,
+    materialsCost,
+    message,
+    deliveryLocation,
+    deliveryDistanceKm,
+  } = args;
   if (!bidId) throw new Error("Mangler bidId.");
   if (!uid) throw new Error("Mangler uid.");
 
-  const p = parseDkkToInt(price);
-  if (p === null) throw new Error("Ugyldig pris.");
+  const pt = priceType === "hourly" ? "hourly" : "fixed";
+  const transportInt = Math.max(0, Math.round(Number(transportCost || 0)) || 0);
+  const materialsInt = Math.max(0, Math.round(Number(materialsCost || 0)) || 0);
+
+  let basePrice;
+  let hourlyRateInt = null;
+  let estimatedHoursFloat = null;
+
+  if (pt === "hourly") {
+    hourlyRateInt = parseInt(String(hourlyRate || "").replace(/[^\d]/g, ""), 10);
+    estimatedHoursFloat = parseFloat(String(estimatedHours || "").replace(",", "."));
+    if (!Number.isFinite(hourlyRateInt) || hourlyRateInt <= 0) throw new Error("Ugyldig timepris.");
+    if (!Number.isFinite(estimatedHoursFloat) || estimatedHoursFloat <= 0) throw new Error("Ugyldigt timetal.");
+    basePrice = Math.round(hourlyRateInt * estimatedHoursFloat);
+  } else {
+    basePrice = parseDkkToInt(fixedPrice);
+    if (basePrice === null || basePrice <= 0) throw new Error("Ugyldig pris.");
+  }
+
+  const totalPrice = basePrice + transportInt + materialsInt;
 
   const payload = {
-    price: p,
+    price: totalPrice,
+    price_type: pt,
+    hourly_rate: hourlyRateInt,
+    estimated_hours: estimatedHoursFloat,
+    transport_cost: transportInt,
+    materials_cost: materialsInt,
     message: String(message ?? "").trim() || null,
     status: "active",
     updated_at: new Date().toISOString(),

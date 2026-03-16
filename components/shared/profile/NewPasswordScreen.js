@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import * as Linking from "expo-linking";
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/shared/profile/newPasswordStyles";
+import PasswordInput from "./PasswordInput";
 
 function decodePlus(str = "") {
   // Supabase kan sende error_description med + for spaces
@@ -172,6 +173,8 @@ export default function NewPasswordScreen({ navigation }) {
     if (!hasSession) return false;
     if (!password || !password2) return false;
     if (password.length < 8) return false;
+    if (!/[A-Z]/.test(password)) return false;
+    if (!/[0-9]/.test(password)) return false;
     if (password !== password2) return false;
     return true;
   }, [hasSession, password, password2]);
@@ -188,7 +191,7 @@ export default function NewPasswordScreen({ navigation }) {
     }
 
     if (!canSubmit) {
-      setMsg({ type: "error", text: "Tjek at passwords matcher og er mindst 8 tegn." });
+      setMsg({ type: "error", text: "Adgangskoden skal være mindst 8 tegn, have stort bogstav og tal. Sørg for at de to kodeord matcher." });
       return;
     }
 
@@ -227,22 +230,25 @@ export default function NewPasswordScreen({ navigation }) {
         </View>
       ) : null}
 
-      <TextInput
-        style={styles.input}
-        placeholder="Ny adgangskode (min. 8 tegn)"
+      <PasswordInput
         value={password}
         onChangeText={setPassword}
-        secureTextEntry
+        placeholder="Ny adgangskode (min. 8 tegn)"
+        textContentType="newPassword"
         editable={!loading && hasSession}
+        showStrength
+        returnKeyType="next"
+        blurOnSubmit={false}
       />
 
-      <TextInput
-        style={styles.input}
-        placeholder="Gentag ny adgangskode"
+      <PasswordInput
         value={password2}
         onChangeText={setPassword2}
-        secureTextEntry
+        placeholder="Gentag ny adgangskode"
+        textContentType="newPassword"
         editable={!loading && hasSession}
+        returnKeyType="done"
+        onSubmitEditing={onSave}
       />
 
       <TouchableOpacity

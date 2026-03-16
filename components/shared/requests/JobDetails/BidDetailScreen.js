@@ -491,7 +491,11 @@ export default function BidDetailScreen() {
       return Alert.alert("Kan ikke accepteres", `Buddet er ${bidStatusLabel(bidStatus)}.`);
     }
 
-    Alert.alert("Accepter bud?", `Du accepterer buddet på ${DKK(bid?.price)}.`, [
+    const priceDetail =
+      bid?.price_type === "hourly"
+        ? `${DKK(bid?.hourly_rate)}/time × ${Number(bid?.estimated_hours)} timer`
+        : "fast pris";
+    Alert.alert("Accepter bud?", `Du accepterer buddet på ${DKK(bid?.price)} (${priceDetail}).`, [
       { text: "Fortryd", style: "cancel" },
       {
         text: "Accepter",
@@ -623,6 +627,44 @@ export default function BidDetailScreen() {
             <Text style={[s.priceSub, { marginTop: 6 }]}>
               Status: {bidStatusLabel(bidStatus)}
             </Text>
+
+            {/* Prisspecifikation */}
+            <View style={s.priceBreakdown}>
+              {bid.price_type === "hourly" ? (
+                <View style={s.priceBreakdownRow}>
+                  <Text style={s.priceBreakdownLabel}>Timepris</Text>
+                  <Text style={s.priceBreakdownValue}>
+                    {DKK(bid.hourly_rate)}/time × {Number(bid.estimated_hours)} timer
+                    {" = "}{DKK(Math.round(Number(bid.hourly_rate) * Number(bid.estimated_hours)))}
+                  </Text>
+                </View>
+              ) : (
+                <View style={s.priceBreakdownRow}>
+                  <Text style={s.priceBreakdownLabel}>Fast pris</Text>
+                  <Text style={s.priceBreakdownValue}>
+                    {DKK(bid.price - (bid.transport_cost || 0) - (bid.materials_cost || 0))}
+                  </Text>
+                </View>
+              )}
+              {bid.transport_cost > 0 && (
+                <View style={s.priceBreakdownRow}>
+                  <Text style={s.priceBreakdownLabel}>Transport</Text>
+                  <Text style={s.priceBreakdownValue}>+ {DKK(bid.transport_cost)}</Text>
+                </View>
+              )}
+              {bid.materials_cost > 0 && (
+                <View style={s.priceBreakdownRow}>
+                  <Text style={s.priceBreakdownLabel}>Materialer</Text>
+                  <Text style={s.priceBreakdownValue}>+ {DKK(bid.materials_cost)}</Text>
+                </View>
+              )}
+              {(bid.transport_cost > 0 || bid.materials_cost > 0 || bid.price_type === "hourly") && (
+                <View style={[s.priceBreakdownRow, s.priceBreakdownTotal]}>
+                  <Text style={s.priceBreakdownTotalLabel}>Samlet</Text>
+                  <Text style={s.priceBreakdownTotalValue}>{DKK(bid.price)}</Text>
+                </View>
+              )}
+            </View>
           </View>
 
           <View style={s.messageBox}>
