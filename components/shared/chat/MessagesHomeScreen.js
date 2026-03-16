@@ -731,6 +731,24 @@ export default function MessagesHomeScreen({
                           return;
                         }
 
+                        if (item.type === "bid_rejected") {
+                          const jobId =
+                            dataObj?.job_id ??
+                            dataObj?.jobId ??
+                            dataObj?.service_request_id ??
+                            dataObj?.serviceRequestId ??
+                            null;
+
+                          if (jobId) {
+                            setNotifOpen(false);
+                            navigation.navigate("JobDetail", {
+                              jobId,
+                              viewAs: "provider",
+                            });
+                          }
+                          return;
+                        }
+
                         if (item.type === "job_started") {
                           const jobId =
                             dataObj?.job_id ??
@@ -763,6 +781,41 @@ export default function MessagesHomeScreen({
                               jobId,
                               viewAs: "owner",
                             });
+                          }
+                          return;
+                        }
+
+                        if (item.type === "job_deadline_expired") {
+                          const jobId =
+                            dataObj?.job_id ??
+                            dataObj?.jobId ??
+                            dataObj?.service_request_id ??
+                            dataObj?.serviceRequestId ??
+                            null;
+
+                          if (jobId) {
+                            setNotifOpen(false);
+                            navigation.navigate("JobDetail", {
+                              jobId,
+                              viewAs: "owner",
+                            });
+                          }
+                          return;
+                        }
+
+                        if (item.type === "service_reminder") {
+                          const entryId = dataObj?.entry_id ?? dataObj?.entryId ?? null;
+                          const boatId = dataObj?.boat_id ?? dataObj?.boatId ?? null;
+
+                          setNotifOpen(false);
+
+                          if (entryId) {
+                            navigation.navigate("OwnerServiceBookEntry", { entryId });
+                            return;
+                          }
+
+                          if (boatId) {
+                            navigation.navigate("OwnerServiceBookTimeline", { boatId });
                           }
                           return;
                         }

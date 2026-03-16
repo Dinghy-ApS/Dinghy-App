@@ -115,6 +115,7 @@ export default StyleSheet.create({
   searchInput: { flex: 1, color: colors.text, fontWeight: "700" },
 
   chipsRow: { flexDirection: "row", gap: 10, paddingVertical: 12 },
+  componentFilterRow: { flexDirection: "row", gap: 10, paddingBottom: 6 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -129,6 +130,20 @@ export default StyleSheet.create({
   },
   chipText: { fontWeight: "800", color: colors.text },
   chipTextActive: { color: "#fff" },
+  componentFilterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  componentFilterChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  componentFilterChipText: { color: colors.text, fontWeight: "800", fontSize: 12 },
+  componentFilterChipTextActive: { color: "#fff" },
 
   sectionHeader: {
     paddingHorizontal: 16,
@@ -161,9 +176,46 @@ export default StyleSheet.create({
   },
   entryMid: { flex: 1, minWidth: 0 },
   entryTitle: { fontSize: 16, fontWeight: "900", color: colors.text },
+  entryMetaRow: { marginTop: 6, flexDirection: "row", alignItems: "center", gap: 8 },
   entryLine: { marginTop: 3, color: colors.muted, fontSize: 12 },
   entryRight: { alignItems: "flex-end" },
   entryDate: { color: colors.muted, fontSize: 12, fontWeight: "800" },
+  entrySourcePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  entrySourcePillVerified: {
+    backgroundColor: colors.successBg,
+    borderColor: "#B7EBC5",
+  },
+  entrySourcePillRegistered: {
+    backgroundColor: "#EAF3FF",
+    borderColor: "#D6E6FF",
+  },
+  entrySourcePillOwner: {
+    backgroundColor: "#F8FAFC",
+    borderColor: colors.border,
+  },
+  entrySourcePillText: { fontSize: 11, fontWeight: "900" },
+  entrySourcePillTextVerified: { color: colors.successText },
+  entrySourcePillTextRegistered: { color: colors.primary },
+  entrySourcePillTextOwner: { color: colors.text },
+  entryComponentRow: { flexDirection: "row", gap: 8, paddingTop: 8 },
+  entryComponentChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  entryComponentChipText: {
+    color: colors.text,
+    fontWeight: "800",
+    fontSize: 11,
+  },
 
   badge: {
     marginTop: 6,
@@ -197,6 +249,58 @@ export default StyleSheet.create({
     backgroundColor: colors.successBg,
   },
   verifiedText: { fontWeight: "900", color: colors.successText },
+  detailTrustCard: {
+    padding: 14,
+  },
+  detailSourcePill: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  detailSourcePillVerified: {
+    backgroundColor: colors.successBg,
+    borderColor: "#B7EBC5",
+  },
+  detailSourcePillRegistered: {
+    backgroundColor: "#EAF3FF",
+    borderColor: "#D6E6FF",
+  },
+  detailSourcePillOwner: {
+    backgroundColor: "#F8FAFC",
+    borderColor: colors.border,
+  },
+  detailSourcePillText: {
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  detailSourcePillTextVerified: { color: colors.successText },
+  detailSourcePillTextRegistered: { color: colors.primary },
+  detailSourcePillTextOwner: { color: colors.text },
+  detailTrustText: {
+    marginTop: 10,
+    color: colors.muted,
+    lineHeight: 20,
+  },
+  detailComponentsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  detailComponentChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  detailComponentChipText: {
+    color: colors.text,
+    fontWeight: "900",
+    fontSize: 12,
+  },
 
   section: { marginTop: 16 },
   sectionTitle: { fontSize: 14, fontWeight: "900", color: colors.text, marginBottom: 10 },

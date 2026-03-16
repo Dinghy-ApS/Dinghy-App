@@ -57,7 +57,7 @@ export default function OwnerServiceBookHomeScreen({ navigation }) {
 
   const subtitle = useMemo(() => {
     if (!boats?.length) return "Opret en båd for at få en automatisk servicebog.";
-    return "Vælg en båd for at se timeline, materialer og dokumentation.";
+    return "Vælg en båd for at se historik, næste service, komponenter og dokumentation.";
   }, [boats]);
 
   const openBoat = (b) => {

@@ -254,6 +254,32 @@ Deno.serve(async (req) => {
 
         if (srUpdErr) return json({ error: `service_requests update failed: ${srUpdErr.message}` }, 500);
 
+        try {
+          const { data: serviceEntries } = await supabase
+            .from("service_entries")
+            .select("id, verified_level")
+            .eq("source_request_id", srId);
+
+          const entryIds = (serviceEntries || []).map((entry: any) => String(entry?.id || "").trim()).filter(Boolean);
+          if (entryIds.length) {
+            const { error: serviceEntryErr } = await supabase
+              .from("service_entries")
+              .update({
+                verified_level: "harborhub_verified",
+                verified_at: paidAt,
+                entry_state: "paid",
+                updated_at: paidAt,
+              })
+              .in("id", entryIds);
+
+            if (serviceEntryErr) {
+              console.warn("[stripe-webhook] servicebook verify failed:", serviceEntryErr.message || serviceEntryErr);
+            }
+          }
+        } catch (servicebookErr) {
+          console.warn("[stripe-webhook] servicebook verify exception:", servicebookErr);
+        }
+
         // Best-effort: notifikation til mekaniker om modtaget betaling.
         try {
           const { data: sr } = await supabase

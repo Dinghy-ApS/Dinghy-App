@@ -4,6 +4,8 @@ import { T } from "./tables";
 import { throwIfError } from "./helpers";
 import { attachReviewFlagToRows } from "./reviewFlags";
 import { toServiceRequestInsert, normalizeRequestRowForUI } from "./normalize";
+import { isDeadlineExpired } from "./jobs";
+import { notifyOwnerJobDeadlineExpired } from "./notifications";
 
 export async function addRequest(ownerId, boatId, data) {
   if (!ownerId) throw new Error("Mangler ownerId.");
@@ -59,6 +61,19 @@ export async function getRequestsByOwner(ownerId) {
 
   throwIfError(error, "Kunne ikke hente opgaver");
 
+  const expiredOpenJobIds = (Array.isArray(data) ? data : [])
+    .filter((row) => {
+      const status = String(row?.status || "").trim().toLowerCase();
+      const isOpen = !status || ["open", "åben", "aben", "aaben"].includes(status);
+      return isOpen && isDeadlineExpired(row);
+    })
+    .map((row) => String(row?.id || "").trim())
+    .filter(Boolean);
+
+  if (expiredOpenJobIds.length) {
+    void notifyOwnerJobDeadlineExpired({ jobIds: expiredOpenJobIds });
+  }
+
   const withFlags = await attachReviewFlagToRows(data);
   return withFlags.map(normalizeRequestRowForUI);
 }
@@ -90,6 +105,7 @@ export async function getOpenRequests(max = 100) {
 
   throwIfError(error, "Kunne ikke hente åbne opgaver");
 
-  const withFlags = await attachReviewFlagToRows(data);
+  const activeRows = (Array.isArray(data) ? data : []).filter((row) => !isDeadlineExpired(row));
+  const withFlags = await attachReviewFlagToRows(activeRows);
   return withFlags.map(normalizeRequestRowForUI);
 }

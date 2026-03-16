@@ -375,6 +375,15 @@ export default StyleSheet.create({
     borderRadius: 999,
   },
   stepWarnText: { color: "#B45309", fontWeight: "900", fontSize: 11 },
+  stepOptionalPill: {
+    backgroundColor: "#EEF2FF",
+    borderColor: "#C7D2FE",
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  stepOptionalText: { color: "#3730A3", fontWeight: "900", fontSize: 11 },
 
   progressText: { marginTop: 10, color: "#6b7280", fontWeight: "800" },
 
@@ -513,6 +522,34 @@ export default StyleSheet.create({
   },
 
   noteBig: { height: 220, textAlignVertical: "top" },
+  planSectionSpacing: { marginTop: 12 },
+  planNoteInput: { minHeight: 120, textAlignVertical: "top" },
+  planChipGrid: {
+    marginTop: 12,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  planChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#D6E6FF",
+  },
+  planChipActive: {
+    backgroundColor: "#0A84FF",
+    borderColor: "#0A84FF",
+  },
+  planChipText: {
+    color: "#0A84FF",
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  planChipTextActive: {
+    color: "#fff",
+  },
 
   // Empty card
   emptyCard: {

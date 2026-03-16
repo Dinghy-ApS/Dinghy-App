@@ -7,6 +7,7 @@ export * from "./delete";
 export * from "./normalize";
 export * from "./providerJobs";
 export * from "./realtime";
+export * from "./notifications";
 export * from "./updates";
 export * from "./resolveRequestImageUri";
 export * from "./reviewFlags";

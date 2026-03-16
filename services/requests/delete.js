@@ -1,6 +1,7 @@
 // services/requests/delete.js
 import { supabase } from "../../supabase";
 import { T } from "./tables";
+import { notifyProvidersBidRejected } from "./notifications";
 
 /** Lille helper */
 function throwIfError(error, fallbackMsg) {
@@ -46,13 +47,21 @@ export async function softDeleteServiceRequest(requestId) {
   throwIfError(upErr, "Kunne ikke slette opgaven");
 
   // 2) afvis alle aktive bud (de skal ikke længere være i spil)
-  const { error: bidsErr } = await supabase
+  const { data: rejectedRows, error: bidsErr } = await supabase
     .from(T.bids)
     .update({ status: "rejected" })
     .eq("service_request_id", requestId)
-    .eq("status", "active");
+    .eq("status", "active")
+    .select("id");
 
   throwIfError(bidsErr, "Kunne ikke afvise buddene");
+
+  if (Array.isArray(rejectedRows) && rejectedRows.length > 0) {
+    await notifyProvidersBidRejected({
+      bidIds: rejectedRows.map((row) => row.id),
+      reason: "job_deleted",
+    });
+  }
 
   return true;
 }
@@ -64,13 +73,21 @@ export async function softDeleteServiceRequest(requestId) {
 export async function rejectBid(bidId) {
   if (!bidId) throw new Error("Mangler bidId");
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(T.bids)
     .update({ status: "rejected" })
     .eq("id", bidId)
-    .eq("status", "active"); // vi afviser kun aktive bud
+    .eq("status", "active") // vi afviser kun aktive bud
+    .select("id");
 
   throwIfError(error, "Kunne ikke afvise buddet");
+
+  if (Array.isArray(data) && data.length > 0) {
+    await notifyProvidersBidRejected({
+      bidIds: data.map((row) => row.id),
+      reason: "owner_rejected",
+    });
+  }
 
   return true;
 }

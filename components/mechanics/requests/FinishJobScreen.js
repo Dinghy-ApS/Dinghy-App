@@ -8,6 +8,7 @@ import FinishJobOverviewScreen from "./finishJob/FinishJobOverviewScreen";
 import FinishJobNotesScreen from "./finishJob/FinishJobNotesScreen";
 import FinishJobMaterialsScreen from "./finishJob/FinishJobMaterialsScreen";
 import FinishJobMediaScreen from "./finishJob/FinishJobMediaScreen";
+import FinishJobPlanScreen from "./finishJob/FinishJobPlanScreen";
 import { View, Text } from "react-native";
 
 const Stack = createNativeStackNavigator();
@@ -44,6 +45,7 @@ export default function FinishJobScreen() {
         <Stack.Screen name="FinishJobNotes" component={FinishJobNotesScreen} />
         <Stack.Screen name="FinishJobMaterials" component={FinishJobMaterialsScreen} />
         <Stack.Screen name="FinishJobMedia" component={FinishJobMediaScreen} />
+        <Stack.Screen name="FinishJobPlan" component={FinishJobPlanScreen} />
         <Stack.Screen
           name="FinishJobMediaViewer"
           component={FinishJobMediaViewerLazy}

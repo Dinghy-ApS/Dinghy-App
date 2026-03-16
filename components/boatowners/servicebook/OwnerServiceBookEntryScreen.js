@@ -10,6 +10,7 @@ import {
   Alert,
   Modal,
   StatusBar,
+  Share,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,7 +19,12 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import * as VideoThumbnails from "expo-video-thumbnails";
 
 import { supabase } from "../../../supabase";
-import { getServiceBookEntryById } from "../../../services/servicebook";
+import {
+  getServiceBookEntryById,
+  getServiceBookComponents,
+  getServiceBookSourceMeta,
+  getServiceBookRecommendation,
+} from "../../../services/servicebook";
 import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBookStyles";
 
 const MEDIA_BUCKET = "service-media";
@@ -38,7 +44,18 @@ const DKK = (minor) => {
 
 function fmtDate(ts) {
   const d = new Date(ts);
-  if (Number.isNaN(d)) return "";
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("da-DK", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  }).format(d);
+}
+
+function fmtDateOnly(ts) {
+  if (!ts) return "";
+  const d = new Date(`${ts}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return "";
   return new Intl.DateTimeFormat("da-DK", {
     day: "2-digit",
     month: "long",
@@ -473,6 +490,9 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
   const amount = DKK(entry?.amount_minor);
   const isVerified =
     String(entry?.verified_level || "none") !== "none" || !!entry?.verified_at;
+  const sourceMeta = getServiceBookSourceMeta(entry);
+  const components = getServiceBookComponents(entry);
+  const recommendation = getServiceBookRecommendation(entry);
 
   const mats = Array.isArray(entry?.service_entry_materials) ? entry.service_entry_materials : [];
   const media = Array.isArray(entry?.service_entry_media) ? entry.service_entry_media : [];
@@ -482,6 +502,30 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
       .filter((m) => !!m?.storage_path)
       .sort((a, b) => (a?.sort_order ?? 0) - (b?.sort_order ?? 0));
   }, [media]);
+
+  const shareEntry = useCallback(async () => {
+    const lines = [
+      entry?.title || entry?.service_name || "Servicepost",
+      fmtDate(dt),
+      sourceMeta.label,
+      amount !== "—" ? `Beløb: ${amount}` : null,
+      recommendation?.nextDueDate ? `Næste service: ${fmtDateOnly(recommendation.nextDueDate)}` : null,
+      recommendation?.nextDueHours ? `Næste motortimer: ${recommendation.nextDueHours}` : null,
+      components.length ? `Komponenter: ${components.map((component) => component.label).join(", ")}` : null,
+      entry?.work_notes ? `Noter: ${entry.work_notes}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    try {
+      await Share.share({
+        title: entry?.title || "Servicehistorik",
+        message: lines,
+      });
+    } catch (error) {
+      Alert.alert("Kunne ikke dele", error?.message || "Der skete en fejl ved deling.");
+    }
+  }, [amount, components, dt, entry, recommendation, sourceMeta.label]);
 
   const bottomPad = 14 + insets.bottom;
 
@@ -517,10 +561,73 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
         <Text style={styles.detailH1}>{entry?.title || entry?.service_name || "Service"}</Text>
         <Text style={styles.detailMeta}>{fmtDate(dt)}</Text>
 
-        {isVerified && (
+        {isVerified && sourceMeta.tone === "verified" && (
           <View style={styles.verifiedPill}>
             <Ionicons name="checkmark-circle" size={16} color={colors.successText} />
-            <Text style={styles.verifiedText}>VERIFIED BY HARBORHUB</Text>
+            <Text style={styles.verifiedText}>HARBORHUB VERIFIED</Text>
+          </View>
+        )}
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>KILDE & TILLID</Text>
+
+          <View style={[styles.card, styles.detailTrustCard]}>
+            <View
+              style={[
+                styles.detailSourcePill,
+                sourceMeta.tone === "verified"
+                  ? styles.detailSourcePillVerified
+                  : sourceMeta.tone === "registered"
+                  ? styles.detailSourcePillRegistered
+                  : styles.detailSourcePillOwner,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.detailSourcePillText,
+                  sourceMeta.tone === "verified"
+                    ? styles.detailSourcePillTextVerified
+                    : sourceMeta.tone === "registered"
+                    ? styles.detailSourcePillTextRegistered
+                    : styles.detailSourcePillTextOwner,
+                ]}
+              >
+                {sourceMeta.label}
+              </Text>
+            </View>
+            <Text style={styles.detailTrustText}>{sourceMeta.sublabel}</Text>
+          </View>
+        </View>
+
+        {!!components.length && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>KOMPONENTER</Text>
+
+            <View style={[styles.card, styles.detailTrustCard]}>
+              <View style={styles.detailComponentsWrap}>
+                {components.map((component) => (
+                  <View key={component.key} style={styles.detailComponentChip}>
+                    <Text style={styles.detailComponentChipText}>{component.label}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+        )}
+
+        {(recommendation?.nextDueDate || recommendation?.nextDueHours || recommendation?.notes) && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>NÆSTE SERVICE</Text>
+
+            <View style={[styles.card, styles.detailTrustCard]}>
+              {!!recommendation?.nextDueDate && (
+                <Text style={styles.detailTrustText}>Dato: {fmtDateOnly(recommendation.nextDueDate)}</Text>
+              )}
+              {!!recommendation?.nextDueHours && (
+                <Text style={styles.detailTrustText}>Motortimer: {recommendation.nextDueHours}</Text>
+              )}
+              {!!recommendation?.notes && <Text style={styles.detailTrustText}>{recommendation.notes}</Text>}
+            </View>
           </View>
         )}
 
@@ -586,8 +693,8 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
           </Text>
         </View>
 
-        <Pressable style={styles.ctaBtn} onPress={() => Alert.alert("PDF", "PDF-eksport kan kobles på næste.")}>
-          <Text style={styles.ctaText}>DOWNLOAD PDF</Text>
+        <Pressable style={styles.ctaBtn} onPress={shareEntry}>
+          <Text style={styles.ctaText}>DEL HISTORIK</Text>
         </Pressable>
       </View>
     </SafeAreaView>

@@ -6,7 +6,12 @@ import { BottomTabBarHeightContext } from "@react-navigation/bottom-tabs";
 import { useFocusEffect, useRoute } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
-import { listServiceBookEntries } from "../../../services/servicebook";
+import {
+  listServiceBookEntries,
+  getServiceBookComponents,
+  getServiceBookSourceMeta,
+  notifyOwnerServiceReminders,
+} from "../../../services/servicebook";
 import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBookStyles";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -173,6 +178,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
 
   const [q, setQ] = useState("");
   const [root, setRoot] = useState("all");
+  const [componentKey, setComponentKey] = useState("all");
 
   useEffect(() => {
     navigation?.setOptions?.({ title: boatName });
@@ -206,6 +212,10 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
     try {
       const list = await listServiceBookEntries({ boatId, ownerId: uid });
       setRows(Array.isArray(list) ? list : []);
+
+      if (uid) {
+        void notifyOwnerServiceReminders({ boat_id: boatId });
+      }
     } catch (e) {
       console.error(e);
       Alert.alert("Fejl", e?.message || "Kunne ikke hente servicebog.");
@@ -234,17 +244,36 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
   // rows limited by root (but NOT search text) — so “NÆSTE SERVICE” follows category chips
   const rowsByRoot = useMemo(() => {
     const list = Array.isArray(rows) ? rows : [];
-    if (root === "all") return list;
-    return list.filter((r) => String(r?.category_root || "misc") === root);
-  }, [rows, root]);
+    return list.filter((r) => {
+      const rootOk = root === "all" || String(r?.category_root || "misc") === root;
+      const componentOk =
+        componentKey === "all" ||
+        getServiceBookComponents(r).some((component) => String(component?.key || "") === componentKey);
+      return rootOk && componentOk;
+    });
+  }, [rows, root, componentKey]);
+
+  const availableComponents = useMemo(() => {
+    const list = Array.isArray(rows) ? rows : [];
+    const map = new Map();
+
+    for (const row of list) {
+      for (const component of getServiceBookComponents(row)) {
+        const key = String(component?.key || "").trim();
+        const label = String(component?.label || "").trim();
+        if (!key || !label || map.has(key)) continue;
+        map.set(key, { key, label });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, "da"));
+  }, [rows]);
 
   const filtered = useMemo(() => {
     const needle = String(q || "").trim().toLowerCase();
-    const list = Array.isArray(rows) ? rows : [];
+    const list = Array.isArray(rowsByRoot) ? rowsByRoot : [];
 
     return list.filter((r) => {
-      const cat = String(r?.category_root || "misc");
-      if (root !== "all" && cat !== root) return false;
       if (!needle) return true;
 
       const hay = [
@@ -259,9 +288,14 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
         .join(" ")
         .toLowerCase();
 
-      return hay.includes(needle);
+      const componentText = getServiceBookComponents(r)
+        .map((component) => component.label)
+        .join(" ")
+        .toLowerCase();
+
+      return `${hay} ${componentText}`.includes(needle);
     });
-  }, [rows, q, root]);
+  }, [rowsByRoot, q]);
 
   const sections = useMemo(() => {
     const map = new Map();
@@ -401,6 +435,43 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
             );
           })}
         </ScrollView>
+
+        {!!availableComponents.length && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.componentFilterRow}
+          >
+            <Pressable
+              onPress={() => setComponentKey("all")}
+              style={[styles.componentFilterChip, componentKey === "all" && styles.componentFilterChipActive]}
+            >
+              <Text
+                style={[
+                  styles.componentFilterChipText,
+                  componentKey === "all" && styles.componentFilterChipTextActive,
+                ]}
+              >
+                Alle komponenter
+              </Text>
+            </Pressable>
+
+            {availableComponents.map((component) => {
+              const active = componentKey === component.key;
+              return (
+                <Pressable
+                  key={component.key}
+                  onPress={() => setComponentKey(component.key)}
+                  style={[styles.componentFilterChip, active && styles.componentFilterChipActive]}
+                >
+                  <Text style={[styles.componentFilterChipText, active && styles.componentFilterChipTextActive]}>
+                    {component.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
       </View>
 
       {/* Body */}
@@ -408,7 +479,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
         <View style={styles.emptyWrap}>
           <Text style={styles.emptyTitle}>Ingen entries endnu</Text>
           <Text style={styles.emptySub}>
-            Når en opgave bliver afsluttet, logges den automatisk her – inkl. materialer og dokumentation.
+            Når en opgave bliver afsluttet, logges den automatisk her med dokumentation, komponenter og næste service.
           </Text>
         </View>
       ) : (
@@ -419,7 +490,8 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
 
               {sec.items.map((e) => {
                 const dt = e?.entry_date || e?.created_at;
-                const isVerified = String(e?.verified_level || "none") !== "none" || !!e?.verified_at;
+                const sourceMeta = getServiceBookSourceMeta(e);
+                const components = getServiceBookComponents(e);
 
                 const icon =
                   ROOTS.find((x) => x.id === String(e?.category_root || "misc"))?.icon ||
@@ -445,6 +517,32 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
                         {e?.title || e?.service_name || "Service"}
                       </Text>
 
+                      <View style={styles.entryMetaRow}>
+                        <View
+                          style={[
+                            styles.entrySourcePill,
+                            sourceMeta.tone === "verified"
+                              ? styles.entrySourcePillVerified
+                              : sourceMeta.tone === "registered"
+                              ? styles.entrySourcePillRegistered
+                              : styles.entrySourcePillOwner,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.entrySourcePillText,
+                              sourceMeta.tone === "verified"
+                                ? styles.entrySourcePillTextVerified
+                                : sourceMeta.tone === "registered"
+                                ? styles.entrySourcePillTextRegistered
+                                : styles.entrySourcePillTextOwner,
+                            ]}
+                          >
+                            {sourceMeta.label}
+                          </Text>
+                        </View>
+                      </View>
+
                       <Text style={styles.entryLine} numberOfLines={1}>
                         {lineA}
                       </Text>
@@ -460,6 +558,16 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
                           {eta}
                         </Text>
                       )}
+
+                      {!!components.length && (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.entryComponentRow}>
+                          {components.map((component) => (
+                            <View key={component.key} style={styles.entryComponentChip}>
+                              <Text style={styles.entryComponentChipText}>{component.label}</Text>
+                            </View>
+                          ))}
+                        </ScrollView>
+                      )}
                     </View>
 
                     <View style={styles.entryRight}>
@@ -473,9 +581,9 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
                         </View>
                       )}
 
-                      {isVerified && (
+                      {sourceMeta.tone === "verified" && (
                         <View style={styles.badge}>
-                          <Text style={styles.badgeText}>VERIFIED</Text>
+                          <Text style={styles.badgeText}>HARBORHUB</Text>
                         </View>
                       )}
                     </View>

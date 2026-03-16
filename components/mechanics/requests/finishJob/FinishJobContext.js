@@ -10,6 +10,10 @@ import {
   normalizeServiceRequest,
   getCurrentUserId,
 } from "../../../../services/requestsService";
+import {
+  finalizeServiceBookEntry,
+  SERVICEBOOK_COMPONENT_OPTIONS,
+} from "../../../../services/serviceBookService";
 
 const STORAGE_BUCKET = "service-media";
 
@@ -134,6 +138,10 @@ export function FinishJobProvider({ jobId, children }) {
 
   const [notes, setNotes] = useState("");
   const [engineHours, setEngineHours] = useState(null); // vi gemmer stadig separat, men UX er "i noten"
+  const [serviceComponents, setServiceComponents] = useState([]);
+  const [nextDueDate, setNextDueDate] = useState("");
+  const [nextDueHours, setNextDueHours] = useState("");
+  const [recommendationNotes, setRecommendationNotes] = useState("");
 
   const [materials, setMaterials] = useState([]);
   const [media, setMedia] = useState([]); // { id, localUri, thumbUri?, type, media_kind, mime_type, caption, sort_order, fileName?, fileSize?, duration? }
@@ -198,8 +206,31 @@ export function FinishJobProvider({ jobId, children }) {
 
   const materialsDone = useMemo(() => normalizedMaterials.length > 0, [normalizedMaterials]);
   const mediaDone = useMemo(() => (media || []).length > 0, [media]);
+  const servicePlanDone = useMemo(
+    () =>
+      serviceComponents.length > 0 ||
+      Boolean(String(nextDueDate || "").trim()) ||
+      Boolean(String(nextDueHours || "").trim()) ||
+      Boolean(String(recommendationNotes || "").trim()),
+    [serviceComponents, nextDueDate, nextDueHours, recommendationNotes]
+  );
 
   const allDone = useMemo(() => notesDone && materialsDone && mediaDone, [notesDone, materialsDone, mediaDone]);
+
+  const selectedServiceComponents = useMemo(() => {
+    const wanted = new Set((serviceComponents || []).map((value) => String(value || "").trim()).filter(Boolean));
+    return SERVICEBOOK_COMPONENT_OPTIONS.filter((option) => wanted.has(option.key));
+  }, [serviceComponents]);
+
+  const toggleServiceComponent = useCallback((key) => {
+    const nextKey = String(key || "").trim();
+    if (!nextKey) return;
+
+    setServiceComponents((prev) => {
+      const list = Array.isArray(prev) ? prev : [];
+      return list.includes(nextKey) ? list.filter((item) => item !== nextKey) : [...list, nextKey];
+    });
+  }, []);
 
   // ---- Notes helpers ----
   const setEngineHoursFromText = useCallback(
@@ -327,6 +358,21 @@ export function FinishJobProvider({ jobId, children }) {
     setMedia((prev) => prev.map((x) => (x.id === id ? { ...x, caption } : x)));
   }, []);
 
+  const acceptedAmountMinor = useMemo(() => {
+    const price = Number(
+      job?.accepted_price ??
+        job?.acceptedPrice ??
+        jobRaw?.accepted_price ??
+        jobRaw?.acceptedPrice ??
+        jobRaw?.budget ??
+        job?.budget ??
+        NaN
+    );
+
+    if (!Number.isFinite(price) || price <= 0) return null;
+    return Math.round(price * 100);
+  }, [job, jobRaw]);
+
   // ---- Upload + submit ----
   const uploadAllMedia = useCallback(async ({ jobId, mediaItems }) => {
     const out = [];
@@ -433,11 +479,55 @@ export function FinishJobProvider({ jobId, children }) {
         });
       }
 
-      return data; // entryId
+      const entryId =
+        typeof data === "string"
+          ? data
+          : typeof data?.entry_id === "string"
+          ? data.entry_id
+          : typeof data?.id === "string"
+          ? data.id
+          : null;
+
+      const nextDueHoursNumber = Number(String(nextDueHours || "").replace(",", "."));
+      const nextDueHoursValue =
+        Number.isFinite(nextDueHoursNumber) && nextDueHoursNumber > 0 ? Math.round(nextDueHoursNumber) : null;
+
+      const finalizeResult = await finalizeServiceBookEntry({
+        entry_id: entryId,
+        job_id: jobId,
+        components: selectedServiceComponents,
+        next_due_date: String(nextDueDate || "").trim() || null,
+        next_due_hours: nextDueHoursValue,
+        recommendation_notes: String(recommendationNotes || "").trim() || null,
+        work_notes: finish.notes,
+        engine_hours: finish.engine_hours,
+        materials: normalizedMaterials,
+        media: uploadedMedia,
+        amount_minor: acceptedAmountMinor,
+      });
+
+      return {
+        entryId,
+        serviceBookFinalizeOk: finalizeResult?.ok !== false,
+      };
     } finally {
       setSaving(false);
     }
-  }, [allDone, engineHours, jobId, media, normalizedMaterials, notes, uid, uploadAllMedia]);
+  }, [
+    acceptedAmountMinor,
+    allDone,
+    engineHours,
+    jobId,
+    media,
+    nextDueDate,
+    nextDueHours,
+    normalizedMaterials,
+    notes,
+    recommendationNotes,
+    selectedServiceComponents,
+    uid,
+    uploadAllMedia,
+  ]);
 
   const value = useMemo(
     () => ({
@@ -454,6 +544,15 @@ export function FinishJobProvider({ jobId, children }) {
       setNotes,
       engineHours,
       setEngineHoursFromText,
+      serviceComponents,
+      selectedServiceComponents,
+      toggleServiceComponent,
+      nextDueDate,
+      setNextDueDate,
+      nextDueHours,
+      setNextDueHours,
+      recommendationNotes,
+      setRecommendationNotes,
 
       materials,
       addMaterial,
@@ -471,6 +570,7 @@ export function FinishJobProvider({ jobId, children }) {
       notesDone,
       materialsDone,
       mediaDone,
+      servicePlanDone,
       allDone,
 
       // submit
@@ -486,6 +586,12 @@ export function FinishJobProvider({ jobId, children }) {
       notes,
       engineHours,
       setEngineHoursFromText,
+      serviceComponents,
+      selectedServiceComponents,
+      toggleServiceComponent,
+      nextDueDate,
+      nextDueHours,
+      recommendationNotes,
       materials,
       addMaterial,
       updateMaterial,
@@ -499,6 +605,7 @@ export function FinishJobProvider({ jobId, children }) {
       notesDone,
       materialsDone,
       mediaDone,
+      servicePlanDone,
       allDone,
       submit,
     ]

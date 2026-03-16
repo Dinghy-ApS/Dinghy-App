@@ -14,6 +14,7 @@ import { supabase } from "../../../../supabase";
 import ProfileAvatar from "../ProfileAvatar";
 import MechanicPortfolioSection from "./MechanicPortfolioSection";
 import { listProviderPortfolioPreview } from "../../../../services/providersService";
+import { notifyProvidersBidRejected } from "../../../../services/requestsService";
 import s from "../../../../styles/shared/requests/bidDetailStyles";
 
 /* ---------- helpers ---------- */
@@ -251,12 +252,22 @@ async function acceptBidSafe(jobId, bidId) {
   if (!accRows || !accRows.length) throw new Error("Buddet er ikke længere aktivt.");
 
   // ✅ afvis kun andre ACTIVE bud
-  await supabase
+  const { data: rejectedRows, error: rejectOthersErr } = await supabase
     .from("bids")
     .update({ status: "rejected" })
     .eq("service_request_id", jobId)
     .neq("id", bidId)
-    .eq("status", "active");
+    .eq("status", "active")
+    .select("id");
+
+  if (rejectOthersErr) throw rejectOthersErr;
+
+  if (Array.isArray(rejectedRows) && rejectedRows.length > 0) {
+    await notifyProvidersBidRejected({
+      bidIds: rejectedRows.map((row) => row.id),
+      reason: "another_bid_accepted",
+    });
+  }
 
   return true;
 }
@@ -278,6 +289,11 @@ async function rejectBidSafe(jobId, bidId) {
   if (!data || !data.length) {
     throw new Error("Buddet er ikke længere aktivt og kan ikke afvises igen.");
   }
+
+  await notifyProvidersBidRejected({
+    bidIds: data.map((row) => row.id),
+    reason: "owner_rejected",
+  });
 
   return data[0];
 }

@@ -8,7 +8,7 @@ import { useNavigation } from "@react-navigation/native";
 import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
 import { useFinishJob } from "./FinishJobContext";
 
-function StepCard({ icon, title, subtitle, done, onPress }) {
+function StepCard({ icon, title, subtitle, done, onPress, optional = false }) {
   return (
     <TouchableOpacity style={styles.stepCard} activeOpacity={0.9} onPress={onPress}>
       <View style={styles.stepLeft}>
@@ -24,6 +24,10 @@ function StepCard({ icon, title, subtitle, done, onPress }) {
       <View style={styles.stepRight}>
         {done ? (
           <Ionicons name="checkmark-circle" size={20} color={finishJobColors.success} />
+        ) : optional ? (
+          <View style={styles.stepOptionalPill}>
+            <Text style={styles.stepOptionalText}>Valgfri</Text>
+          </View>
         ) : (
           <View style={styles.stepWarnPill}>
             <Text style={styles.stepWarnText}>Mangler</Text>
@@ -51,6 +55,10 @@ export default function FinishJobOverviewScreen() {
     notesDone,
     materialsDone,
     mediaDone,
+    servicePlanDone,
+    selectedServiceComponents,
+    nextDueDate,
+    nextDueHours,
     allDone,
     submit,
   } = useFinishJob();
@@ -84,11 +92,17 @@ export default function FinishJobOverviewScreen() {
 
   const onFinish = async () => {
     try {
-      const entryId = await submit();
-      Alert.alert("Afsluttet", "Dokumentationen er gemt i servicebogen.", [
+      const result = await submit();
+      Alert.alert(
+        "Afsluttet",
+        result?.serviceBookFinalizeOk === false
+          ? "Jobbet er afsluttet, men den ekstra servicebogsmetadata blev ikke gemt helt endnu."
+          : "Dokumentationen er gemt i servicebogen.",
+        [
         { text: "OK", onPress: () => rootNav?.goBack?.() },
-      ]);
-      return entryId;
+        ]
+      );
+      return result?.entryId || null;
     } catch (e) {
       Alert.alert("Mangler noget", e?.message || "Udfyld alle trin før du afslutter.");
     }
@@ -162,6 +176,25 @@ export default function FinishJobOverviewScreen() {
               subtitle={mediaDone ? `${media.length} fil(er) tilføjet` : "Tilføj billeder/videoer (før/efter/kvittering)"}
               done={mediaDone}
               onPress={() => navigation.navigate("FinishJobMedia")}
+            />
+
+            <StepCard
+              icon="calendar-outline"
+              title="Næste service & komponenter"
+              subtitle={
+                servicePlanDone
+                  ? [
+                      selectedServiceComponents.length ? `${selectedServiceComponents.length} komponenter` : null,
+                      nextDueDate ? "næste servicedato" : null,
+                      nextDueHours ? "næste motortimer" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" • ")
+                  : "Anbefalet: hjælp bådejeren med næste service og komponenthistorik"
+              }
+              done={servicePlanDone}
+              optional
+              onPress={() => navigation.navigate("FinishJobPlan")}
             />
           </View>
 

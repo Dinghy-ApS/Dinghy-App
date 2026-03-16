@@ -33,10 +33,25 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/notify-owner-job-completed/index.ts"
 
+[functions.notify-owner-job-deadline-expired]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notify-owner-job-deadline-expired/index.ts"
+
+[functions.notify-owner-service-reminders]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notify-owner-service-reminders/index.ts"
+
 [functions.notify-providers-job-match]
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/notify-providers-job-match/index.ts"
+
+[functions.servicebook-finalize-entry]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/servicebook-finalize-entry/index.ts"
 
 [functions.create-payment-intent]
 enabled = true
