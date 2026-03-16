@@ -600,9 +600,13 @@ export default function ProviderProfileScreen({ navigation }) {
       <MenuRow
         icon="arrow-down-circle"
         title="Udbetalinger"
-        subtitle={hasStripe ? `Udbetalt i alt: ${DKK(payoutsTotalNet)}` : "Tilføj bankkonto hos Stripe"}
+        subtitle={
+          hasStripe
+            ? "Din bankkonto er klar til udbetaling."
+            : "Tilføj bankkonto hos Stripe"
+        }
         onPress={() => navigation.navigate("ProviderPayouts")}
-        right={hasStripe ? "" : "Kræver"}
+        right={hasStripe ? "Klar" : "Kræver"}
       />
 
       {/* Historik */}

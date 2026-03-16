@@ -2,10 +2,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useRoute, useNavigation } from "@react-navigation/native";
+import * as Location from "expo-location";
 
 import JobDetailView from "./JobDetailView";
 import useJobDetailData from "./useJobDetailData";
 import { computeViewerRole, derivePermissions, getPrimaryCta, getProviderId } from "./jobDetail.utils";
+import { searchAddressSuggestions } from "../../../../services/maps/addressAutocomplete";
 
 import {
   DKK,
@@ -21,9 +23,18 @@ import {
   softDeleteServiceRequest,
 } from "../../../../services/requestsService";
 
+const ADDRESS_SUGGEST_MIN_QUERY = 3;
+const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
+
 function toNum(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
+}
+
+function toFiniteOrNull(v) {
+  if (v == null) return null;
+  if (typeof v === "string" && v.trim() === "") return null;
+  return toNum(v);
 }
 
 function haversineKm(aLat, aLng, bLat, bLng) {
@@ -81,6 +92,14 @@ export default function JobDetailScreen() {
   const [flash, setFlash] = useState("");
   const [bidSortMode, setBidSortMode] = useState("cheapest");
   const [bidDeliveryLocation, setBidDeliveryLocation] = useState(null);
+  const [bidDeliveryAddress, setBidDeliveryAddress] = useState("");
+  const [bidDeliverySuggestions, setBidDeliverySuggestions] = useState([]);
+  const [bidDeliverySuggestLoading, setBidDeliverySuggestLoading] = useState(false);
+  const [bidDeliverySuggestError, setBidDeliverySuggestError] = useState("");
+  const [resolvingBidDeliveryAddress, setResolvingBidDeliveryAddress] = useState(false);
+
+  const suppressBidDeliverySuggestRef = useRef(false);
+  const bidDeliverySuggestReqRef = useRef(0);
 
   const navigateInChain = useCallback(
     (screenName, params = undefined) => {
@@ -142,6 +161,11 @@ export default function JobDetailScreen() {
 
   useEffect(() => {
     setBidDeliveryLocation(null);
+    setBidDeliveryAddress("");
+    setBidDeliverySuggestions([]);
+    setBidDeliverySuggestError("");
+    setBidDeliverySuggestLoading(false);
+    setResolvingBidDeliveryAddress(false);
   }, [job?.id]);
 
   const inferredRole = useMemo(() => computeViewerRole(job, uid), [job, uid]);
@@ -181,10 +205,141 @@ export default function JobDetailScreen() {
   const pickedLocation = route?.params?.pickedLocation;
   const pickedTs = route?.params?._pickedTs;
 
+  const applyBidDeliverySuggestion = useCallback((suggestion) => {
+    const lat = toFiniteOrNull(suggestion?.lat);
+    const lng = toFiniteOrNull(suggestion?.lng);
+    if (lat == null || lng == null) return false;
+
+    const label = String(suggestion?.label || "").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    suppressBidDeliverySuggestRef.current = true;
+    setBidDeliveryAddress(label);
+    setBidDeliveryLocation({ lat, lng, label });
+    setBidDeliverySuggestions([]);
+    setBidDeliverySuggestError("");
+    return true;
+  }, []);
+
+  const onChangeBidDeliveryAddress = useCallback(
+    (text) => {
+      const next = String(text || "");
+      setBidDeliveryAddress(next);
+      setBidDeliverySuggestError("");
+
+      const currentLabel = String(bidDeliveryLocation?.label || "").trim();
+      if (bidDeliveryLocation && next.trim() !== currentLabel) {
+        setBidDeliveryLocation(null);
+      }
+
+      if (!next.trim()) {
+        setBidDeliverySuggestions([]);
+      }
+    },
+    [bidDeliveryLocation]
+  );
+
+  useEffect(() => {
+    const q = String(bidDeliveryAddress || "").trim();
+
+    if (suppressBidDeliverySuggestRef.current) {
+      suppressBidDeliverySuggestRef.current = false;
+      return;
+    }
+
+    if (q.length < ADDRESS_SUGGEST_MIN_QUERY) {
+      setBidDeliverySuggestions([]);
+      setBidDeliverySuggestLoading(false);
+      setBidDeliverySuggestError("");
+      return;
+    }
+
+    const reqId = bidDeliverySuggestReqRef.current + 1;
+    bidDeliverySuggestReqRef.current = reqId;
+    setBidDeliverySuggestLoading(true);
+    setBidDeliverySuggestError("");
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchAddressSuggestions(q, { limit: 6, preferDenmark: true });
+        if (bidDeliverySuggestReqRef.current !== reqId) return;
+        setBidDeliverySuggestions(results);
+      } catch {
+        if (bidDeliverySuggestReqRef.current !== reqId) return;
+        setBidDeliverySuggestions([]);
+        setBidDeliverySuggestError("Kunne ikke hente adresseforslag lige nu.");
+      } finally {
+        if (bidDeliverySuggestReqRef.current === reqId) {
+          setBidDeliverySuggestLoading(false);
+        }
+      }
+    }, ADDRESS_SUGGEST_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [bidDeliveryAddress]);
+
+  const resolveBidDeliveryAddress = useCallback(
+    async (inputAddress) => {
+      const query = String(inputAddress || "").trim();
+      if (!query) return null;
+
+      const queryLower = query.toLowerCase();
+      const exact = bidDeliverySuggestions.find((s) => {
+        const label = String(s?.label || "").trim().toLowerCase();
+        const short = String(s?.shortLabel || "").trim().toLowerCase();
+        return label === queryLower || short === queryLower;
+      });
+
+      if (exact) {
+        const lat = toFiniteOrNull(exact?.lat);
+        const lng = toFiniteOrNull(exact?.lng);
+        if (lat != null && lng != null) {
+          return {
+            lat,
+            lng,
+            label: String(exact?.label || query).trim() || query,
+          };
+        }
+      }
+
+      try {
+        const top = await searchAddressSuggestions(query, { limit: 1, preferDenmark: true });
+        const best = top?.[0] || null;
+        const lat = toFiniteOrNull(best?.lat);
+        const lng = toFiniteOrNull(best?.lng);
+        if (lat != null && lng != null) {
+          return {
+            lat,
+            lng,
+            label: String(best?.label || query).trim() || query,
+          };
+        }
+      } catch {
+        // Fallback til expo geocode ved netværks-/API-fejl.
+      }
+
+      try {
+        const results = await Location.geocodeAsync(query);
+        if (!results?.length) return null;
+
+        const lat = toFiniteOrNull(results[0]?.latitude);
+        const lng = toFiniteOrNull(results[0]?.longitude);
+        if (lat == null || lng == null) return null;
+
+        return { lat, lng, label: query };
+      } catch {
+        return null;
+      }
+    },
+    [bidDeliverySuggestions]
+  );
+
   useEffect(() => {
     const next = normalizePickedLocation(pickedLocation);
     if (!next) return;
+    suppressBidDeliverySuggestRef.current = true;
+    setBidDeliveryAddress(next.label || "");
     setBidDeliveryLocation(next);
+    setBidDeliverySuggestions([]);
+    setBidDeliverySuggestError("");
     navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
   }, [pickedTs, pickedLocation, navigation]);
 
@@ -197,6 +352,10 @@ export default function JobDetailScreen() {
     });
     if (!next) return;
     setBidDeliveryLocation((prev) => prev ?? next);
+    if (next.label) {
+      suppressBidDeliverySuggestRef.current = true;
+      setBidDeliveryAddress((prev) => prev || next.label);
+    }
   }, [myBidRow?.id]);
 
   const priceLabel = useMemo(() => {
@@ -300,6 +459,31 @@ export default function JobDetailScreen() {
     });
   }, [navigation, route?.name, route?.key, bidDeliveryLocation]);
 
+  const useTypedBidDeliveryAddress = useCallback(async () => {
+    const query = String(bidDeliveryAddress || "").trim();
+    if (!query) {
+      Alert.alert("Adresse mangler", "Skriv en adresse eller vælg placeringen på kortet.");
+      return;
+    }
+
+    setResolvingBidDeliveryAddress(true);
+    try {
+      const resolved = await resolveBidDeliveryAddress(query);
+      if (!resolved || !applyBidDeliverySuggestion(resolved)) {
+        Alert.alert(
+          "Kunne ikke finde adressen",
+          "Kunne ikke finde adressen. Vælg placeringen på kortet i stedet.",
+          [
+            { text: "Ikke nu", style: "cancel" },
+            { text: "Vælg på kort", onPress: openBidDeliveryMap },
+          ]
+        );
+      }
+    } finally {
+      setResolvingBidDeliveryAddress(false);
+    }
+  }, [bidDeliveryAddress, resolveBidDeliveryAddress, applyBidDeliverySuggestion, openBidDeliveryMap]);
+
   // ✅ Byd: hvis du allerede har et aktivt bud -> opdater det
   const onBid = useCallback(async () => {
     if (!uid) return Alert.alert("Ikke logget ind", "Log ind for at byde.");
@@ -310,8 +494,19 @@ export default function JobDetailScreen() {
     let deliveryDistanceKmPayload = null;
 
     if (mustPickDeliveryLocation) {
-      const toLat = toNum(bidDeliveryLocation?.lat);
-      const toLng = toNum(bidDeliveryLocation?.lng);
+      let nextBidDeliveryLocation = bidDeliveryLocation;
+      let toLat = toNum(nextBidDeliveryLocation?.lat);
+      let toLng = toNum(nextBidDeliveryLocation?.lng);
+
+      if ((toLat == null || toLng == null) && String(bidDeliveryAddress || "").trim()) {
+        const resolved = await resolveBidDeliveryAddress(bidDeliveryAddress);
+        if (resolved && applyBidDeliverySuggestion(resolved)) {
+          nextBidDeliveryLocation = resolved;
+          toLat = toNum(resolved.lat);
+          toLng = toNum(resolved.lng);
+        }
+      }
+
       if (toLat == null || toLng == null) {
         Alert.alert(
           "Vælg afleveringslokation",
@@ -350,7 +545,7 @@ export default function JobDetailScreen() {
       deliveryLocationPayload = {
         lat: toLat,
         lng: toLng,
-        label: String(bidDeliveryLocation?.label || "").trim(),
+        label: String(nextBidDeliveryLocation?.label || bidDeliveryAddress || "").trim(),
       };
       deliveryDistanceKmPayload = distanceKm;
     }
@@ -394,10 +589,13 @@ export default function JobDetailScreen() {
     ownerDeliversBoat,
     ownerDeliveryDistanceKm,
     bidDeliveryLocation,
+    bidDeliveryAddress,
     myBidRow,
     price,
     message,
     openBidDeliveryMap,
+    resolveBidDeliveryAddress,
+    applyBidDeliverySuggestion,
     reload,
     setSaving,
     navigation,
@@ -628,6 +826,11 @@ const onPrimaryPress = useCallback(() => {
       ownerDeliversBoat={ownerDeliversBoat}
       ownerDeliveryDistanceKm={ownerDeliveryDistanceKm}
       bidDeliveryLocation={bidDeliveryLocation}
+      bidDeliveryAddress={bidDeliveryAddress}
+      bidDeliverySuggestions={bidDeliverySuggestions}
+      bidDeliverySuggestLoading={bidDeliverySuggestLoading}
+      bidDeliverySuggestError={bidDeliverySuggestError}
+      resolvingBidDeliveryAddress={resolvingBidDeliveryAddress}
       P={P}
       saving={saving}
       price={price}
@@ -661,6 +864,9 @@ const onPrimaryPress = useCallback(() => {
       onEditRequest={onEditRequest}
       canWithdrawMyBid={canWithdrawMyBid}
       onWithdrawMyBid={onWithdrawMyBid}
+      onChangeBidDeliveryAddress={onChangeBidDeliveryAddress}
+      onSelectBidDeliverySuggestion={applyBidDeliverySuggestion}
+      onUseBidDeliveryAddress={useTypedBidDeliveryAddress}
       onOpenBidDeliveryMap={openBidDeliveryMap}
     />
   );

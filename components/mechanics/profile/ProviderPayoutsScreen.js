@@ -127,7 +127,13 @@ export default function ProviderPayoutsScreen() {
 
       const latest = await getProviderProfile(uid).catch(() => ({}));
       setProv(latest || {});
-      showToast("success", "Når Stripe er udfyldt, er du klar til udbetalinger.");
+      const latestHasStripeAccount = !!(latest?.stripe_account_id || latest?.stripeAccountId);
+      showToast(
+        "success",
+        latestHasStripeAccount
+          ? "Din bankkonto er klar til udbetaling. Du kan administrere den her."
+          : "Når Stripe er udfyldt, er du klar til udbetalinger."
+      );
     } catch (e) {
       showToast("error", e?.message || "Kunne ikke starte onboarding.");
     }
@@ -159,10 +165,15 @@ export default function ProviderPayoutsScreen() {
     );
   }
 
-  const connectHint =
-    prov?.stripe_account_id || prov?.stripeAccountId
-      ? "Administrér bankkonto hos Stripe"
-      : "Tilføj bankkonto, så du kan modtage udbetalinger";
+  const hasStripeAccount = !!(prov?.stripe_account_id || prov?.stripeAccountId);
+
+  const connectHint = hasStripeAccount
+    ? "Din bankkonto er klar til udbetaling. Tryk her for at administrere den."
+    : "Tilføj din bankkonto, så du kan modtage udbetalinger.";
+
+  const connectButtonText = hasStripeAccount
+    ? "Administrér bankkonto"
+    : "Tilføj bankkonto";
 
   return (
     <ScrollView
@@ -207,7 +218,7 @@ export default function ProviderPayoutsScreen() {
         <Text style={styles.cardTitle}>Bankkonto</Text>
         <Text style={styles.cardMeta}>{connectHint}</Text>
         <TouchableOpacity style={styles.identityBtn} onPress={handleAddBankAccount}>
-          <Text style={styles.identityBtnText}>Tilføj / administrér bankkonto</Text>
+          <Text style={styles.identityBtnText}>{connectButtonText}</Text>
         </TouchableOpacity>
       </View>
 

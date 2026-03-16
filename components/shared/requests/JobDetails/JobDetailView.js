@@ -218,6 +218,11 @@ export default function JobDetailView({
   ownerDeliversBoat,
   ownerDeliveryDistanceKm,
   bidDeliveryLocation,
+  bidDeliveryAddress,
+  bidDeliverySuggestions,
+  bidDeliverySuggestLoading,
+  bidDeliverySuggestError,
+  resolvingBidDeliveryAddress,
   P,
   saving,
   price,
@@ -258,6 +263,9 @@ export default function JobDetailView({
   // ✅ NYT (withdraw)
   canWithdrawMyBid,
   onWithdrawMyBid,
+  onChangeBidDeliveryAddress,
+  onSelectBidDeliverySuggestion,
+  onUseBidDeliveryAddress,
   onOpenBidDeliveryMap,
 }) {
   const bidsYRef = useRef(0);
@@ -989,22 +997,105 @@ export default function JobDetailView({
                       <Ionicons name="location-outline" size={16} color={styles._iconPrimary.color} />
                       <Text style={styles.transportBidTitle}>Afleveringslokation</Text>
                     </View>
+                    <Text style={styles.transportBidHint}>
+                      Skriv adresse og vælg et forslag, eller vælg lokationen direkte på kortet.
+                    </Text>
+                    <View style={styles.transportBidInputRow}>
+                      <Ionicons name="search-outline" size={18} color={styles._iconPrimary.color} />
+                      <TextInput
+                        style={styles.transportBidInput}
+                        placeholder="Skriv afleveringsadresse"
+                        value={bidDeliveryAddress}
+                        onChangeText={onChangeBidDeliveryAddress}
+                        editable={!saving}
+                        autoCorrect={false}
+                        autoCapitalize="none"
+                        returnKeyType="done"
+                        onSubmitEditing={onUseBidDeliveryAddress}
+                      />
+                    </View>
+
+                    {bidDeliverySuggestLoading ? (
+                      <View style={styles.transportBidStateRow}>
+                        <ActivityIndicator size="small" color={styles._iconPrimary.color} />
+                        <Text style={styles.transportBidStateText}>Søger adresser…</Text>
+                      </View>
+                    ) : null}
+
+                    {!!bidDeliverySuggestError ? (
+                      <Text style={styles.transportBidErrorText}>{bidDeliverySuggestError}</Text>
+                    ) : null}
+
+                    {bidDeliverySuggestions.length > 0 ? (
+                      <View style={styles.transportBidSuggestionsList}>
+                        {bidDeliverySuggestions.map((item, idx) => (
+                          <TouchableOpacity
+                            key={item.id}
+                            style={[
+                              styles.transportBidSuggestionRow,
+                              idx === bidDeliverySuggestions.length - 1 &&
+                                styles.transportBidSuggestionRowLast,
+                            ]}
+                            activeOpacity={0.9}
+                            onPress={() => onSelectBidDeliverySuggestion(item)}
+                            disabled={saving}
+                          >
+                            <View style={styles.transportBidSuggestionIconWrap}>
+                              <Ionicons
+                                name="location-outline"
+                                size={15}
+                                color={styles._iconPrimary.color}
+                              />
+                            </View>
+                            <View style={styles.transportBidSuggestionTextWrap}>
+                              <Text style={styles.transportBidSuggestionTitle} numberOfLines={1}>
+                                {item.shortLabel || item.label}
+                              </Text>
+                              {item.shortLabel && item.shortLabel !== item.label ? (
+                                <Text style={styles.transportBidSuggestionSubtitle} numberOfLines={1}>
+                                  {item.label}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    ) : null}
+
                     <Text style={styles.transportBidText}>
                       {selectedBidDeliverySummary
-                        ? selectedBidDeliverySummary
+                        ? `Valgt afleveringssted: ${selectedBidDeliverySummary}`
                         : "Vælg hvor bådejeren skal aflevere båden, før du sender buddet."}
                     </Text>
-                    <TouchableOpacity
-                      onPress={onOpenBidDeliveryMap}
-                      style={styles.transportBidBtn}
-                      activeOpacity={0.9}
-                      disabled={saving}
-                    >
-                      <Ionicons name="map-outline" size={16} color={styles._iconPrimary.color} />
-                      <Text style={styles.transportBidBtnText}>
-                        {selectedBidDeliverySummary ? "Skift lokation" : "Vælg lokation på kort"}
-                      </Text>
-                    </TouchableOpacity>
+                    <View style={styles.transportBidActions}>
+                      <TouchableOpacity
+                        onPress={onUseBidDeliveryAddress}
+                        style={[styles.transportBidBtn, styles.transportBidAddressBtn]}
+                        activeOpacity={0.9}
+                        disabled={saving || resolvingBidDeliveryAddress}
+                      >
+                        {resolvingBidDeliveryAddress ? (
+                          <ActivityIndicator size="small" color={styles._iconPrimary.color} />
+                        ) : (
+                          <Ionicons name="pin-outline" size={16} color={styles._iconPrimary.color} />
+                        )}
+                        <Text style={styles.transportBidBtnText}>
+                          {resolvingBidDeliveryAddress ? "Finder adresse..." : "Brug adressen"}
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        onPress={onOpenBidDeliveryMap}
+                        style={styles.transportBidBtn}
+                        activeOpacity={0.9}
+                        disabled={saving}
+                      >
+                        <Ionicons name="map-outline" size={16} color={styles._iconPrimary.color} />
+                        <Text style={styles.transportBidBtnText}>
+                          {selectedBidDeliverySummary ? "Skift på kort" : "Vælg på kort"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 ) : null}
 

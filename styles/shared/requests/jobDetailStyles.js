@@ -564,13 +564,100 @@ bidsHint: {
     fontWeight: "900",
     color: "#0B5FA5",
   },
+  transportBidHint: {
+    color: "#334155",
+    fontWeight: "700",
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  transportBidInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    minHeight: 48,
+  },
+  transportBidInput: {
+    flex: 1,
+    color: TEXT,
+    fontWeight: "700",
+    paddingVertical: 12,
+  },
+  transportBidStateRow: {
+    marginTop: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  transportBidStateText: {
+    color: "#0B5FA5",
+    fontWeight: "700",
+  },
+  transportBidErrorText: {
+    marginTop: 10,
+    color: "#B45309",
+    fontWeight: "700",
+  },
+  transportBidSuggestionsList: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: "#FFFFFF",
+  },
+  transportBidSuggestionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E0ECFF",
+  },
+  transportBidSuggestionRowLast: {
+    borderBottomWidth: 0,
+  },
+  transportBidSuggestionIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#DBEAFE",
+    backgroundColor: "#EFF6FF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  transportBidSuggestionTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  transportBidSuggestionTitle: {
+    color: TEXT,
+    fontWeight: "800",
+  },
+  transportBidSuggestionSubtitle: {
+    marginTop: 2,
+    color: MUTED,
+    fontSize: 12,
+  },
   transportBidText: {
+    marginTop: 10,
     color: "#334155",
     fontWeight: "700",
     lineHeight: 18,
   },
-  transportBidBtn: {
+  transportBidActions: {
     marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  transportBidBtn: {
     alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
@@ -585,6 +672,9 @@ bidsHint: {
   transportBidBtnText: {
     color: "#0B5FA5",
     fontWeight: "900",
+  },
+  transportBidAddressBtn: {
+    minWidth: 136,
   },
 
   /** Secondary actions */
