@@ -6,7 +6,7 @@ const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const SUPABASE_URL = Deno.env.get("HARBORHUB_SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("HARBORHUB_SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-const FEE_RATE = 0.10;
+const SERVICE_FEE_RATE = 0.01; // 1% servicegebyr betales af bådejeren oveni jobprisen
 
 const stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
 
@@ -83,7 +83,9 @@ Deno.serve(async (req) => {
     if (!Number.isFinite(amountMajor) || amountMajor <= 0) {
       return json({ error: "Invalid accepted_price (expected DKK major number > 0)" }, 400);
     }
-    const amountMinor = Math.round(amountMajor * 100);
+    const jobPriceMinor = Math.round(amountMajor * 100);      // hvad provider modtager (100%)
+    const serviceFeeMinor = Math.round(jobPriceMinor * SERVICE_FEE_RATE); // 1% betales af bådejer
+    const amountMinor = jobPriceMinor + serviceFeeMinor;       // total bådejer opkræves
 
     // ✅ FK safety: undgå 500 ved profiles mismatch
     const { data: ownerProfile } = await supabase.from("profiles").select("id").eq("id", sr.owner_id).maybeSingle();
@@ -156,8 +158,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    const fee = Math.round(amountMinor * FEE_RATE);
-    const net = amountMinor - fee;
+    const fee = serviceFeeMinor;   // HarborHub beholder 1% af jobpris
+    const net = jobPriceMinor;     // provider modtager 100% af jobpris
 
     // Create PI (destination charge)
     let pi: Stripe.PaymentIntent;
@@ -203,7 +205,12 @@ Deno.serve(async (req) => {
       return json({ error: `Failed to insert payments row: ${insErr.message}` }, 500);
     }
 
-    return json({ clientSecret: pi.client_secret });
+    return json({
+      clientSecret: pi.client_secret,
+      jobPriceDKK: amountMajor,
+      serviceFeeDKK: serviceFeeMinor / 100,
+      totalDKK: amountMinor / 100,
+    });
   } catch (e: any) {
     console.error("CREATE-PI UNHANDLED:", e?.message || e, e?.stack);
     return json({ error: `Unhandled error: ${e?.message || String(e)}` }, 500);
