@@ -64,10 +64,10 @@ module.exports = {
       },
     ],
     [
-      "sentry-expo",
+      "@sentry/react-native/expo",
       {
         organization: process.env.SENTRY_ORG,
-        project: process.env.SENTRY_PROJECT || "harborhub",
+        project: process.env.SENTRY_PROJECT || "dinghy-mobile",
       },
     ],
   ],
@@ -79,7 +79,7 @@ module.exports = {
     EXPO_PUBLIC_CRIIPTO_DOMAIN: process.env.EXPO_PUBLIC_CRIIPTO_DOMAIN,
     EXPO_PUBLIC_CRIIPTO_CLIENT_ID: process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID,
 
-    EXPO_PUBLIC_SENTRY_DSN: process.env.EXPO_PUBLIC_SENTRY_DSN,
+    SENTRY_DSN: process.env.SENTRY_DSN || process.env.EXPO_PUBLIC_SENTRY_DSN,
     EXPO_PUBLIC_SENTRY_ENV:
       process.env.EXPO_PUBLIC_SENTRY_ENV || (process.env.NODE_ENV === "production" ? "production" : "development"),
     EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION:

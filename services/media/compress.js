@@ -1,6 +1,15 @@
 // services/media/compress.js
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
-import { Video as VideoCompressor } from "react-native-compressor";
+
+// Lazy-load react-native-compressor — native module kræver rebuild.
+// Returnerer null hvis modulet ikke er linket endnu.
+function getVideoCompressor() {
+  try {
+    return require("react-native-compressor").Video;
+  } catch {
+    return null;
+  }
+}
 
 const VIDEO_EXTENSIONS = ["mp4", "mov", "avi", "m4v", "mkv", "webm"];
 
@@ -60,6 +69,12 @@ export async function compressAvatar(localUri) {
  */
 export async function compressVideo(localUri, onProgress) {
   if (!localUri || typeof localUri !== "string") return localUri;
+
+  const VideoCompressor = getVideoCompressor();
+  if (!VideoCompressor) {
+    console.warn("[compressVideo] react-native-compressor ikke linket — bruger original");
+    return localUri;
+  }
 
   try {
     const result = await VideoCompressor.compress(

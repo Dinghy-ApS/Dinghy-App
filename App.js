@@ -1,10 +1,12 @@
 // App.js
 import "react-native-gesture-handler";
-// import "./sentry";
+import * as Sentry from "@sentry/react-native";
+import "./sentry";
+import { navigationIntegration } from "./sentry";
 
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import Constants from "expo-constants";
 
@@ -63,10 +65,11 @@ const CRIIPTO_CLIENT_ID =
   extra.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || "";
 
 const Stack = createNativeStackNavigator();
+const navigationRef = createNavigationContainerRef();
 
 setupUserMessageLogging();
 
-export default function App() {
+function App() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState(null);
   const requireOwnerEmailVerification = isOwnerEmailVerificationRequired();
@@ -191,7 +194,11 @@ export default function App() {
           publishableKey={STRIPE_PUBLISHABLE_KEY}
           merchantIdentifier="merchant.com.harborhub.test"
         >
-          <NavigationContainer linking={linkingConfig}>
+          <NavigationContainer
+            ref={navigationRef}
+            linking={linkingConfig}
+            onReady={() => navigationIntegration.registerNavigationContainer(navigationRef)}
+          >
             <Stack.Navigator
               screenOptions={{
                 headerShadowVisible: false,
@@ -641,3 +648,5 @@ export default function App() {
     </PaperProvider>
   );
 }
+
+export default Sentry.wrap(App);
