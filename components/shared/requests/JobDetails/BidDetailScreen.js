@@ -457,6 +457,7 @@ export default function BidDetailScreen() {
         avgRating: avgRating || fallbackAvg || 0,
         reviewCount: reviewCount || fallbackCnt || 0,
         avatar: avatar || pickAvatar(provRow) || pickAvatar(profRow) || null,
+        chargesEnabled: provRow?.charges_enabled ?? false,
       });
     } catch (e) {
       Alert.alert("Fejl", e?.message || "Kunne ikke hente buddet.");
@@ -627,9 +628,27 @@ export default function BidDetailScreen() {
             />
 
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.name} numberOfLines={1}>
-                {name}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <Text style={s.name} numberOfLines={1}>
+                  {name}
+                </Text>
+                {provider?.chargesEnabled && (
+                  <View style={{
+                    backgroundColor: "#DCFCE7",
+                    borderRadius: 8,
+                    paddingHorizontal: 7,
+                    paddingVertical: 3,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 3,
+                  }}>
+                    <Ionicons name="checkmark-circle" size={12} color="#16A34A" />
+                    <Text style={{ fontSize: 11, fontWeight: "800", color: "#15803D" }}>
+                      Verificeret
+                    </Text>
+                  </View>
+                )}
+              </View>
               <View style={s.ratingRow}>
                 <Text style={s.ratingText}>{ratingTxt}</Text>
                 {!!reviewsTxt && <Text style={s.ratingSub}>{reviewsTxt}</Text>}

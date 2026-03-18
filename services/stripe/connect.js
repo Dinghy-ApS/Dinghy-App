@@ -23,3 +23,12 @@ export async function connectGetAccountLink({ return_url, refresh_url }) {
   if (error) throw new Error(normalizeFnError(error));
   return data || {};
 }
+
+export async function connectGetAccountStatus() {
+  const { data, error } = await supabase.functions.invoke("connect-account-status", {
+    body: {},
+  });
+
+  if (error) throw new Error(normalizeFnError(error));
+  return data || {};
+}

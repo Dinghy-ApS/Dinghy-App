@@ -8,7 +8,7 @@ import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfil
 import ToastBanner from "../../shared/profile/ToastBanner";
 
 import { getProviderProfile, getProviderPayouts } from "../../../services/providersService";
-import { connectCreateAccount, connectGetAccountLink } from "../../../services/stripeConnectService";
+import { connectCreateAccount, connectGetAccountLink, connectGetAccountStatus } from "../../../services/stripeConnectService";
 
 const DKK = (n) =>
   typeof n === "number" && Number.isFinite(n)
@@ -125,14 +125,22 @@ export default function ProviderPayoutsScreen() {
 
       await WebBrowser.openBrowserAsync(url);
 
+      // Sync Stripe status after returning from onboarding
+      let chargesEnabled = false;
+      try {
+        const status = await connectGetAccountStatus();
+        chargesEnabled = status?.charges_enabled ?? false;
+      } catch {
+        // ignore — profile reload will reflect latest state
+      }
+
       const latest = await getProviderProfile(uid).catch(() => ({}));
       setProv(latest || {});
-      const latestHasStripeAccount = !!(latest?.stripe_account_id || latest?.stripeAccountId);
       showToast(
         "success",
-        latestHasStripeAccount
-          ? "Din bankkonto er klar til udbetaling. Du kan administrere den her."
-          : "Når Stripe er udfyldt, er du klar til udbetalinger."
+        chargesEnabled
+          ? "Din bankkonto er tilknyttet og du kan nu modtage betaling."
+          : "Næsten klar! Fuldfør opsætningen hos Stripe for at modtage betaling."
       );
     } catch (e) {
       showToast("error", e?.message || "Kunne ikke starte onboarding.");
@@ -166,13 +174,16 @@ export default function ProviderPayoutsScreen() {
   }
 
   const hasStripeAccount = !!(prov?.stripe_account_id || prov?.stripeAccountId);
+  const chargesEnabled = !!(prov?.charges_enabled ?? prov?.chargesEnabled);
 
-  const connectHint = hasStripeAccount
+  const connectHint = chargesEnabled
     ? "Din bankkonto er klar til udbetaling. Tryk her for at administrere den."
+    : hasStripeAccount
+    ? "Stripe-opsætning er ikke afsluttet endnu. Tryk for at fortsætte."
     : "Tilføj din bankkonto, så du kan modtage udbetalinger.";
 
   const connectButtonText = hasStripeAccount
-    ? "Administrér bankkonto"
+    ? chargesEnabled ? "Administrér bankkonto" : "Fortsæt Stripe-opsætning"
     : "Tilføj bankkonto";
 
   return (

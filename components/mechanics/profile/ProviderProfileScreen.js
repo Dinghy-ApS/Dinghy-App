@@ -30,6 +30,7 @@ import {
 } from "../../../services/providersService";
 
 import { uploadAvatar, saveAvatarToUserMetadata } from "../../../services/profile/avatarService";
+import { connectGetAccountStatus } from "../../../services/stripeConnectService";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -253,6 +254,20 @@ export default function ProviderProfileScreen({ navigation }) {
     };
   }, [uid, resumeTick, uploading]);
 
+  /* auto-sync Stripe status for mekanikere der har stripe_account_id men charges_enabled = false */
+  useEffect(() => {
+    if (!prov) return;
+    const hasStripeId = !!(prov.stripe_account_id || prov.stripeAccountId);
+    const alreadyEnabled = !!(prov.charges_enabled ?? prov.chargesEnabled);
+    if (!hasStripeId || alreadyEnabled) return;
+
+    connectGetAccountStatus().then((status) => {
+      if (status?.charges_enabled) {
+        setProv((prev) => prev ? { ...prev, charges_enabled: true, chargesEnabled: true } : prev);
+      }
+    }).catch(() => {});
+  }, [prov?.stripe_account_id, prov?.charges_enabled]);
+
   /* live jobs */
   useEffect(() => {
     if (!uid) return;
@@ -325,6 +340,7 @@ export default function ProviderProfileScreen({ navigation }) {
   }, [reviews]);
 
   const hasStripe = !!(prov?.stripe_account_id || prov?.stripeAccountId);
+  const chargesEnabled = !!(prov?.charges_enabled ?? prov?.chargesEnabled);
 
   // -------- Avatar helpers --------
   async function pickFromLibrary() {
@@ -601,12 +617,14 @@ export default function ProviderProfileScreen({ navigation }) {
         icon="arrow-down-circle"
         title="Udbetalinger"
         subtitle={
-          hasStripe
+          chargesEnabled
             ? "Din bankkonto er klar til udbetaling."
-            : "Tilføj bankkonto hos Stripe"
+            : hasStripe
+            ? "Fuldfør Stripe-opsætning for at modtage betaling"
+            : "Tilknyt din bankkonto hos Stripe"
         }
         onPress={() => navigation.navigate("ProviderPayouts")}
-        right={hasStripe ? "Klar" : "Kræver"}
+        right={chargesEnabled ? "Klar" : "Kræver"}
       />
 
       {/* Historik */}

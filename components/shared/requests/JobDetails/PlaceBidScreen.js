@@ -18,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 
 import { placeBid, updateBid } from "../../../../services/requestsService";
+import { supabase } from "../../../../supabase";
 import { searchAddressSuggestions } from "../../../../services/maps/addressAutocomplete";
 
 /* ─── helpers ─── */
@@ -268,6 +269,21 @@ export default function PlaceBidScreen() {
 
   const isUpdate = !!bidId;
 
+  /* ─── Stripe gate ─── */
+  const [chargesEnabled, setChargesEnabled] = useState(null); // null = loading
+  useEffect(() => {
+    if (!uid) return;
+    supabase
+      .from("providers")
+      .select("charges_enabled")
+      .eq("profile_id", uid)
+      .maybeSingle()
+      .then(({ data }) => {
+        setChargesEnabled(data?.charges_enabled ?? false);
+      })
+      .catch(() => setChargesEnabled(false));
+  }, [uid]);
+
   /* ─── form state ─── */
   const [priceType, setPriceType] = useState(initialPriceType);
   const [fixedPrice, setFixedPrice] = useState(initialFixedPrice);
@@ -418,6 +434,15 @@ export default function PlaceBidScreen() {
   const onSubmit = useCallback(async () => {
     if (!uid || !jobId) return;
 
+    if (!chargesEnabled) {
+      Alert.alert(
+        "Bankkonto mangler",
+        "Du skal tilknytte din bankkonto via Stripe, inden du kan sende bud. Gå til Profil → Udbetalinger.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
+
     const hasPrice =
       priceType === "hourly"
         ? String(hourlyRate || "").trim() && String(estimatedHours || "").trim()
@@ -509,6 +534,7 @@ export default function PlaceBidScreen() {
     transportCost, materialsCost, message, ownerDeliversBoat, ownerDeliveryDistanceKm,
     jobLat, jobLng, deliveryLocation, deliveryAddress,
     resolveDeliveryAddress, applyDeliverySuggestion, openDeliveryMap,
+    chargesEnabled,
   ]);
 
   /* ─── render ─── */
@@ -790,11 +816,31 @@ export default function PlaceBidScreen() {
       </ScrollView>
 
       {/* Bottom bar */}
+      {chargesEnabled === false && (
+        <View style={{
+          marginHorizontal: 16,
+          marginBottom: 8,
+          backgroundColor: "#FFF7ED",
+          borderWidth: 1,
+          borderColor: "#FED7AA",
+          borderRadius: 14,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+        }}>
+          <Ionicons name="warning-outline" size={16} color="#EA580C" />
+          <Text style={{ flex: 1, fontSize: 12, fontWeight: "700", color: "#7C2D12", lineHeight: 17 }}>
+            Tilknyt din bankkonto for at sende bud (Profil → Udbetalinger)
+          </Text>
+        </View>
+      )}
       <View style={[ss.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
         <TouchableOpacity
-          style={[ss.submitBtn, saving && ss.submitBtnDisabled]}
+          style={[ss.submitBtn, (saving || chargesEnabled === false) && ss.submitBtnDisabled]}
           onPress={onSubmit}
-          disabled={saving}
+          disabled={saving || chargesEnabled === false}
           activeOpacity={0.9}
         >
           {saving ? (

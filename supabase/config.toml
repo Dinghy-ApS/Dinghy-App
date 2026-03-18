@@ -77,3 +77,8 @@ entrypoint = "./functions/auth-provider-signup/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/auth-provider-confirm-email/index.ts"
+
+[functions.connect-account-status]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/connect-account-status/index.ts"

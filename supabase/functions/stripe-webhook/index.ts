@@ -175,7 +175,27 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
-    // Dedup (du har unique på event_id)
+    // ── account.updated: sync charges_enabled til providers tabel ──────────
+    if (event.type === "account.updated") {
+      const account = event.data.object as Stripe.Account;
+      const stripeAccountId = account.id;
+      const charges_enabled = account.charges_enabled ?? false;
+
+      if (stripeAccountId) {
+        const { error: upErr } = await supabase
+          .from("providers")
+          .update({ charges_enabled })
+          .eq("stripe_account_id", stripeAccountId);
+
+        if (upErr) {
+          console.warn("[stripe-webhook] account.updated sync failed:", upErr.message);
+        }
+      }
+
+      return json({ received: true });
+    }
+
+    // Dedup (du har unique på event_id) — kun for payment events
     const { data: already } = await supabase
       .from("payments")
       .select("id")

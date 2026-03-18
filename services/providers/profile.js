@@ -38,6 +38,7 @@ function normalizeProviderForUI(baseProfile, providerRow) {
   merged.baseAddress = providerRow?.base_address ?? providerRow?.baseAddress ?? null;
 
   merged.stripeAccountId = providerRow?.stripe_account_id ?? providerRow?.stripeAccountId ?? null;
+  merged.chargesEnabled = providerRow?.charges_enabled ?? false;
 
   merged.companyName = providerRow?.company_name ?? providerRow?.companyName ?? null;
   merged.vatNumber = providerRow?.vat_number ?? providerRow?.vatNumber ?? null;

@@ -39,6 +39,8 @@ import {
 // moneyOrNull bruges til accepted_price check
 
 import { getProviderProfile } from "../../../../services/providersService";
+import { connectCreateAccount, connectGetAccountLink, connectGetAccountStatus } from "../../../../services/stripeConnectService";
+import * as WebBrowser from "expo-web-browser";
 
 /** Kategori labels (root id -> label) */
 const ROOT_LABELS = {
@@ -209,7 +211,9 @@ export default function JobsFeedScreen({ navigation }) {
     km: null,
     geo: null,
     services: null,
+    chargesEnabled: null,
   });
+  const [stripeLoading, setStripeLoading] = useState(false);
 
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -257,10 +261,13 @@ export default function JobsFeedScreen({ navigation }) {
 
       const services = Array.isArray(p?.services) ? p.services.map(String) : null;
 
+      const chargesEnabled = p?.charges_enabled ?? p?.chargesEnabled ?? null;
+
       setProvider((prev) => ({
         km: km ?? prev?.km ?? null,
         geo: geo ?? prev?.geo ?? null,
         services: services ?? prev?.services ?? null,
+        chargesEnabled: chargesEnabled ?? prev?.chargesEnabled ?? null,
       }));
     } catch {
       // behold sidste kendte provider-data ved midlertidige fetch-fejl
@@ -372,6 +379,34 @@ export default function JobsFeedScreen({ navigation }) {
       setRefreshing(false);
     }
   }, [refreshOpenJobs, refreshProviderProfile, uid]);
+
+  const handleStripeConnect = useCallback(async () => {
+    if (stripeLoading) return;
+    setStripeLoading(true);
+    try {
+      await connectCreateAccount();
+      const { url } = await connectGetAccountLink({
+        return_url: "https://www.harborhub.me/",
+        refresh_url: "https://www.harborhub.me/",
+      });
+      if (!url) throw new Error("Manglede onboarding URL.");
+      await WebBrowser.openBrowserAsync(url);
+
+      // Sync Stripe status after returning
+      try {
+        const status = await connectGetAccountStatus();
+        const enabled = status?.charges_enabled ?? false;
+        setProvider((prev) => ({ ...prev, chargesEnabled: enabled }));
+        if (uid) await refreshProviderProfile(uid);
+      } catch {
+        if (uid) await refreshProviderProfile(uid);
+      }
+    } catch (e) {
+      Alert.alert("Stripe", e?.message || "Kunne ikke starte Stripe-opsætning.");
+    } finally {
+      setStripeLoading(false);
+    }
+  }, [stripeLoading, uid, refreshProviderProfile]);
 
   const goTab = useCallback(
     (nextTab) => {
@@ -634,9 +669,54 @@ export default function JobsFeedScreen({ navigation }) {
     );
   }
 
+  const showStripeBanner = provider?.chargesEnabled === false;
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.screen}>
+        {/* Stripe Connect banner — shown when charges_enabled is false */}
+        {showStripeBanner && (
+          <View style={{
+            backgroundColor: "#FFF7ED",
+            borderBottomWidth: 1,
+            borderBottomColor: "#FED7AA",
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+          }}>
+            <Ionicons name="warning-outline" size={18} color="#EA580C" style={{ flexShrink: 0 }} />
+            <Text style={{
+              flex: 1,
+              fontSize: 13,
+              fontWeight: "700",
+              color: "#7C2D12",
+              lineHeight: 18,
+            }}>
+              Tilknyt din bankkonto for at modtage opgaver
+            </Text>
+            <TouchableOpacity
+              onPress={handleStripeConnect}
+              disabled={stripeLoading}
+              activeOpacity={0.85}
+              style={{
+                backgroundColor: "#EA580C",
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+                flexShrink: 0,
+              }}
+            >
+              {stripeLoading ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}>Tilknyt</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.topRow}>
