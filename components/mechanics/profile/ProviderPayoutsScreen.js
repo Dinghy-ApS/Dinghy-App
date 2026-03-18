@@ -30,7 +30,7 @@ function statusText(st) {
   return "Ukendt";
 }
 
-export default function ProviderPayoutsScreen() {
+export default function ProviderPayoutsScreen({ navigation }) {
   const [uid, setUid] = useState(null);
   const [prov, setProv] = useState(null);
 
@@ -228,7 +228,10 @@ export default function ProviderPayoutsScreen() {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Bankkonto</Text>
         <Text style={styles.cardMeta}>{connectHint}</Text>
-        <TouchableOpacity style={styles.identityBtn} onPress={handleAddBankAccount}>
+        <TouchableOpacity
+          style={styles.identityBtn}
+          onPress={chargesEnabled ? handleAddBankAccount : () => navigation.navigate("StripeOnboardingPrep")}
+        >
           <Text style={styles.identityBtnText}>{connectButtonText}</Text>
         </TouchableOpacity>
       </View>

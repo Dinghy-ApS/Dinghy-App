@@ -13,6 +13,7 @@ import {
   RefreshControl,
   Animated,
   Easing,
+  Platform,
 } from "react-native";
 import MapView, { Circle, Marker } from "react-native-maps";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -677,42 +678,78 @@ export default function JobsFeedScreen({ navigation }) {
         {/* Stripe Connect banner — shown when charges_enabled is false */}
         {showStripeBanner && (
           <View style={{
-            backgroundColor: "#FFF7ED",
-            borderBottomWidth: 1,
-            borderBottomColor: "#FED7AA",
-            paddingHorizontal: 16,
-            paddingVertical: 12,
+            marginHorizontal: 14,
+            marginTop: 14,
+            marginBottom: 6,
+            backgroundColor: "#FFFFFF",
+            borderRadius: 20,
+            borderWidth: 1,
+            borderColor: "#D7E9FF",
+            padding: 16,
             flexDirection: "row",
             alignItems: "center",
-            gap: 10,
+            gap: 12,
+            ...Platform.select({
+              ios: {
+                shadowColor: "#0A84FF",
+                shadowOpacity: 0.10,
+                shadowRadius: 16,
+                shadowOffset: { width: 0, height: 6 },
+              },
+              android: { elevation: 3 },
+            }),
           }}>
-            <Ionicons name="warning-outline" size={18} color="#EA580C" style={{ flexShrink: 0 }} />
-            <Text style={{
-              flex: 1,
-              fontSize: 13,
-              fontWeight: "700",
-              color: "#7C2D12",
-              lineHeight: 18,
+            {/* Ikon */}
+            <View style={{
+              width: 46,
+              height: 46,
+              borderRadius: 14,
+              backgroundColor: "#EEF6FF",
+              borderWidth: 1,
+              borderColor: "#D7E9FF",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
             }}>
-              Tilknyt din bankkonto for at modtage opgaver
-            </Text>
+              <Ionicons name="card-outline" size={22} color="#0A84FF" />
+            </View>
+
+            {/* Tekst */}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{
+                fontSize: 13,
+                fontWeight: "900",
+                color: "#111827",
+                lineHeight: 18,
+              }}>
+                Tilknyt din bankkonto
+              </Text>
+              <Text style={{
+                fontSize: 12,
+                fontWeight: "700",
+                color: "#6B7280",
+                marginTop: 2,
+                lineHeight: 16,
+              }}>
+                Påkrævet for at modtage opgaver
+              </Text>
+            </View>
+
+            {/* Knap */}
             <TouchableOpacity
-              onPress={handleStripeConnect}
-              disabled={stripeLoading}
+              onPress={() => navigation.navigate("StripeOnboardingPrep")}
               activeOpacity={0.85}
               style={{
-                backgroundColor: "#EA580C",
-                borderRadius: 10,
-                paddingHorizontal: 12,
-                paddingVertical: 7,
+                backgroundColor: "#0A84FF",
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 9,
                 flexShrink: 0,
+                minWidth: 72,
+                alignItems: "center",
               }}
             >
-              {stripeLoading ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}>Tilknyt</Text>
-              )}
+              <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>Tilknyt</Text>
             </TouchableOpacity>
           </View>
         )}

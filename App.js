@@ -476,6 +476,13 @@ export default function App() {
                       }
                     />
                     <Stack.Screen
+                      name="StripeOnboardingPrep"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/StripeOnboardingPrepScreen").default
+                      }
+                    />
+                    <Stack.Screen
                       name="ProviderReviews"
                       options={{ title: "" }}
                       getComponent={() =>
