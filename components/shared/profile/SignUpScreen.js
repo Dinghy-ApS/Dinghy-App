@@ -17,7 +17,8 @@ import {
 } from "react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
+import { StyleSheet } from "react-native";
 
 import {
   signUpUser,
@@ -144,6 +145,15 @@ export default function SignUpScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe}>
+      <TouchableOpacity
+        style={ss.backBtn}
+        onPress={() => navigation.goBack()}
+        activeOpacity={0.8}
+        hitSlop={{ top: 10, left: 10, right: 10, bottom: 10 }}
+      >
+        <Ionicons name="chevron-back" size={22} color="#0D1B2E" />
+      </TouchableOpacity>
+
       <KeyboardAvoidingView
         style={styles.safe}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -297,3 +307,23 @@ export default function SignUpScreen({ navigation }) {
     </SafeAreaView>
   );
 }
+
+const ss = StyleSheet.create({
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2EAF4",
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 16,
+    marginTop: 8,
+    marginBottom: 4,
+    ...Platform.select({
+      ios: { shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+      android: { elevation: 1 },
+    }),
+  },
+});

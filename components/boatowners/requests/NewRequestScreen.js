@@ -250,7 +250,7 @@ function SectionHeader({ icon, title }) {
 }
 
 export default function NewRequestScreen({ navigation, route }) {
-  const steps = ["Placering & båd", "Service", "Deadline", "Detaljer"];
+  const steps = ["Service & titel", "Båd", "Detaljer", "Logistik"];
   const [step, setStep] = useState(0);
 
   // Stepper
@@ -260,7 +260,7 @@ export default function NewRequestScreen({ navigation, route }) {
   const usableTrackWidth = useMemo(() => Math.max(0, stepperWidth - DOT_SIZE), [stepperWidth]);
   const fillWidth = useMemo(() => {
     if (steps.length <= 1) return 0;
-    const t = step / (steps.length - 1);
+    const t = Math.min(1, step / (steps.length - 1));
     return Math.min(usableTrackWidth, Math.max(0, usableTrackWidth * t));
   }, [step, steps.length, usableTrackWidth]);
 
@@ -275,6 +275,7 @@ export default function NewRequestScreen({ navigation, route }) {
   /* Data */
   const [boats, setBoats] = useState([]);
   const [boatId, setBoatId] = useState("");
+  const [boatSelectorOpen, setBoatSelectorOpen] = useState(false);
 
   const [catalog, setCatalog] = useState([]);
   const [serviceQuery, setServiceQuery] = useState("");
@@ -307,12 +308,14 @@ export default function NewRequestScreen({ navigation, route }) {
   // Placering
   const [picked, setPicked] = useState(null);
   const [address, setAddress] = useState("");
+  const [addressInputFocused, setAddressInputFocused] = useState(false);
   const [addressSuggestions, setAddressSuggestions] = useState([]);
   const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
   const [addressSuggestError, setAddressSuggestError] = useState("");
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
   const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
+  const addressInputRef = useRef(null);
   const suppressAddressSuggestRef = useRef(false);
   const addressSuggestReqRef = useRef(0);
   const defaultRequestPrefsRef = useRef({
@@ -404,7 +407,7 @@ export default function NewRequestScreen({ navigation, route }) {
         if (defaults.location) {
           suppressAddressSuggestRef.current = true;
           setPicked(defaults.location);
-          if (defaults.location.label) setAddress(defaults.location.label);
+          if (defaults.location.label) setAddress(compactAddressLabel(defaults.location.label) || defaults.location.label);
           setAddressSuggestions([]);
           setAddressSuggestError("");
         }
@@ -478,7 +481,7 @@ export default function NewRequestScreen({ navigation, route }) {
     if (lat != null && lng != null) {
       suppressAddressSuggestRef.current = true;
       setPicked({ lat, lng, label: pl?.label || "" });
-      if (pl?.label) setAddress(pl.label);
+      if (pl?.label) setAddress(compactAddressLabel(pl.label) || pl.label);
       setAddressSuggestions([]);
       setAddressSuggestError("");
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
@@ -515,6 +518,18 @@ export default function NewRequestScreen({ navigation, route }) {
     [picked?.label]
   );
 
+  // Opdelt adresse til pæn visning: [gade, postnr+by, land]
+  const pickedAddressParts = useMemo(() => {
+    if (!pickedDisplayLabel) return null;
+    const parts = pickedDisplayLabel.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0) return null;
+    return {
+      street: parts[0] || "",
+      postalCity: parts[1] || "",
+      country: parts[2] || "",
+    };
+  }, [pickedDisplayLabel]);
+
   const onPickService = (leaf) => {
     const id = String(leaf.id);
     setSelectedServices((prev) => {
@@ -530,11 +545,13 @@ export default function NewRequestScreen({ navigation, route }) {
     if (lat == null || lng == null) return false;
 
     const label = String(suggestion?.label || "").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    const displayLabel = compactAddressLabel(label) || label;
     suppressAddressSuggestRef.current = true;
-    setAddress(label);
+    setAddress(displayLabel);
     setPicked({ lat, lng, label });
     setAddressSuggestions([]);
     setAddressSuggestError("");
+    addressInputRef.current?.blur();
     return true;
   }, []);
 
@@ -755,21 +772,24 @@ export default function NewRequestScreen({ navigation, route }) {
   /* Validation */
   const validateStep = useCallback(
     (idx) => {
-      if (idx === 0) {
-        const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
-        if (!hasCoords || !boatId) return false;
-        if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) return false;
-        return true;
-      }
-      if (idx === 1) return selectedServices.length > 0;
+      // step 0: Service & titel — requires at least one service
+      if (idx === 0) return selectedServices.length > 0;
 
-      if (idx === 2) {
-        // ✅ hvis dato-option, så må den ikke være i fortiden
+      // step 1: Båd — requires a boat selected
+      if (idx === 1) return !!boatId;
+
+      // step 2: Detaljer — no required fields
+      if (idx === 2) return true;
+
+      // step 3: Logistik — requires coords, transport valid, date valid
+      if (idx === 3) {
+        const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
+        if (!hasCoords) return false;
+        if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) return false;
         if (selectedOption !== "Fleksibel") {
           if (!date) return false;
           if (isPastDay(date)) return false;
         }
-
         return true;
       }
 
@@ -788,38 +808,39 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const next = () => {
     if (step === 0) {
-      const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
-      if (!hasCoords) return Alert.alert("Tjek trin 1", "Vælg en placering (adresse eller kort).");
+      if (selectedServices.length === 0) {
+        return Alert.alert("Tjek trin 1", "Vælg mindst én service.");
+      }
+    }
 
+    if (step === 1) {
       if (boats.length === 0) {
         return Alert.alert(
           "Tilføj en båd",
-          "For at oprette en serviceopgave skal du først tilføje en båd under “Mine både”.",
+          "For at oprette en serviceopgave skal du først tilføje en båd under Mine både.",
           [
             { text: "Annuller", style: "cancel" },
             { text: "Gå til Mine både", onPress: goToMyBoats },
           ]
         );
       }
+      if (!boatId) return Alert.alert("Tjek trin 2", "Vælg en båd.");
+    }
 
-      if (!boatId) return Alert.alert("Tjek trin 1", "Vælg en båd.");
+    // step 2 has no required fields — always passes
 
+    if (step === 3) {
+      const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
+      if (!hasCoords) return Alert.alert("Tjek trin 4", "Vælg en placering (adresse eller kort).");
       if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
-        return Alert.alert("Tjek trin 1", "Angiv hvor langt du maksimalt afleverer båden (km).");
+        return Alert.alert("Tjek trin 4", "Angiv hvor langt du maksimalt afleverer båden (km).");
+      }
+      if (selectedOption !== "Fleksibel" && isPastDay(date)) {
+        return Alert.alert("Tjek trin 4", "Du kan ikke vælge en dato der er gået. Vælg i dag eller frem.");
       }
     }
 
-    if (!validateStep(step)) {
-      if (step === 1) return Alert.alert("Tjek trin 2", "Vælg mindst én service.");
-      if (step === 2) {
-        if (selectedOption !== "Fleksibel" && isPastDay(date)) {
-          return Alert.alert("Tjek trin 3", "Du kan ikke vælge en dato der er gået. Vælg i dag eller frem.");
-        }
-        return Alert.alert("Tjek trin 3", "Udfyld felterne.");
-      }
-    }
-
-    if (step < steps.length - 1) setStep(step + 1);
+    if (step <= steps.length - 1) setStep(step + 1);
   };
 
   const prev = () => {
@@ -996,7 +1017,7 @@ export default function NewRequestScreen({ navigation, route }) {
           <View style={styles.headerTextWrap}>
             <Text style={styles.header}>Opret ny serviceopgave</Text>
             <Text style={styles.headerSub}>
-              Udfyld trin for trin – så matcher vi dig med den rette mekaniker.
+              Udfyld trin for trin - så matcher vi dig med den rette mekaniker.
             </Text>
           </View>
         </View>
@@ -1014,8 +1035,9 @@ export default function NewRequestScreen({ navigation, route }) {
 
           <View style={styles.progressRow}>
             {steps.map((title, idx) => {
-              const done = idx < step;
-              const active = idx === step;
+              const isSummary = step >= steps.length;
+              const done = isSummary ? true : idx < step;
+              const active = isSummary ? false : idx === step;
               const canJump = idx < step;
 
               return (
@@ -1058,317 +1080,12 @@ export default function NewRequestScreen({ navigation, route }) {
           </View>
         </View>
 
-        {/* STEP 1 */}
+        {/* STEP 0 – Service & titel */}
         {step === 0 && (
-          <>
-            <View style={styles.card}>
-              <SectionHeader icon="location-outline" title="Placering" />
-
-              <Text style={styles.label}>Adresse</Text>
-              <View style={styles.inputWrapper}>
-                <View style={styles.inputRow}>
-                  <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
-                  <TextInput
-                    placeholder="Fx Nøjsomhedsvej 9, København Ø"
-                    value={address}
-                    onChangeText={onChangeAddress}
-                    style={styles.input}
-                    returnKeyType="done"
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                  />
-                </View>
-              </View>
-              <Text style={styles.addressHintText}>
-                Skriv adresse og vælg et forslag, eller vælg placering direkte på kortet.
-              </Text>
-
-              {addressSuggestLoading ? (
-                <View style={styles.addressSuggestStateRow}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.addressSuggestStateText}>Søger adresser…</Text>
-                </View>
-              ) : null}
-
-              {!!addressSuggestError ? (
-                <Text style={styles.addressSuggestErrorText}>{addressSuggestError}</Text>
-              ) : null}
-
-              {addressSuggestions.length > 0 ? (
-                <View style={styles.addressSuggestionsList}>
-                  {addressSuggestions.map((item, idx) => (
-                    <TouchableOpacity
-                      key={item.id}
-                      style={[
-                        styles.addressSuggestionRow,
-                        idx === addressSuggestions.length - 1 && styles.addressSuggestionRowLast,
-                      ]}
-                      activeOpacity={0.9}
-                      onPress={() => applyAddressSuggestion(item)}
-                    >
-                      <View style={styles.addressSuggestionIconWrap}>
-                        <Ionicons name="location-outline" size={15} color={styles._iconPrimary.color} />
-                      </View>
-                      <View style={styles.addressSuggestionTextWrap}>
-                        <Text style={styles.addressSuggestionTitle} numberOfLines={1}>
-                        {item.shortLabel || item.label}
-                      </Text>
-                        {item.secondaryLabel ? (
-                          <Text style={styles.addressSuggestionSubtitle} numberOfLines={1}>
-                            {item.secondaryLabel}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ) : null}
-
-              <View style={styles.mapBtnRow}>
-                <TouchableOpacity
-                  onPress={geocodeAddress}
-                  disabled={resolvingAddress}
-                  style={[styles.outlineBtn, styles.btnBig]}
-                  activeOpacity={0.9}
-                >
-                  <View style={styles.btnRow}>
-                    {resolvingAddress ? (
-                      <ActivityIndicator size="small" color={styles._iconPrimary.color} />
-                    ) : (
-                      <Ionicons name="pin-outline" size={18} color={styles._iconPrimary.color} />
-                    )}
-                    <Text style={styles.outlineBtnText}>
-                      {resolvingAddress ? "Finder adresse…" : "Brug adressen"}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={openMap}
-                  style={[styles.primaryBtn, styles.btnBig]}
-                  activeOpacity={0.9}
-                >
-                  <View style={styles.btnRow}>
-                    <Ionicons name="map-outline" size={18} color={styles._iconOnPrimary.color} />
-                    <Text style={styles.primaryBtnText}>{picked ? "Redigér på kort" : "Vælg på kort"}</Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-
-              {picked?.label ? (
-                <View style={styles.pickedRow}>
-                  <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
-                  <Text style={styles.pickedLabel} numberOfLines={2}>
-                    Valgt: {pickedDisplayLabel || picked.label}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-
-            <View style={styles.card}>
-              <SectionHeader icon="boat-outline" title="Båd" />
-
-              {boats.length === 0 ? (
-                <View style={styles.emptyBoatWrap}>
-                  <Text style={styles.emptyBoatTitle}>Ingen både endnu</Text>
-                  <Text style={styles.emptyBoatText}>
-                    For at oprette en serviceopgave skal du først tilføje en båd under “Mine både”.
-                  </Text>
-
-                  <TouchableOpacity
-                    onPress={goToMyBoats}
-                    style={[styles.primaryBtn, { marginTop: 12 }]}
-                    activeOpacity={0.9}
-                  >
-                    <View style={styles.btnRow}>
-                      <Ionicons name="boat-outline" size={18} color={styles._iconOnPrimary.color} />
-                      <Text style={styles.primaryBtnText}>Gå til Mine både</Text>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View style={styles.buttonGrid}>
-                  {boats.map((b) => {
-                    const active = boatId === b.id;
-                    return (
-                      <TouchableOpacity
-                        key={b.id}
-                        style={[styles.selectButton, active && styles.selectButtonSelected]}
-                        onPress={() => setBoatId(b.id)}
-                        activeOpacity={0.9}
-                      >
-                        <View style={styles.selectBtnRow}>
-                          <Ionicons
-                            name={active ? "boat" : "boat-outline"}
-                            size={16}
-                            color={active ? styles._iconOnPrimary.color : styles._iconPrimary.color}
-                          />
-                          <Text style={[styles.selectButtonText, active && styles.selectButtonTextSelected]}>
-                            {b.name}
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
-
-            <View style={styles.card}>
-              <SectionHeader icon="swap-horizontal-outline" title="Transport" />
-
-              <Text style={styles.hintText}>
-                Vælg om mekanikeren skal komme til båden, eller om du afleverer båden selv.
-              </Text>
-
-              <View style={styles.transportModeGrid}>
-                <TouchableOpacity
-                  style={[
-                    styles.transportModeCard,
-                    transportMode === TRANSPORT_MECHANIC_COMES && styles.transportModeCardOn,
-                  ]}
-                  onPress={() => setTransportMode(TRANSPORT_MECHANIC_COMES)}
-                  activeOpacity={0.9}
-                >
-                  <View style={styles.transportModeIconWrap}>
-                    <Ionicons
-                      name="home-outline"
-                      size={18}
-                      color={
-                        transportMode === TRANSPORT_MECHANIC_COMES
-                          ? styles._iconPrimary.color
-                          : styles._iconMuted.color
-                      }
-                    />
-                  </View>
-
-                  <View style={styles.transportModeTextWrap}>
-                    <Text
-                      style={[
-                        styles.transportModeTitle,
-                        transportMode === TRANSPORT_MECHANIC_COMES && styles.transportModeTitleOn,
-                      ]}
-                    >
-                      Mekaniker kommer
-                    </Text>
-                    <Text style={styles.transportModeSub}>Mekanikeren kommer til bådens lokation.</Text>
-                  </View>
-
-                  <Ionicons
-                    name={transportMode === TRANSPORT_MECHANIC_COMES ? "checkmark-circle" : "ellipse-outline"}
-                    size={20}
-                    color={
-                      transportMode === TRANSPORT_MECHANIC_COMES ? styles._iconPrimary.color : styles._iconMuted.color
-                    }
-                  />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.transportModeCard,
-                    transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportModeCardOn,
-                  ]}
-                  onPress={() => setTransportMode(TRANSPORT_OWNER_DELIVERS)}
-                  activeOpacity={0.9}
-                >
-                  <View style={styles.transportModeIconWrap}>
-                    <Ionicons
-                      name="car-outline"
-                      size={18}
-                      color={
-                        transportMode === TRANSPORT_OWNER_DELIVERS
-                          ? styles._iconPrimary.color
-                          : styles._iconMuted.color
-                      }
-                    />
-                  </View>
-
-                  <View style={styles.transportModeTextWrap}>
-                    <Text
-                      style={[
-                        styles.transportModeTitle,
-                        transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportModeTitleOn,
-                      ]}
-                    >
-                      Jeg afleverer båden
-                    </Text>
-                    <Text style={styles.transportModeSub}>Du afleverer båden hos mekanikeren.</Text>
-                  </View>
-
-                  <Ionicons
-                    name={transportMode === TRANSPORT_OWNER_DELIVERS ? "checkmark-circle" : "ellipse-outline"}
-                    size={20}
-                    color={
-                      transportMode === TRANSPORT_OWNER_DELIVERS ? styles._iconPrimary.color : styles._iconMuted.color
-                    }
-                  />
-                </TouchableOpacity>
-              </View>
-
-              {transportMode === TRANSPORT_OWNER_DELIVERS && (
-                <View style={styles.transportDistanceCard}>
-                  <View style={styles.transportDistanceHeader}>
-                    <View style={styles.transportDistanceHeaderTextWrap}>
-                      <Text style={styles.transportDistanceLabel}>Max afstand du vil aflevere</Text>
-                      <Text style={styles.transportDistanceHint} numberOfLines={1}>
-                        Brug slider eller preset.
-                      </Text>
-                    </View>
-
-                    <View style={styles.transportDistancePill}>
-                      <Text style={styles.transportDistancePillValue}>{Math.round(deliveryDistanceKm)}</Text>
-                      <Text style={styles.transportDistancePillUnit}>km</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.transportSliderWrap}>
-                    <Slider
-                      style={styles.transportSlider}
-                      value={deliveryDistanceKm}
-                      onValueChange={(v) => setDeliveryDistanceKm(Math.round(v))}
-                      minimumValue={1}
-                      maximumValue={200}
-                      step={1}
-                      minimumTrackTintColor={colors.primary}
-                      maximumTrackTintColor="#D5DFEA"
-                      thumbTintColor={colors.primary}
-                      accessibilityLabel="Maks afstand i kilometer"
-                    />
-
-                    <View style={styles.transportRangeMeta}>
-                      <Text style={styles.transportRangeMetaText}>1 km</Text>
-                      <Text style={styles.transportRangeMetaText}>200 km</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.transportPresetRow}>
-                    {DISTANCE_PRESETS.map((km) => {
-                      const active = deliveryDistanceValue === km;
-                      return (
-                        <TouchableOpacity
-                          key={km}
-                          onPress={() => setDeliveryDistanceKm(km)}
-                          style={[styles.transportPreset, active && styles.transportPresetOn]}
-                          activeOpacity={0.9}
-                        >
-                          <Text style={[styles.transportPresetText, active && styles.transportPresetTextOn]}>
-                            {km} km
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-              )}
-            </View>
-          </>
-        )}
-
-        {/* STEP 2 */}
-        {step === 1 && (
           <View style={styles.card}>
-            <SectionHeader icon="construct-outline" title="Service" />
+            <SectionHeader icon="construct-outline" title="Service & titel" />
 
+            {/* Service search input */}
             <View style={styles.inputWrapper}>
               <View style={styles.inputRow}>
                 <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
@@ -1379,156 +1096,158 @@ export default function NewRequestScreen({ navigation, route }) {
                   style={styles.input}
                   returnKeyType="search"
                 />
+                {serviceQuery.length > 0 && (
+                  <TouchableOpacity onPress={() => setServiceQuery("")} activeOpacity={0.7}>
+                    <Ionicons name="close-circle" size={18} color={styles._iconMuted.color} />
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
 
-            <View style={styles.buttonGrid}>
-              {(filteredLeaves.length ? filteredLeaves : leaves).map((leaf) => {
-                const active = selectedServiceIds.has(String(leaf.id));
-                return (
-                  <TouchableOpacity
-                    key={leaf.id}
-                    onPress={() => onPickService(leaf)}
-                    style={[styles.selectButton, active && styles.selectButtonSelected]}
-                    activeOpacity={0.9}
-                  >
-                    <View style={styles.selectBtnRow}>
-                      <Ionicons
-                        name={active ? "checkmark-circle" : "ellipse-outline"}
-                        size={16}
-                        color={active ? styles._iconOnPrimary.color : styles._iconMuted.color}
-                      />
-                      <Text style={[styles.selectButtonText, active && styles.selectButtonTextSelected]}>
-                        {leaf.name}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            {/* Compact service list */}
+            {(serviceQuery.trim() ? filteredLeaves : leaves.slice(0, 8)).length > 0 && (
+              <View style={styles.serviceList}>
+                <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                  {(serviceQuery.trim() ? filteredLeaves : leaves.slice(0, 8)).map((leaf, idx, arr) => {
+                    const active = selectedServiceIds.has(String(leaf.id));
+                    return (
+                      <TouchableOpacity
+                        key={leaf.id}
+                        style={[
+                          styles.serviceListRow,
+                          active && styles.serviceListRowSelected,
+                          idx === arr.length - 1 && styles.serviceListRowLast,
+                        ]}
+                        onPress={() => onPickService(leaf)}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons
+                          name={active ? "checkmark-circle" : "ellipse-outline"}
+                          size={18}
+                          color={active ? styles._iconPrimary.color : styles._iconMuted.color}
+                        />
+                        <Text style={[styles.serviceListName, active && styles.serviceListNameSelected]} numberOfLines={1}>
+                          {leaf.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
 
+            {/* Selected chips */}
             {selectedServices.length > 0 && (
-              <View style={styles.selectedPill}>
-                <Ionicons name="checkmark" size={16} color={styles._iconOnPrimary.color} />
-                <Text style={styles.selectedPillText}>
-                  Valgt ({selectedServices.length}): {selectedServiceNames.join(", ")}
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
-
-        {/* STEP 3 */}
-        {step === 2 && (
-          <View style={styles.card}>
-            <SectionHeader icon="calendar-outline" title="Deadline" />
-
-            <Text style={styles.label}>Hvornår skal det ordnes?</Text>
-            <View style={styles.optionRow}>
-              {["På Dato", "Før Dato", "Fleksibel"].map((option) => {
-                const active = selectedOption === option;
-                return (
+              <View style={styles.serviceChipsRow}>
+                {selectedServices.map((s) => (
                   <TouchableOpacity
-                    key={option}
-                    style={[styles.optionButton, active && styles.optionButtonSelected]}
-                    onPress={() => {
-                      setSelectedOption(option);
-
-                      if (option !== "Fleksibel" && isPastDay(date)) {
-                        setDate(startOfDay(new Date()));
-                      }
-                      setShowDatePicker(false);
-                    }}
-                    activeOpacity={0.9}
+                    key={s.id}
+                    style={styles.serviceChip}
+                    onPress={() => onPickService(s)}
+                    activeOpacity={0.8}
                   >
-                    <View style={styles.optionBtnRow}>
-                      <Ionicons
-                        name={
-                          option === "Fleksibel"
-                            ? "swap-horizontal-outline"
-                            : option === "Før Dato"
-                            ? "hourglass-outline"
-                            : "calendar-outline"
-                        }
-                        size={16}
-                        color={active ? styles._iconOnPrimary.color : styles._iconMuted.color}
-                      />
-                      <Text style={[styles.optionText, active && styles.optionTextSelected]}>{option}</Text>
-                    </View>
+                    <Text style={styles.serviceChipText}>{s.name}</Text>
+                    <Ionicons name="close-circle" size={14} color={styles._iconPrimary.color} style={styles.serviceChipRemove} />
                   </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {selectedOption !== "Fleksibel" && (
-              <View style={styles.dateCard}>
-                <View style={styles.dateCardTop}>
-                  <View style={styles.dateCardLabelRow}>
-                    <Ionicons name="calendar-outline" size={16} color={styles._iconPrimary.color} />
-                    <Text style={styles.dateCardLabel}>
-                      {selectedOption === "Før Dato" ? "Seneste dato" : "Valgt dato"}
-                    </Text>
-                  </View>
-
-                  <TouchableOpacity
-                    style={styles.dateCardButton}
-                    onPress={() => {
-                      if (isPastDay(date)) setDate(startOfDay(new Date()));
-                      setShowDatePicker((prev) => !prev);
-                    }}
-                    activeOpacity={0.9}
-                  >
-                    <Ionicons name="create-outline" size={14} color={styles._iconOnPrimary.color} />
-                    <Text style={styles.dateCardButtonText}>
-                      {showDatePicker ? "Luk kalender" : "Skift dato"}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                <Text style={styles.dateCardValue}>{formattedDateLong}</Text>
-                <Text style={styles.dateCardHint}>
-                  {selectedOption === "Før Dato"
-                    ? "Mekanikeren skal kunne nå opgaven inden denne dato."
-                    : "Datoen angiver, hvornår opgaven helst skal udføres."}
-                </Text>
+                ))}
               </View>
             )}
 
-            {showDatePicker && (
-              <View style={styles.datePickerWrap}>
-                <DateTimePicker
-                  value={isPastDay(date) ? minDate : date}
-                  mode="date"
-                  display={Platform.OS === "ios" ? "inline" : "default"}
-                  onChange={onChangeDate}
-                  // ✅ vigtig: bloker fortid i selve pickeren
-                  minimumDate={minDate}
+            {/* Titel input */}
+            <View style={[styles.inputWrapper, { marginTop: 14 }]}>
+              <View style={styles.inputRow}>
+                <Ionicons name="create-outline" size={18} color={styles._iconMuted.color} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Titel – fx Klargøring til sæsonstart"
+                  value={requestTitle}
+                  onChangeText={setRequestTitle}
+                  returnKeyType="done"
                 />
               </View>
+            </View>
+          </View>
+        )}
+
+        {/* STEP 1 – Båd */}
+        {step === 1 && (
+          <View style={styles.card}>
+            <SectionHeader icon="boat-outline" title="Båd" />
+
+            {boats.length === 0 ? (
+              <View style={styles.emptyBoatWrap}>
+                <Text style={styles.emptyBoatTitle}>Ingen både endnu</Text>
+                <Text style={styles.emptyBoatText}>
+                  For at oprette en serviceopgave skal du først tilføje en båd under "Mine både".
+                </Text>
+
+                <TouchableOpacity
+                  onPress={goToMyBoats}
+                  style={[styles.primaryBtn, { marginTop: 12 }]}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.btnRow}>
+                    <Ionicons name="boat-outline" size={18} color={styles._iconOnPrimary.color} />
+                    <Text style={styles.primaryBtnText}>Gå til Mine både</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <>
+                <TouchableOpacity
+                  style={styles.boatSelectedRow}
+                  onPress={() => setBoatSelectorOpen((o) => !o)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="boat" size={18} color={styles._iconPrimary.color} />
+                  <Text style={styles.boatSelectedName} numberOfLines={1}>
+                    {boats.find((b) => b.id === boatId)?.name || "Vælg båd"}
+                  </Text>
+                  <Ionicons
+                    name={boatSelectorOpen ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color={styles._iconMuted.color}
+                  />
+                </TouchableOpacity>
+
+                {boatSelectorOpen && (
+                  <View style={styles.boatDropdown}>
+                    {boats.map((b, idx) => {
+                      const active = boatId === b.id;
+                      return (
+                        <TouchableOpacity
+                          key={b.id}
+                          style={[
+                            styles.boatDropdownRow,
+                            idx < boats.length - 1 && styles.boatDropdownRowBorder,
+                          ]}
+                          onPress={() => { setBoatId(b.id); setBoatSelectorOpen(false); }}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons
+                            name={active ? "boat" : "boat-outline"}
+                            size={16}
+                            color={active ? styles._iconPrimary.color : styles._iconMuted.color}
+                          />
+                          <Text style={[styles.boatDropdownText, active && styles.boatDropdownTextActive]}>
+                            {b.name}
+                          </Text>
+                          {active && (
+                            <Ionicons name="checkmark" size={16} color={styles._iconPrimary.color} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+              </>
             )}
           </View>
         )}
 
-        {/* STEP 4 */}
-        {step === 3 && (
+        {/* STEP 2 – Detaljer */}
+        {step === 2 && (
           <>
-            <View style={styles.card}>
-              <SectionHeader icon="create-outline" title="Titel" />
-              <Text style={styles.label}>Giv opgaven en titel</Text>
-              <View style={styles.inputWrapper}>
-                <View style={styles.inputRow}>
-                  <Ionicons name="create-outline" size={18} color={styles._iconMuted.color} />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Fx Klargøring til sæsonstart"
-                    value={requestTitle}
-                    onChangeText={setRequestTitle}
-                    returnKeyType="done"
-                  />
-                </View>
-              </View>
-            </View>
-
             <View style={styles.card}>
               <SectionHeader icon="document-text-outline" title="Beskrivelse" />
               <View style={styles.inputWrapper}>
@@ -1595,66 +1314,338 @@ export default function NewRequestScreen({ navigation, route }) {
                 </View>
               )}
             </View>
+          </>
+        )}
 
+        {/* STEP 3 – Logistik */}
+        {step === 3 && (
+          <>
+            {/* Placering card */}
             <View style={styles.card}>
-              <SectionHeader icon="clipboard-outline" title="Opsummering" />
+              <SectionHeader icon="location-outline" title="Placering" />
 
-              <View style={styles.summaryItem}>
-                <Ionicons name="boat-outline" size={16} color={styles._iconMuted.color} />
-                <Text style={styles.summaryText}>
-                  <Text style={styles.summaryLabel}>Båd:</Text> {boats.find((b) => b.id === boatId)?.name || "-"}
-                </Text>
+              <View style={styles.inputWrapper}>
+                <View style={styles.inputRow}>
+                  <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
+                  <TextInput
+                    ref={addressInputRef}
+                    value={address}
+                    onChangeText={onChangeAddress}
+                    style={styles.input}
+                    returnKeyType="done"
+                    autoCorrect={false}
+                    autoCapitalize="none"
+                    selection={!addressInputFocused && picked ? { start: 0, end: 0 } : undefined}
+                    onFocus={() => setAddressInputFocused(true)}
+                    onBlur={() => setAddressInputFocused(false)}
+                  />
+                </View>
+              </View>
+              <Text style={styles.addressHintText}>
+                Skriv adresse, og eller vælg placering direkte på kortet.
+              </Text>
+
+              {addressSuggestLoading ? (
+                <View style={styles.addressSuggestStateRow}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.addressSuggestStateText}>Søger adresser…</Text>
+                </View>
+              ) : null}
+
+              {!!addressSuggestError ? (
+                <Text style={styles.addressSuggestErrorText}>{addressSuggestError}</Text>
+              ) : null}
+
+              {addressSuggestions.length > 0 ? (
+                <View style={styles.addressSuggestionsList}>
+                  {addressSuggestions.map((item, idx) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[
+                        styles.addressSuggestionRow,
+                        idx === addressSuggestions.length - 1 && styles.addressSuggestionRowLast,
+                      ]}
+                      activeOpacity={0.9}
+                      onPress={() => applyAddressSuggestion(item)}
+                    >
+                      <View style={styles.addressSuggestionIconWrap}>
+                        <Ionicons name="location-outline" size={15} color={styles._iconPrimary.color} />
+                      </View>
+                      <View style={styles.addressSuggestionTextWrap}>
+                        <Text style={styles.addressSuggestionTitle} numberOfLines={1}>
+                          {item.shortLabel || item.label}
+                        </Text>
+                        {item.secondaryLabel ? (
+                          <Text style={styles.addressSuggestionSubtitle} numberOfLines={1}>
+                            {item.secondaryLabel}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
+
+              <TouchableOpacity
+                onPress={openMap}
+                style={[styles.primaryBtn, styles.btnBig]}
+                activeOpacity={0.9}
+              >
+                <View style={styles.btnRow}>
+                  <Ionicons name="map-outline" size={18} color={styles._iconOnPrimary.color} />
+                  <Text style={styles.primaryBtnText}>{picked ? "Redigér på kort" : "Vælg på kort"}</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+
+            {/* Transport compact card */}
+            <View style={styles.card}>
+              <SectionHeader icon="swap-horizontal-outline" title="Transport" />
+
+              <View style={styles.transportCompactRow}>
+                <TouchableOpacity
+                  style={[styles.transportCompactBtn, transportMode === TRANSPORT_MECHANIC_COMES && styles.transportCompactBtnOn]}
+                  onPress={() => setTransportMode(TRANSPORT_MECHANIC_COMES)}
+                  activeOpacity={0.9}
+                >
+                  <Ionicons
+                    name="home-outline"
+                    size={15}
+                    color={transportMode === TRANSPORT_MECHANIC_COMES ? styles._iconPrimary.color : styles._iconMuted.color}
+                  />
+                  <Text style={[styles.transportCompactText, transportMode === TRANSPORT_MECHANIC_COMES && styles.transportCompactTextOn]}>
+                    Mekaniker kommer
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.transportCompactBtn, transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportCompactBtnOn]}
+                  onPress={() => setTransportMode(TRANSPORT_OWNER_DELIVERS)}
+                  activeOpacity={0.9}
+                >
+                  <Ionicons
+                    name="car-outline"
+                    size={15}
+                    color={transportMode === TRANSPORT_OWNER_DELIVERS ? styles._iconPrimary.color : styles._iconMuted.color}
+                  />
+                  <Text style={[styles.transportCompactText, transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportCompactTextOn]}>
+                    Jeg afleverer
+                  </Text>
+                </TouchableOpacity>
               </View>
 
-              <View style={styles.summaryItem}>
-                <Ionicons name="create-outline" size={16} color={styles._iconMuted.color} />
-                <Text style={styles.summaryText}>
-                  <Text style={styles.summaryLabel}>Titel:</Text> {requestTitle?.trim() || "-"}
-                </Text>
+              {transportMode === TRANSPORT_OWNER_DELIVERS && (
+                <View style={styles.transportDistanceCard}>
+                  <View style={styles.transportDistanceHeader}>
+                    <View style={styles.transportDistanceHeaderTextWrap}>
+                      <Text style={styles.transportDistanceLabel}>Max afstand du vil aflevere</Text>
+                    </View>
+                    <View style={styles.transportDistancePill}>
+                      <Text style={styles.transportDistancePillValue}>{Math.round(deliveryDistanceKm)}</Text>
+                      <Text style={styles.transportDistancePillUnit}>km</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.transportSliderWrap}>
+                    <Slider
+                      style={styles.transportSlider}
+                      value={deliveryDistanceKm}
+                      onValueChange={(v) => setDeliveryDistanceKm(Math.round(v))}
+                      minimumValue={1}
+                      maximumValue={200}
+                      step={1}
+                      minimumTrackTintColor={colors.primary}
+                      maximumTrackTintColor="#D5DFEA"
+                      thumbTintColor={colors.primary}
+                      accessibilityLabel="Maks afstand i kilometer"
+                    />
+                    <View style={styles.transportRangeMeta}>
+                      <Text style={styles.transportRangeMetaText}>1 km</Text>
+                      <Text style={styles.transportRangeMetaText}>200 km</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.transportPresetRow}>
+                    {DISTANCE_PRESETS.map((km) => {
+                      const active = deliveryDistanceValue === km;
+                      return (
+                        <TouchableOpacity
+                          key={km}
+                          onPress={() => setDeliveryDistanceKm(km)}
+                          style={[styles.transportPreset, active && styles.transportPresetOn]}
+                          activeOpacity={0.9}
+                        >
+                          <Text style={[styles.transportPresetText, active && styles.transportPresetTextOn]}>
+                            {km} km
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* Deadline card */}
+            <View style={styles.card}>
+              <SectionHeader icon="calendar-outline" title="Deadline" />
+
+              <Text style={styles.label}>Hvornår skal det ordnes?</Text>
+              <View style={styles.optionRow}>
+                {["På Dato", "Før Dato", "Fleksibel"].map((option) => {
+                  const active = selectedOption === option;
+                  return (
+                    <TouchableOpacity
+                      key={option}
+                      style={[styles.optionButton, active && styles.optionButtonSelected]}
+                      onPress={() => {
+                        setSelectedOption(option);
+                        if (option !== "Fleksibel" && isPastDay(date)) {
+                          setDate(startOfDay(new Date()));
+                        }
+                        setShowDatePicker(false);
+                      }}
+                      activeOpacity={0.9}
+                    >
+                      <View style={styles.optionBtnRow}>
+                        <Ionicons
+                          name={
+                            option === "Fleksibel"
+                              ? "swap-horizontal-outline"
+                              : option === "Før Dato"
+                              ? "hourglass-outline"
+                              : "calendar-outline"
+                          }
+                          size={16}
+                          color={active ? styles._iconOnPrimary.color : styles._iconMuted.color}
+                        />
+                        <Text style={[styles.optionText, active && styles.optionTextSelected]}>{option}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
-              <View style={styles.summaryItem}>
-                <Ionicons name="construct-outline" size={16} color={styles._iconMuted.color} />
-                <Text style={styles.summaryText}>
-                  <Text style={styles.summaryLabel}>Services:</Text>{" "}
+              {selectedOption !== "Fleksibel" && (
+                <View style={styles.dateCard}>
+                  <View style={styles.dateCardTop}>
+                    <View style={styles.dateCardLabelRow}>
+                      <Ionicons name="calendar-outline" size={16} color={styles._iconPrimary.color} />
+                      <Text style={styles.dateCardLabel}>
+                        {selectedOption === "Før Dato" ? "Seneste dato" : "Valgt dato"}
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      style={styles.dateCardButton}
+                      onPress={() => {
+                        if (isPastDay(date)) setDate(startOfDay(new Date()));
+                        setShowDatePicker((prev) => !prev);
+                      }}
+                      activeOpacity={0.9}
+                    >
+                      <Ionicons name="create-outline" size={14} color={styles._iconOnPrimary.color} />
+                      <Text style={styles.dateCardButtonText}>
+                        {showDatePicker ? "Luk kalender" : "Skift dato"}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.dateCardValue}>{formattedDateLong}</Text>
+                  <Text style={styles.dateCardHint}>
+                    {selectedOption === "Før Dato"
+                      ? "Mekanikeren skal kunne nå opgaven inden denne dato."
+                      : "Datoen angiver, hvornår opgaven helst skal udføres."}
+                  </Text>
+                </View>
+              )}
+
+              {showDatePicker && (
+                <View style={styles.datePickerWrap}>
+                  <DateTimePicker
+                    value={isPastDay(date) ? minDate : date}
+                    mode="date"
+                    display={Platform.OS === "ios" ? "inline" : "default"}
+                    onChange={onChangeDate}
+                    minimumDate={minDate}
+                  />
+                </View>
+              )}
+            </View>
+
+          </>
+        )}
+
+        {/* OPSUMMERING – fylder hele siden */}
+        {step === steps.length && (
+          <>
+            <View style={styles.summaryPageHero}>
+              <View style={styles.summaryPageIconWrap}>
+                <Ionicons name="checkmark-circle" size={36} color={colors.primary} />
+              </View>
+              <Text style={styles.summaryPageTitle}>Klar til at sende!</Text>
+              <Text style={styles.summaryPageSub}>
+                Tjek oplysningerne nedenfor, og tryk "Gem opgave" når du er klar.
+              </Text>
+            </View>
+
+            <View style={styles.summaryPageCard}>
+              <Text style={styles.summaryPageSection}>Service & titel</Text>
+              <View style={styles.summaryPageRow}>
+                <Ionicons name="construct-outline" size={15} color={styles._iconPrimary.color} />
+                <Text style={styles.summaryPageValue} numberOfLines={2}>
                   {selectedServiceNames.length ? selectedServiceNames.join(", ") : "-"}
                 </Text>
               </View>
-
-              <View style={styles.summaryItem}>
-                <Ionicons name="location-outline" size={16} color={styles._iconMuted.color} />
-                <Text style={styles.summaryText} numberOfLines={2}>
-                  <Text style={styles.summaryLabel}>Placering:</Text> {pickedDisplayLabel || picked?.label || "-"}
-                </Text>
+              <View style={[styles.summaryPageRow, styles.summaryPageRowBorder]}>
+                <Ionicons name="create-outline" size={15} color={styles._iconPrimary.color} />
+                <Text style={styles.summaryPageValue}>{requestTitle?.trim() || "-"}</Text>
               </View>
+            </View>
 
-              <View style={styles.summaryItem}>
-                <Ionicons name="swap-horizontal-outline" size={16} color={styles._iconMuted.color} />
-                <Text style={styles.summaryText}>
-                  <Text style={styles.summaryLabel}>Transport:</Text>{" "}
+            <View style={styles.summaryPageCard}>
+              <Text style={styles.summaryPageSection}>Båd</Text>
+              <View style={styles.summaryPageRow}>
+                <Ionicons name="boat-outline" size={15} color={styles._iconPrimary.color} />
+                <Text style={styles.summaryPageValue}>{boats.find((b) => b.id === boatId)?.name || "-"}</Text>
+              </View>
+            </View>
+
+            <View style={styles.summaryPageCard}>
+              <Text style={styles.summaryPageSection}>Logistik</Text>
+              <View style={styles.summaryPageRow}>
+                <Ionicons name="location-outline" size={15} color={styles._iconPrimary.color} />
+                <Text style={styles.summaryPageValue} numberOfLines={2}>{pickedDisplayLabel || picked?.label || "-"}</Text>
+              </View>
+              <View style={[styles.summaryPageRow, styles.summaryPageRowBorder]}>
+                <Ionicons name="swap-horizontal-outline" size={15} color={styles._iconPrimary.color} />
+                <Text style={styles.summaryPageValue}>
                   {transportMode === TRANSPORT_OWNER_DELIVERS
-                    ? `Jeg afleverer båden (${deliveryDistanceValue || "-"} km)`
+                    ? `Jeg afleverer (max ${deliveryDistanceValue || "-"} km)`
                     : "Mekaniker kommer til båden"}
                 </Text>
               </View>
-
-              <View style={styles.summaryItem}>
-                <Ionicons name="calendar-outline" size={16} color={styles._iconMuted.color} />
-                <Text style={styles.summaryText}>
-                  <Text style={styles.summaryLabel}>Deadline:</Text>{" "}
+              <View style={[styles.summaryPageRow, styles.summaryPageRowBorder]}>
+                <Ionicons name="calendar-outline" size={15} color={styles._iconPrimary.color} />
+                <Text style={styles.summaryPageValue}>
                   {selectedOption === "Fleksibel"
                     ? "Fleksibel"
                     : `${selectedOption} ${date.toLocaleDateString("da-DK")}`}
                 </Text>
               </View>
-
-              <View style={styles.summaryItem}>
-                <Ionicons name="attach-outline" size={16} color={styles._iconMuted.color} />
-                <Text style={styles.summaryText}>
-                  <Text style={styles.summaryLabel}>Vedhæftninger:</Text> {mediaAssets.length}
-                </Text>
-              </View>
             </View>
+
+            {mediaAssets.length > 0 && (
+              <View style={styles.summaryPageCard}>
+                <Text style={styles.summaryPageSection}>Vedhæftninger</Text>
+                <View style={styles.summaryPageRow}>
+                  <Ionicons name="attach-outline" size={15} color={styles._iconPrimary.color} />
+                  <Text style={styles.summaryPageValue}>
+                    {mediaAssets.length} fil{mediaAssets.length !== 1 ? "er" : ""}
+                  </Text>
+                </View>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -1674,7 +1665,7 @@ export default function NewRequestScreen({ navigation, route }) {
             </View>
           </TouchableOpacity>
 
-          {step === steps.length - 1 ? (
+          {step === steps.length ? (
             <TouchableOpacity
               onPress={handleSave}
               disabled={submitting}

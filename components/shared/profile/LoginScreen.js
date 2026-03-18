@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Ionicons } from "@expo/vector-icons";
 
 import {
   signIn,
@@ -83,15 +84,12 @@ export default function LoginScreen({ navigation, route }) {
   );
 
   // ✅ Bedre KAV offset: safe-area + lidt luft (header kan variere, men dette er stabilt)
-  const keyboardVerticalOffset = useMemo(() => {
-    // På iOS ligger navigation header typisk over content – men her er din side “ren”.
-    // Safe area + lidt luft er nok til ikke at overkompensere.
-    return insets.top + 12;
-  }, [insets.top]);
+  // Ingen navigation header (headerShown: false) → offset er 0
+  const keyboardVerticalOffset = 0;
 
   const heroHeight = useMemo(() => {
-    const h = Math.round(height * 0.32);
-    return Math.max(150, Math.min(240, h));
+    const h = Math.round(height * 0.28);
+    return Math.max(120, Math.min(200, h));
   }, [height]);
 
   useEffect(() => {
@@ -269,57 +267,51 @@ const handleAppleLogin = async () => {
           ref={scrollRef}
           contentContainerStyle={[
             styles.scrollContent,
-            keyboardOpen && styles.scrollContentKeyboard,
+            { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
           showsVerticalScrollIndicator={false}
-          contentInsetAdjustmentBehavior="always"
+          automaticallyAdjustKeyboardInsets={true}
         >
           <View style={[styles.layout, keyboardOpen && styles.layoutKeyboard]}>
             <View style={[styles.logoSurface, keyboardOpen && styles.logoSurfaceKeyboard]}>
               <Image
                 source={require("../../../assets/Dinghy-logo1.png")}
-                style={[styles.logoHeroSingle, { height: keyboardOpen ? 44 : heroHeight }]}
+                style={[styles.logoHeroSingle, { height: keyboardOpen ? 40 : heroHeight }]}
               />
             </View>
 
             <View style={[styles.formCard, keyboardOpen && styles.formCardKeyboard]}>
-              <Text style={styles.headerTitle}>Velkommen til Dinghy</Text>
-              <Text style={styles.headerSubtitle}>Log ind for at fortsætte i Dinghy</Text>
+              <Text style={styles.headerTitle}>Velkommen</Text>
+              <Text style={styles.headerSubtitle}>Log ind for at fortsætte</Text>
 
-              {/* ✅ Social login (kun Apple nu) */}
-              <View style={styles.socialContainer}>
-                {showAppleButton ? (
-                  <View style={styles.appleWrap}>
-                    <AppleAuthentication.AppleAuthenticationButton
-                      buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-                      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-                      cornerRadius={styles.appleButton.borderRadius}
-                      style={[
-                        styles.appleButton,
-                        anyLoading && styles.buttonDisabledOpacity,
-                      ]}
-                      onPress={handleAppleLogin}
-                      disabled={anyLoading}
-                    />
-
-                    {/* ✅ Apple loader overlay */}
+              {/* Social login — custom dansk Apple-knap */}
+              {showAppleButton ? (
+                <>
+                  <TouchableOpacity
+                    style={[styles.appleButton, anyLoading && styles.buttonDisabledOpacity]}
+                    onPress={handleAppleLogin}
+                    disabled={anyLoading}
+                    activeOpacity={0.85}
+                  >
                     {isAppleSubmitting ? (
-                      <View style={styles.appleLoadingOverlay} pointerEvents="none">
-                        <ActivityIndicator color="#fff" />
-                      </View>
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
+                      <ActivityIndicator color="#fff" />
+                    ) : (
+                      <>
+                        <Ionicons name="logo-apple" size={18} color="#fff" />
+                        <Text style={styles.appleButtonText}>Log ind med Apple</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
 
-              {/* Divider */}
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>eller</Text>
-                <View style={styles.dividerLine} />
-              </View>
+                  <View style={styles.dividerRow}>
+                    <View style={styles.dividerLine} />
+                    <Text style={styles.dividerText}>eller</Text>
+                    <View style={styles.dividerLine} />
+                  </View>
+                </>
+              ) : null}
 
               {/* ✅ Email/password */}
               <TextInput
@@ -388,8 +380,6 @@ const handleAppleLogin = async () => {
                 </Text>
               </TouchableOpacity>
 
-              {/* Lidt ekstra bund-luft når keyboard er åbent */}
-              {keyboardOpen ? <View style={{ height: insets.bottom + 18 }} /> : null}
             </View>
           </View>
         </ScrollView>

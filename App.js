@@ -571,27 +571,27 @@ export default function App() {
                   <Stack.Screen
                     name="LoginScreen"
                     component={LoginScreen}
-                    options={{ title: "Log ind" }}
+                    options={{ headerShown: false }}
                   />
                   <Stack.Screen
                     name="SignUp"
                     component={SignUpScreen}
-                    options={{ title: "Opret konto" }}
+                    options={{ headerShown: false }}
                   />
                   <Stack.Screen
                     name="VerifyEmail"
                     component={VerifyEmailScreen}
-                    options={{ title: "Bekræft e-mail" }}
+                    options={{ headerShown: false }}
                   />
                   <Stack.Screen
                     name="PasswordReset"
                     component={PasswordResetScreen}
-                    options={{ title: "Nulstil kodeord" }}
+                    options={{ headerShown: false }}
                   />
                   <Stack.Screen
                     name="NewPassword"
                     component={NewPasswordScreen}
-                    options={{ title: "Ny adgangskode" }}
+                    options={{ headerShown: false }}
                   />
                 </>
               )}

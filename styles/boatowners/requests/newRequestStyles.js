@@ -599,10 +599,242 @@ export default StyleSheet.create({
   wizardBtnText: { fontWeight: "900", color: colors.text },
   wizardBtnTextPrimary: { color: "#fff" },
 
+  /* transport compact */
+  transportCompactRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 4,
+  },
+  transportCompactBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#D8E7F3",
+    backgroundColor: "#fff",
+  },
+  transportCompactBtnOn: {
+    borderColor: colors.primary,
+    backgroundColor: "#EEF6FF",
+  },
+  transportCompactText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  transportCompactTextOn: {
+    color: colors.primary,
+    fontWeight: "700",
+  },
+
+  /* boat dropdown */
+  boatDropdown: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: "#D8E7F3",
+    borderRadius: 14,
+    overflow: "hidden",
+    backgroundColor: "#fff",
+  },
+  boatDropdownRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  boatDropdownRowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#D8E7F3",
+  },
+  boatDropdownText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  boatDropdownTextActive: {
+    color: colors.text,
+    fontWeight: "700",
+  },
+
+  /* boat compact row */
+  boatSelectedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: "#F0F7FF",
+    borderWidth: 1,
+    borderColor: "#C7E0FF",
+    borderRadius: 14,
+    marginBottom: 4,
+  },
+  boatSelectedName: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "700",
+    color: colors.text,
+  },
+
+  /* picked address card */
+  pickedAddressCard: {
+    marginTop: 10,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    backgroundColor: "#F0F7FF",
+    borderWidth: 1,
+    borderColor: "#C7E0FF",
+    borderRadius: 14,
+    padding: 12,
+  },
+  pickedAddressIconWrap: { paddingTop: 2 },
+  pickedAddressStreet: { fontSize: 14, fontWeight: "800", color: colors.text },
+  pickedAddressSub: { fontSize: 13, fontWeight: "600", color: colors.muted, marginTop: 2 },
+
   /* tokens */
   _iconText: { color: colors.text },
   _iconMuted: { color: colors.muted },
   _iconPrimary: { color: colors.primary },
   _iconOnPrimary: { color: "#fff" },
   _stepOnDone: { color: "#fff" },
+
+  /* Summary full page */
+  summaryPageHero: {
+    alignItems: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  summaryPageIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#EEF6FF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+    ...Platform.select({
+      ios: { shadowColor: colors.primary, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+      android: { elevation: 2 },
+    }),
+  },
+  summaryPageTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+    marginBottom: 4,
+    letterSpacing: -0.3,
+  },
+  summaryPageSub: {
+    fontSize: 13,
+    color: colors.muted,
+    fontWeight: "600",
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  summaryPageCard: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    ...Platform.select({
+      ios: { shadowColor: "#1A3A5C", shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+      android: { elevation: 2 },
+    }),
+  },
+  summaryPageSection: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.muted,
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    marginBottom: 6,
+  },
+  summaryPageRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    paddingVertical: 5,
+  },
+  summaryPageRowBorder: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E8EEF5",
+  },
+  summaryPageValue: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.text,
+    lineHeight: 20,
+  },
+
+  /* Service compact list */
+  serviceList: {
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    backgroundColor: colors.white,
+    overflow: "hidden",
+    maxHeight: 220,
+  },
+  serviceListRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E8EEF5",
+  },
+  serviceListRowLast: {
+    borderBottomWidth: 0,
+  },
+  serviceListRowSelected: {
+    backgroundColor: "#EEF6FF",
+  },
+  serviceListName: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  serviceListNameSelected: {
+    color: colors.primary,
+  },
+
+  /* Service chips */
+  serviceChipsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  serviceChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: colors.chipBg,
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
+    borderRadius: 999,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+  },
+  serviceChipText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.primary,
+  },
+  serviceChipRemove: {
+    marginLeft: 2,
+  },
 });
