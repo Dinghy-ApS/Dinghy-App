@@ -9,6 +9,7 @@ import ToastBanner from "../../shared/profile/ToastBanner";
 
 import { getProviderProfile, getProviderPayouts } from "../../../services/providersService";
 import { connectCreateAccount, connectGetAccountLink, connectGetAccountStatus } from "../../../services/stripeConnectService";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 const DKK = (n) =>
   typeof n === "number" && Number.isFinite(n)
@@ -157,12 +158,7 @@ export default function ProviderPayoutsScreen({ navigation }) {
   }, []);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter udbetalinger…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter udbetalinger…" />;
   }
 
   if (error) {

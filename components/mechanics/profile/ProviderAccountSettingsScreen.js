@@ -19,6 +19,7 @@ import DeleteAccountSection from "../../shared/profile/DeleteAccountSection";
 
 import { getProviderProfile } from "../../../services/providersService";
 import { logout } from "../../../services/authService";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 export default function ProviderAccountSettingsScreen({ navigation }) {
   const [email, setEmail] = useState(null);
@@ -105,12 +106,7 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
   }, [doLogout, loggingOut]);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter kontoinstillinger…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter kontoindstillinger…" />;
   }
 
   if (error) {

@@ -4,6 +4,7 @@ import { View, Text, ActivityIndicator, ScrollView, StyleSheet } from "react-nat
 import { Ionicons } from "@expo/vector-icons";
 import styles from "../../../styles/boatowners/profile/boatProfileStyles";
 import { supabase } from "../../../supabase";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 export default function OwnerPersonalDetailsScreen() {
   const [userData, setUserData] = useState(null);
@@ -75,11 +76,7 @@ export default function OwnerPersonalDetailsScreen() {
   }, []);
 
   if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#0B5FA5" />
-      </View>
-    );
+    return <ScreenLoader message="Henter dine oplysninger…" />;
   }
 
   if (!userData) {

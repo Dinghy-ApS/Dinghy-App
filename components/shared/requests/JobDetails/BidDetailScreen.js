@@ -16,6 +16,7 @@ import MechanicPortfolioSection from "./MechanicPortfolioSection";
 import { listProviderPortfolioPreview } from "../../../../services/providersService";
 import { notifyProvidersBidRejected } from "../../../../services/requestsService";
 import s from "../../../../styles/shared/requests/bidDetailStyles";
+import ScreenLoader from "../../ScreenLoader";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -572,12 +573,7 @@ export default function BidDetailScreen() {
   }, [jobId, bidId, busy, jobIsOpen, bidStatus, navigation]);
 
   if (loading) {
-    return (
-      <View style={s.center}>
-        <ActivityIndicator />
-        <Text style={s.centerText}>Henter bud…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter bud…" />;
   }
 
   if (!bid) {

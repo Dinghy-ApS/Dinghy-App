@@ -18,6 +18,7 @@ import MenuRow from "../../shared/profile/MenuRow";
 import DeleteAccountSection from "../../shared/profile/DeleteAccountSection";
 
 import { logout } from "../../../services/authService";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 export default function OwnerAccountSettingsScreen({ navigation }) {
   const [email, setEmail] = useState(null);
@@ -83,12 +84,7 @@ export default function OwnerAccountSettingsScreen({ navigation }) {
   }, [doLogout, loggingOut]);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter kontoindstillinger…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter kontoindstillinger…" />;
   }
 
   return (

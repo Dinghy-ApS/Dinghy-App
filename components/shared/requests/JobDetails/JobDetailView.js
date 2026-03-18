@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import RequestMediaCarousel from "../RequestMediaCarousel";
 import ProfileAvatar from "../ProfileAvatar";
 import styles from "../../../../styles/shared/requests/jobDetailStyles";
+import ScreenLoader from "../../ScreenLoader";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -569,12 +570,7 @@ export default function JobDetailView({
   }, [keyboardOpen, focusedBidInput, scrollBidSectionIntoView]);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter job…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter job…" />;
   }
 
   if (!job) {

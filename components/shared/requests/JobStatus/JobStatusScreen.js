@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert, ScrollView, StatusBar } from "react-native";
+import { View, Text, TouchableOpacity, Alert, ScrollView, StatusBar } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -7,6 +7,7 @@ import useJobStatusData from "./useJobStatusData";
 import styles from "../../../../styles/shared/requests/jobStatusStyles";
 
 import { normalizeServiceRequest, formatDateTimeDa, moneyOrNull, DKK } from "../../../../services/requestsService";
+import ScreenLoader from "../../ScreenLoader";
 
 /* ---------- helpers ---------- */
 
@@ -438,12 +439,7 @@ export default function JobStatusScreen() {
   ]);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter status…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter status…" />;
   }
 
   if (!jobRaw && !job) {

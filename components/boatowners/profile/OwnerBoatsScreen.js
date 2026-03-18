@@ -6,6 +6,7 @@ import { supabase } from "../../../supabase";
 import { listenBoats, deleteBoat } from "../../../services/boatsService";
 import BoatImage from "../../shared/boats/BoatImage";
 import styles, { colors } from "../../../styles/boatowners/profile/ownerBoatsStyles";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 function typeLabel(t) {
   const s = String(t || "").toLowerCase();
@@ -88,12 +89,7 @@ export default function OwnerBoatsScreen({ navigation }) {
   };
 
   if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-        <Text style={styles.muted}>Henter både…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter både…" />;
   }
 
   return (

@@ -203,6 +203,19 @@ Deno.serve(async (req) => {
       },
     });
 
+    // Tjek om telefonnummer allerede er i brug
+    const normalizedPhone = phone ? phone.replace(/[\s\-().]/g, "") : null;
+    if (normalizedPhone) {
+      const { data: existingPhone } = await supabaseAdmin
+        .from("profiles")
+        .select("id")
+        .eq("phone", normalizedPhone)
+        .maybeSingle();
+      if (existingPhone) {
+        return json(200, { ok: false, error: "Dette telefonnummer er allerede registreret. Log ind i stedet." });
+      }
+    }
+
     let existingUser = await findAuthUserByEmail(supabaseAdmin, email);
 
     if (!existingUser) {
@@ -229,6 +242,14 @@ Deno.serve(async (req) => {
         return json(200, {
           ok: false,
           error: "Denne e-mail bruges allerede af en anden kontotype.",
+        });
+      }
+
+      // E-mailen er allerede registreret og bekræftet — brugeren skal blot logge ind.
+      if (isEmailConfirmed(existingUser)) {
+        return json(200, {
+          ok: false,
+          error: "Denne e-mail er allerede registreret. Log ind i stedet.",
         });
       }
 

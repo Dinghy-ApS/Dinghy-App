@@ -15,6 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import styles from "../../../../styles/shared/boats/boatDetailStyles";
 import { getBoatById } from "../../../../services/boats";
 import BoatImage from "../BoatImage";
+import ScreenLoader from "../../ScreenLoader";
 
 /* ---------- helpers ---------- */
 function formatDateTimeDa(value) {
@@ -141,12 +142,7 @@ export default function BoatDetailsScreen() {
   const onBack = useCallback(() => navigation.goBack(), [navigation]);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter båd…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter båd…" />;
   }
 
   if (!boat) {

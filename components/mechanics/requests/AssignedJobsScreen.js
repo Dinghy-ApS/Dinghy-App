@@ -25,6 +25,7 @@ import {
   toFiniteOrNull,
   openMapsRoute,
 } from "../../../services/requestsService";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 /** Kategori labels (root id -> label) */
 const ROOT_LABELS = {
@@ -239,12 +240,7 @@ export default function AssignedJobsScreen({ navigation }) {
   }, []);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter mine opgaver…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter mine opgaver…" />;
   }
 
   return (

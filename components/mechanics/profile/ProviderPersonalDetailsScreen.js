@@ -5,6 +5,7 @@ import { supabase } from "../../../supabase";
 
 import styles from "../../../styles/mechanics/profile/providerPersonalDetailsStyles";
 import { getProviderProfile } from "../../../services/providersService";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 export default function ProviderPersonalDetailsScreen() {
   const [userData, setUserData] = useState(null);
@@ -107,11 +108,7 @@ export default function ProviderPersonalDetailsScreen() {
   }, [userData]);
 
   if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={styles._primary.color} />
-      </View>
-    );
+    return <ScreenLoader message="Henter dine oplysninger…" />;
   }
 
   if (!userData) {

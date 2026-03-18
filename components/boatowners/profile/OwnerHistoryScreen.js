@@ -14,6 +14,7 @@ import { useNavigation } from "@react-navigation/native";
 import { supabase } from "../../../supabase";
 import { listenOwnerRequestsSafe } from "../../../services/requestsService";
 import styles from "../../../styles/boatowners/profile/ownerHistoryStyles";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 /* ------- Helpers ------- */
 const DKK = (n) =>
@@ -200,11 +201,7 @@ export default function OwnerHistoryScreen() {
   );
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-      </View>
-    );
+    return <ScreenLoader message="Henter historik…" />;
   }
 
   if (items.length === 0) {

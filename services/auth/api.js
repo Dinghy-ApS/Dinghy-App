@@ -74,6 +74,15 @@ export async function signUpUser(email, password, fullName, role, phone) {
   if (!cleanEmail) throw new Error("Email mangler.");
   if (!password) throw new Error("Password mangler.");
 
+  // Tjek om telefonnummeret allerede er i brug (begge flows)
+  const normalizedPhone = String(phone || "").replace(/[\s\-().]/g, "") || null;
+  if (normalizedPhone) {
+    const { data: phoneUsed } = await supabase.rpc("phone_exists", { p_phone: normalizedPhone });
+    if (phoneUsed) {
+      throw new Error("Dette telefonnummer er allerede registreret. Log ind i stedet.");
+    }
+  }
+
   if (isProviderRole(cleanRole) && !requireProviderEmailVerification) {
     const providerData = await signUpProviderWithoutEmailVerification({
       email: cleanEmail,
@@ -102,6 +111,13 @@ export async function signUpUser(email, password, fullName, role, phone) {
   });
 
   throwIfError(error);
+
+  // Supabase returnerer en bruger med tom `identities`-array når e-mailen
+  // allerede er registreret (email confirmation flow). Ingen fejl kastes, men
+  // der sendes heller ingen bekræftelsesmail — vi håndterer det eksplicit.
+  if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    throw new Error("Denne e-mail er allerede registreret. Brug 'Glemt adgangskode' hvis du vil nulstille din adgangskode.");
+  }
 
   const userId = data?.user?.id || data?.session?.user?.id || null;
   const hasActiveSession = !!data?.session?.access_token;

@@ -5,6 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
 import { listenProviderJobs, setJobPortfolioVisibility } from "../../../services/providersService";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 const DKK = (n) =>
   typeof n === "number" && Number.isFinite(n)
@@ -125,12 +126,7 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
   );
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter færdige jobs…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter færdige jobs…" />;
   }
 
   if (error) {

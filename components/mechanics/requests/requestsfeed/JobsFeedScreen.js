@@ -42,6 +42,7 @@ import {
 import { getProviderProfile } from "../../../../services/providersService";
 import { connectCreateAccount, connectGetAccountLink, connectGetAccountStatus } from "../../../../services/stripeConnectService";
 import * as WebBrowser from "expo-web-browser";
+import ScreenLoader from "../../../shared/ScreenLoader";
 
 /** Kategori labels (root id -> label) */
 const ROOT_LABELS = {
@@ -662,12 +663,7 @@ export default function JobsFeedScreen({ navigation }) {
   }, [filters]);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter jobs…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter jobs…" />;
   }
 
   const showStripeBanner = provider?.chargesEnabled === false;

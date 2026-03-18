@@ -21,6 +21,7 @@ import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
 import MenuRow from "../../shared/profile/MenuRow";
 import ToastBanner from "../../shared/profile/ToastBanner";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 import {
   getProviderProfile,
@@ -471,12 +472,7 @@ export default function ProviderProfileScreen({ navigation }) {
   // -------------------------------
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter profil…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter profil…" />;
   }
 
   if (error) {

@@ -7,6 +7,7 @@ import { useNavigation } from "@react-navigation/native";
 
 import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
 import { useFinishJob } from "./FinishJobContext";
+import ScreenLoader from "../../../shared/ScreenLoader";
 
 function StepCard({ icon, title, subtitle, done, onPress, optional = false }) {
   return (
@@ -70,12 +71,7 @@ export default function FinishJobOverviewScreen() {
   }, [notesDone, materialsDone, mediaDone]);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Forbereder afslutning…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Forbereder afslutning…" />;
   }
 
   if (!jobRaw) {

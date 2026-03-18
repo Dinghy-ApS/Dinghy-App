@@ -10,6 +10,7 @@ import ToastBanner from "../../shared/profile/ToastBanner";
 
 import { supabase } from "../../../supabase";
 import { getProviderProfile, saveProviderProfile } from "../../../services/providersService";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 export default function ProviderIdentityScreen() {
   const [uid, setUid] = useState(null);
@@ -109,12 +110,7 @@ export default function ProviderIdentityScreen() {
   }, [uid, mitIdLogin, claims]);
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter identitet…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter identitet…" />;
   }
 
   if (error) {

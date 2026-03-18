@@ -5,6 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
 import { listenProviderReviews } from "../../../services/providersService";
+import ScreenLoader from "../../shared/ScreenLoader";
 
 function Stars({ rating = 0 }) {
   const r = Math.max(0, Math.min(5, Number(rating) || 0));
@@ -108,12 +109,7 @@ export default function ProviderReviewsScreen() {
   ];
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator />
-        <Text style={styles.loaderText}>Henter anmeldelser…</Text>
-      </View>
-    );
+    return <ScreenLoader message="Henter anmeldelser…" />;
   }
 
   if (error) {
