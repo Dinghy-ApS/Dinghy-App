@@ -169,21 +169,32 @@ export default StyleSheet.create({
 
   empty: {
     flex: 1,
-    padding: 24,
+    padding: 32,
     alignItems: "center",
     justifyContent: "center",
+  },
+  emptyIconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(15, 23, 42, 0.05)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: "900",
     color: C.text,
-    marginBottom: 6,
+    marginBottom: 8,
+    textAlign: "center",
   },
   emptySub: {
     textAlign: "center",
     color: C.muted,
     lineHeight: 20,
-    fontWeight: "700",
+    fontWeight: "500",
+    maxWidth: 280,
   },
 
   /* ---------- Conversation row ---------- */
@@ -307,8 +318,17 @@ export default StyleSheet.create({
     fontSize: 11,
   },
 
+  rowService: {
+    marginTop: 2,
+    fontSize: 11,
+    fontWeight: "700",
+    color: C.primary,
+    opacity: 0.75,
+    letterSpacing: 0.1,
+  },
+
   rowSub: {
-    marginTop: 4,
+    marginTop: 3,
     fontSize: 13,
     color: C.sub,
     fontWeight: "700",

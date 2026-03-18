@@ -2,7 +2,7 @@
 import * as Linking from "expo-linking";
 
 export const linking = {
-  prefixes: [Linking.createURL("/"), "harborhub://", "https://www.harborhub.me"],
+  prefixes: [Linking.createURL("/"), "harborhub://", "https://www.dinghy.dk"],
   config: {
     screens: {
       NewPassword: "auth/reset",

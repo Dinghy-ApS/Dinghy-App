@@ -64,8 +64,11 @@ export async function resolveRequestImageUri(value, { force = false, ttlSeconds 
 
   const p = (async () => {
     try {
+      // Request a resized version (max 800px wide, 75% quality) from Supabase's CDN transform
+      const transform = { width: 800, quality: 75 };
+
       if (REQUESTS_BUCKET_IS_PUBLIC) {
-        const { data } = supabase.storage.from(BUCKET).getPublicUrl(normalized);
+        const { data } = supabase.storage.from(BUCKET).getPublicUrl(normalized, { transform });
         const url = data?.publicUrl || null;
 
         if (url) {
@@ -78,8 +81,8 @@ export async function resolveRequestImageUri(value, { force = false, ttlSeconds 
         return url;
       }
 
-      // private bucket => signed url
-      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(normalized, ttlSeconds);
+      // private bucket => signed url med transform
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(normalized, ttlSeconds, { transform });
 
       if (error) {
         // ✅ NO SPAM: Object not found skal ALDRIG logges

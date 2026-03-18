@@ -130,6 +130,55 @@ export default StyleSheet.create({
     backgroundColor: "#E5E7EB",
   },
 
+  /* Header subtitle */
+  headerSub: {
+    fontSize: 11,
+    fontWeight: "500",
+    color: colors.muted,
+    marginTop: 1,
+  },
+
+  /* Typing indicator bubble */
+  typingBubble: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginTop: 2,
+  },
+  typingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  typingText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+
+  /* Suggestion chips */
+  suggestionsWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+  },
+  suggestionsContent: {
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  suggestionChip: {
+    backgroundColor: "#EEF6FF",
+    borderWidth: 1,
+    borderColor: "#D7E9FF",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  suggestionChipText: {
+    color: colors.primary,
+    fontWeight: "700",
+    fontSize: 13,
+  },
+
   /* Utilities */
   pressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
   disabled: { opacity: 0.6 },

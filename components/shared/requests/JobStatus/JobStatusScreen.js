@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import useJobStatusData from "./useJobStatusData";
 import styles from "../../../../styles/shared/requests/jobStatusStyles";
 
-import { normalizeServiceRequest, formatDateTimeDa, moneyOrNull, DKK } from "../../../../services/requestsService";
+import { normalizeServiceRequest, formatDateTimeDa, formatRelativeTimeDa, moneyOrNull, DKK } from "../../../../services/requestsService";
 import ScreenLoader from "../../ScreenLoader";
 
 /* ---------- helpers ---------- */
@@ -160,7 +160,7 @@ export default function JobStatusScreen() {
   const isCompleted = useMemo(() => ["completed", "paid", "reviewed"].includes(statusSlug), [statusSlug]);
 
   const title = job?.service_name || job?.title || "Opgave";
-  const createdLabel = pickTsLabel(jobRaw?.created_at ?? job?.created_at);
+  const createdLabel = formatRelativeTimeDa(jobRaw?.created_at ?? job?.created_at);
 
   const acceptedPrice = moneyOrNull(jobRaw?.accepted_price ?? job?.accepted_price);
   const budget = moneyOrNull(jobRaw?.budget ?? job?.budget);
@@ -472,14 +472,22 @@ export default function JobStatusScreen() {
 
       <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.cardTop}>
-          <Text style={styles.title} numberOfLines={2}>
-            {title}
-          </Text>
-          {!!createdLabel && <Text style={styles.subtle}>Oprettet: {createdLabel}</Text>}
+          <View style={styles.cardTopRow}>
+            <View style={styles.cardTopIcon}>
+              <Ionicons name="clipboard-outline" size={20} color="#0A84FF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title} numberOfLines={2}>{title}</Text>
+              {!!createdLabel && (
+                <Text style={styles.subtle}>Oprettet for {createdLabel}</Text>
+              )}
+            </View>
+          </View>
+          <View style={styles.cardTopDivider} />
           <Text style={styles.progressText}>
             {viewAs === "provider"
               ? "Følg opgaven fra budfase til betaling og anmeldelse."
-              : "Følg din opgave fra “Åben” til “Betalt” og “Anmeldt”."}
+              : "Opgaven bevæger sig automatisk fremad, når du og mekanikeren handler."}
           </Text>
         </View>
 

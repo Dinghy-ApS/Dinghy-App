@@ -119,8 +119,8 @@ export default function ProviderPayoutsScreen({ navigation }) {
       }
       await connectCreateAccount();
 
-      const return_url = "https://www.harborhub.me/";
-      const refresh_url = "https://www.harborhub.me/";
+      const return_url = "https://www.dinghy.dk/";
+      const refresh_url = "https://www.dinghy.dk/";
       const { url } = await connectGetAccountLink({ return_url, refresh_url });
       if (!url) throw new Error("Manglede onboarding URL.");
 

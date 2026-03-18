@@ -26,6 +26,8 @@ import { updateServiceRequestAsOwner } from "../../../services/requestsService";
 import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 
 import RequestImage from "../../shared/requests/RequestImage";
+import AppAlert from "../../shared/AppAlert";
+import useAppAlert from "../../../hooks/useAppAlert";
 import styles, { colors } from "../../../styles/boatowners/requests/editRequestStyles";
 
 /* -----------------------------
@@ -232,6 +234,28 @@ function buildSelectedServicesFromRequest(request, availableLeaves = []) {
   return selected;
 }
 
+function compactAddressLabel(raw) {
+  const parts = String(raw || "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (!parts.length) return raw || "";
+
+  const unique = [];
+  const seen = new Set();
+  for (const p of parts) {
+    const key = p.toLowerCase();
+    if (!seen.has(key)) { seen.add(key); unique.push(p); }
+  }
+
+  const street = unique[0] || "";
+  const rest = unique.slice(1);
+  const postalIdx = rest.findIndex((p) => /^\d{4}/.test(p));
+  const postalCity = postalIdx >= 0 ? rest.slice(postalIdx, postalIdx + 2).join(" ") : "";
+  if (street && postalCity) return `${street}, ${postalCity}`;
+  return unique.slice(0, 3).join(", ");
+}
+
 function SectionHeader({ icon, title, open, onPress, subtitle }) {
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.9} style={styles.sectionHead}>
@@ -259,6 +283,7 @@ function SectionHeader({ icon, title, open, onPress, subtitle }) {
 
 export default function EditRequestScreen({ navigation, route }) {
   const jobId = route?.params?.jobId;
+  const { alertProps, showAlert, showConfirm } = useAppAlert();
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -268,6 +293,7 @@ export default function EditRequestScreen({ navigation, route }) {
 
   // sektion state
   const [openKey, setOpenKey] = useState(null);
+  const [boatSelectorOpen, setBoatSelectorOpen] = useState(false);
 
   // data
   const [boats, setBoats] = useState([]);
@@ -299,10 +325,12 @@ export default function EditRequestScreen({ navigation, route }) {
 
   const [picked, setPicked] = useState(null); // { lat, lng, label }
   const [address, setAddress] = useState("");
+  const [addressInputFocused, setAddressInputFocused] = useState(false);
   const [addressSuggestions, setAddressSuggestions] = useState([]);
   const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
   const [addressSuggestError, setAddressSuggestError] = useState("");
   const [resolvingAddress, setResolvingAddress] = useState(false);
+  const addressInputRef = useRef(null);
   const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
   const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
 
@@ -324,7 +352,7 @@ export default function EditRequestScreen({ navigation, route }) {
       addressSuggestReqRef.current += 1;
       suppressAddressSuggestRef.current = true;
       setPicked({ lat, lng, label });
-      setAddress(label);
+      setAddress(compactAddressLabel(label) || label);
       setAddressSuggestions([]);
       setAddressSuggestError("");
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
@@ -463,7 +491,7 @@ export default function EditRequestScreen({ navigation, route }) {
           addressSuggestReqRef.current += 1;
           suppressAddressSuggestRef.current = true;
           setPicked({ lat, lng, label });
-          setAddress(label);
+          setAddress(compactAddressLabel(label) || label);
           setAddressSuggestions([]);
           setAddressSuggestError("");
         }
@@ -503,13 +531,16 @@ export default function EditRequestScreen({ navigation, route }) {
     const lng = toFiniteOrNull(suggestion?.lng);
     if (lat == null || lng == null) return false;
 
-    const label = String(suggestion?.label || "").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    const rawLabel = String(suggestion?.label || "").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    const label = rawLabel;
+    const displayLabel = compactAddressLabel(rawLabel) || rawLabel;
     addressSuggestReqRef.current += 1;
     suppressAddressSuggestRef.current = true;
-    setAddress(label);
+    setAddress(displayLabel);
     setPicked({ lat, lng, label });
     setAddressSuggestions([]);
     setAddressSuggestError("");
+    addressInputRef.current?.blur();
     return true;
   }, []);
 
@@ -574,7 +605,7 @@ export default function EditRequestScreen({ navigation, route }) {
 
   const geocodeAddress = useCallback(async () => {
     const query = String(address || "").trim();
-    if (!query) return Alert.alert("Adresse mangler", "Skriv en adresse.");
+    if (!query) return showAlert("Adresse mangler", "Skriv en adresse her, eller vælg på kortet.", { type: "warning" });
 
     const queryLower = query.toLowerCase();
     const exact = addressSuggestions.find((suggestion) => {
@@ -586,25 +617,22 @@ export default function EditRequestScreen({ navigation, route }) {
     setResolvingAddress(true);
     try {
       if (exact && applyAddressSuggestion(exact)) {
-        Alert.alert("OK", "Placering sat ud fra adressen.");
         return;
       }
 
       const best = await searchAddressSuggestions(query, { limit: 1, preferDenmark: true });
       if (best[0] && applyAddressSuggestion(best[0])) {
-        Alert.alert("OK", "Placering sat ud fra adressen.");
         return;
       }
 
       const res = await Location.geocodeAsync(query);
       if (!res?.length) {
-        return Alert.alert("Ikke fundet", "Kunne ikke finde adressen. Vælg på kortet i stedet.");
+        return showAlert("Ikke fundet", "Kunne ikke finde adressen. Vælg placeringen direkte på kortet.", { type: "warning" });
       }
       const { latitude, longitude } = res[0];
       applyAddressSuggestion({ lat: latitude, lng: longitude, label: query });
-      Alert.alert("OK", "Placering sat ud fra adressen.");
     } catch {
-      Alert.alert("Fejl", "Kunne ikke slå adressen op. Vælg på kortet.");
+      showAlert("Fejl", "Kunne ikke slå adressen op. Vælg på kortet.", { type: "danger" });
     } finally {
       setResolvingAddress(false);
     }
@@ -654,7 +682,7 @@ export default function EditRequestScreen({ navigation, route }) {
   const pickMediaFromLibrary = useCallback(async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til dine billeder/videoer");
+      showAlert("Tilladelse kræves", "Du skal give adgang til dine billeder og videoer i indstillinger.", { type: "warning" });
       return;
     }
 
@@ -684,7 +712,7 @@ export default function EditRequestScreen({ navigation, route }) {
   const takePhoto = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet");
+      showAlert("Tilladelse kræves", "Giv adgang til kameraet i indstillinger.", { type: "warning" });
       return;
     }
 
@@ -701,7 +729,7 @@ export default function EditRequestScreen({ navigation, route }) {
   const takeVideo = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet");
+      showAlert("Tilladelse kræves", "Giv adgang til kameraet i indstillinger.", { type: "warning" });
       return;
     }
 
@@ -745,7 +773,7 @@ export default function EditRequestScreen({ navigation, route }) {
     const today = startOfDay(new Date());
     if (next.getTime() < today.getTime()) {
       setDate(today);
-      Alert.alert("Ugyldig dato", "Du kan ikke vælge en dato der er gået. Vælg i dag eller en fremtidig dato.");
+      showAlert("Ugyldig dato", "Du kan ikke vælge en dato der er gået. Vælg i dag eller en fremtidig dato.", { type: "warning" });
       return;
     }
 
@@ -761,12 +789,12 @@ export default function EditRequestScreen({ navigation, route }) {
   const onSave = useCallback(async () => {
     if (!jobId || !ownerId) return;
     if (!canSave) {
-      Alert.alert("Manglende info", "Tjek at placering, service og båd er udfyldt.");
+      showAlert("Manglende info", "Tjek at placering, service og båd er udfyldt.", { type: "warning" });
       return;
     }
 
     if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
-      Alert.alert("Manglende info", "Angiv hvor langt du maksimalt afleverer båden.");
+      showAlert("Manglende info", "Angiv hvor langt du maksimalt vil aflevere båden.", { type: "warning" });
       return;
     }
 
@@ -774,7 +802,7 @@ export default function EditRequestScreen({ navigation, route }) {
       setSubmitting(true);
 
       if (selectedOption !== "Fleksibel" && isPastDay(date)) {
-        Alert.alert("Ugyldig dato", "Du kan ikke gemme en dato der er gået. Vælg i dag eller en fremtidig dato.");
+        showAlert("Ugyldig dato", "Vælg en dato i dag eller fremover under Deadline.", { type: "warning" });
         return;
       }
 
@@ -855,7 +883,7 @@ export default function EditRequestScreen({ navigation, route }) {
       });
     } catch (e) {
       console.error("EditRequest save fejl:", e);
-      Alert.alert("Fejl", e?.message || "Kunne ikke gemme ændringer.");
+      showAlert("Kunne ikke gemme", e?.message || "Noget gik galt. Prøv igen.", { type: "danger" });
     } finally {
       setSubmitting(false);
     }
@@ -890,7 +918,7 @@ export default function EditRequestScreen({ navigation, route }) {
   }
 
   const boatName = boats.find((b) => String(b.id) === String(boatId))?.name || "—";
-  const locLabel = picked?.label || "—";
+  const locLabel = picked?.label ? compactAddressLabel(picked.label) : "—";
   const serviceLabel = selectedServiceNames.join(", ") || "—";
   const transportLabel =
     transportMode === TRANSPORT_OWNER_DELIVERS
@@ -918,12 +946,10 @@ export default function EditRequestScreen({ navigation, route }) {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.infoCard}>
-          <View style={styles.infoRow}>
-            <Ionicons name="information-circle-outline" size={18} color={styles._iconPrimary.color} />
-            <Text style={styles.infoText}>
-              Du kan redigere din opgave indtil en mekaniker er valgt.
-            </Text>
-          </View>
+          <Ionicons name="information-circle-outline" size={20} color="#2563EB" />
+          <Text style={styles.infoText}>
+            Du kan redigere din opgave, indtil en mekaniker er valgt.
+          </Text>
         </View>
 
         {/* Titel */}
@@ -963,80 +989,72 @@ export default function EditRequestScreen({ navigation, route }) {
           />
           {openKey === "loc" ? (
             <View style={styles.cardBody}>
-                <Text style={styles.label}>Adresse</Text>
-                <View style={styles.inputWrap}>
+              <View style={styles.addressInputWrap}>
+                <View style={styles.addressInputRow}>
                   <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
                   <TextInput
+                    ref={addressInputRef}
                     value={address}
                     onChangeText={onChangeAddress}
                     placeholder="Fx Svanemøllehavnen, København"
                     style={styles.input}
+                    returnKeyType="done"
+                    autoCorrect={false}
+                    autoCapitalize="none"
+                    selection={!addressInputFocused && picked ? { start: 0, end: 0 } : undefined}
+                    onFocus={() => setAddressInputFocused(true)}
+                    onBlur={() => setAddressInputFocused(false)}
                   />
                 </View>
-
-                {addressSuggestLoading ? (
-                  <View style={styles.suggestStatusRow}>
-                    <ActivityIndicator size="small" color={colors.primary} />
-                    <Text style={styles.suggestStatusText}>Henter adresseforslag…</Text>
-                  </View>
-                ) : null}
-
-                {!!addressSuggestError ? <Text style={styles.suggestStatusErrorText}>{addressSuggestError}</Text> : null}
-
-                {!!addressSuggestions.length ? (
-                  <View style={styles.suggestionsList}>
-                    {addressSuggestions.map((item, index) => (
-                      <TouchableOpacity
-                        key={item.id || `${item.label}-${index}`}
-                        onPress={() => applyAddressSuggestion(item)}
-                        activeOpacity={0.9}
-                        style={[styles.suggestionRow, index === addressSuggestions.length - 1 && styles.suggestionRowLast]}
-                      >
-                        <Ionicons name="location-outline" size={18} color={colors.primary} />
-                        <View style={styles.suggestionTextWrap}>
-                          <Text style={styles.suggestionTitle} numberOfLines={1}>
-                            {item.shortLabel || item.label}
-                          </Text>
-                          {item.secondaryLabel ? (
-                            <Text style={styles.suggestionSub} numberOfLines={1}>
-                              {item.secondaryLabel}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ) : null}
-
-                <View style={styles.row2}>
-                  <TouchableOpacity
-                    onPress={geocodeAddress}
-                    style={[styles.btn, styles.btnOutline, resolvingAddress && styles.btnDisabled]}
-                    activeOpacity={0.9}
-                    disabled={resolvingAddress}
-                  >
-                    <View style={styles.btnRow}>
-                      <Ionicons name="pin-outline" size={18} color={styles._iconPrimary.color} />
-                      <Text style={styles.btnOutlineText}>{resolvingAddress ? "Søger..." : "Brug adressen"}</Text>
-                    </View>
-                  </TouchableOpacity>
-
-                <TouchableOpacity onPress={openMap} style={[styles.btn, styles.btnPrimary]} activeOpacity={0.9}>
-                  <View style={styles.btnRow}>
-                    <Ionicons name="map-outline" size={18} color={styles._iconOnPrimary.color} />
-                    <Text style={styles.btnPrimaryText}>{picked ? "Redigér på kort" : "Vælg på kort"}</Text>
-                  </View>
-                </TouchableOpacity>
               </View>
+              <Text style={styles.addressHintText}>
+                Skriv adresse, og eller vælg placering direkte på kortet.
+              </Text>
 
-              {picked?.label ? (
-                <View style={styles.pickedRow}>
-                  <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
-                  <Text style={styles.pickedText} numberOfLines={2}>
-                    Valgt: {picked.label}
-                  </Text>
+              {addressSuggestLoading ? (
+                <View style={styles.addressSuggestStateRow}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.addressSuggestStateText}>Søger adresser…</Text>
                 </View>
               ) : null}
+
+              {!!addressSuggestError ? (
+                <Text style={styles.addressSuggestErrorText}>{addressSuggestError}</Text>
+              ) : null}
+
+              {addressSuggestions.length > 0 ? (
+                <View style={styles.addressSuggestionsList}>
+                  {addressSuggestions.map((item, idx) => (
+                    <TouchableOpacity
+                      key={item.id || `${item.label}-${idx}`}
+                      style={[styles.addressSuggestionRow, idx === addressSuggestions.length - 1 && styles.addressSuggestionRowLast]}
+                      activeOpacity={0.9}
+                      onPress={() => applyAddressSuggestion(item)}
+                    >
+                      <View style={styles.addressSuggestionIconWrap}>
+                        <Ionicons name="location-outline" size={15} color={styles._iconPrimary.color} />
+                      </View>
+                      <View style={styles.addressSuggestionTextWrap}>
+                        <Text style={styles.addressSuggestionTitle} numberOfLines={1}>
+                          {item.shortLabel || item.label}
+                        </Text>
+                        {item.secondaryLabel ? (
+                          <Text style={styles.addressSuggestionSubtitle} numberOfLines={1}>
+                            {item.secondaryLabel}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
+
+              <TouchableOpacity onPress={openMap} style={[styles.btn, styles.btnPrimary]} activeOpacity={0.9}>
+                <View style={styles.btnRow}>
+                  <Ionicons name="map-outline" size={18} color={styles._iconOnPrimary.color} />
+                  <Text style={styles.btnPrimaryText}>{picked ? "Redigér på kort" : "Vælg på kort"}</Text>
+                </View>
+              </TouchableOpacity>
             </View>
           ) : null}
         </View>
@@ -1208,28 +1226,49 @@ export default function EditRequestScreen({ navigation, route }) {
           />
           {openKey === "boat" ? (
             <View style={styles.cardBody}>
-              <View style={styles.grid}>
-                {boats.map((b) => {
-                  const active = String(boatId) === String(b.id);
-                  return (
-                    <TouchableOpacity
-                      key={b.id}
-                      onPress={() => setBoatId(b.id)}
-                      activeOpacity={0.9}
-                      style={[styles.pill, active && styles.pillActive]}
-                    >
-                      <Ionicons
-                        name={active ? "boat" : "boat-outline"}
-                        size={16}
-                        color={active ? styles._iconOnPrimary.color : styles._iconPrimary.color}
-                      />
-                      <Text style={[styles.pillText, active && styles.pillTextActive]} numberOfLines={1}>
-                        {b.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+              <TouchableOpacity
+                style={styles.boatSelectedRow}
+                onPress={() => setBoatSelectorOpen((o) => !o)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="boat" size={18} color={styles._iconPrimary.color} />
+                <Text style={styles.boatSelectedName} numberOfLines={1}>
+                  {boats.find((b) => String(b.id) === String(boatId))?.name || "Vælg båd"}
+                </Text>
+                <Ionicons
+                  name={boatSelectorOpen ? "chevron-up" : "chevron-down"}
+                  size={16}
+                  color={styles._iconMuted.color}
+                />
+              </TouchableOpacity>
+
+              {boatSelectorOpen && (
+                <View style={styles.boatDropdown}>
+                  {boats.map((b, idx) => {
+                    const active = String(boatId) === String(b.id);
+                    return (
+                      <TouchableOpacity
+                        key={b.id}
+                        style={[styles.boatDropdownRow, idx < boats.length - 1 && styles.boatDropdownRowBorder]}
+                        onPress={() => { setBoatId(b.id); setBoatSelectorOpen(false); }}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons
+                          name={active ? "boat" : "boat-outline"}
+                          size={16}
+                          color={active ? styles._iconPrimary.color : styles._iconMuted.color}
+                        />
+                        <Text style={[styles.boatDropdownText, active && styles.boatDropdownTextActive]}>
+                          {b.name}
+                        </Text>
+                        {active && (
+                          <Ionicons name="checkmark" size={16} color={styles._iconPrimary.color} />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </View>
           ) : null}
         </View>
@@ -1472,7 +1511,7 @@ export default function EditRequestScreen({ navigation, route }) {
       {/* Sticky Save */}
       <View style={styles.bottomBar}>
         <View style={styles.bottomLeft}>
-          <Text style={styles.bottomTitle}>Klar?</Text>
+          <Text style={styles.bottomTitle}>Opgave</Text>
           <Text style={styles.bottomSub} numberOfLines={1}>
             {bottomSummary}
           </Text>
@@ -1490,6 +1529,8 @@ export default function EditRequestScreen({ navigation, route }) {
           </View>
         </TouchableOpacity>
       </View>
+
+      <AppAlert {...alertProps} />
     </KeyboardAvoidingView>
   );
 }

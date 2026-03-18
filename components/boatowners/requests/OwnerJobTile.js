@@ -95,7 +95,9 @@ export default function OwnerJobTile({
         </Text>
       )}
 
-      <Text style={styles.tilePrice}>{priceLabel}</Text>
+      {!!priceLabel && priceLabel !== "—" && (
+        <Text style={styles.tilePrice}>{priceLabel}</Text>
+      )}
 
       {/* ✅ Actions (kun relevante handlinger i I gang) */}
       {tab !== "open" ? (

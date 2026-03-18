@@ -123,7 +123,7 @@ export async function searchAddressSuggestions(
   const res = await fetch(url, {
     headers: {
       Accept: "application/json",
-      "User-Agent": "Dinghy/1.0 (support@harborhub.me)",
+      "User-Agent": "Dinghy/1.0 (support@dinghy.dk)",
     },
   });
 

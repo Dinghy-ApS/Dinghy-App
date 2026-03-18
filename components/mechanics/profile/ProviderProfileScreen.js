@@ -36,11 +36,11 @@ import { connectGetAccountStatus } from "../../../services/stripeConnectService"
 WebBrowser.maybeCompleteAuthSession();
 
 /* Links */
-const SUPPORT_URL = "https://www.harborhub.me/kontakt.html";
-const PRIVACY_URL = "https://www.harborhub.me/privacy.html";
-const TERMS_URL = "https://www.harborhub.me/terms.html";
-const LEGAL_URL = "https://www.harborhub.me/juridisk.html";
-const SUPPORT_EMAIL = "support@harborhub.me";
+const SUPPORT_URL = "https://www.dinghy.dk/kontakt.html";
+const PRIVACY_URL = "https://www.dinghy.dk/privacy.html";
+const TERMS_URL = "https://www.dinghy.dk/terms.html";
+const LEGAL_URL = "https://www.dinghy.dk/juridisk.html";
+const SUPPORT_EMAIL = "support@dinghy.dk";
 
 /* Helpers */
 const DKK = (n) =>

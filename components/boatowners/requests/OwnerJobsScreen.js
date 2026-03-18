@@ -136,22 +136,57 @@ function deadlineLabel(job) {
   return String(t).toLowerCase().includes("før") ? `Senest ${dateStr}` : dateStr;
 }
 
+function compactAddress(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const parts = raw.split(",").map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return raw;
+
+  const first = parts[0] || "";
+  const second = parts[1] || "";
+  const street = /\d/.test(first) ? first : /^\d+[A-Za-z]?$/.test(second) ? `${first} ${second}`.trim() : first;
+
+  let postalCity = "";
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (/^\d{3,5}\s+.+/.test(p)) { postalCity = p; break; }
+    if (/^\d{3,5}$/.test(p)) {
+      const next = parts[i + 1] || "";
+      postalCity = next && !/^\d+$/.test(next) && !/^region\b/i.test(next) ? `${p} ${next}` : p;
+      break;
+    }
+  }
+
+  let country = "";
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (!p || /^\d/.test(p) || /^region\b/i.test(p)) continue;
+    country = p;
+    break;
+  }
+
+  const out = [];
+  const pushUnique = (v) => { const s = String(v || "").trim(); if (s && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s); };
+  pushUnique(street);
+  pushUnique(postalCity);
+  pushUnique(country);
+  return out.join(", ") || raw;
+}
+
 function getLocationLabel(job) {
   const raw = job?.location ?? null;
   if (!raw) return "";
 
-  if (typeof raw === "object" && raw?.label) return String(raw.label);
-
-  if (typeof raw === "string") {
+  let label = "";
+  if (typeof raw === "object" && raw?.label) label = String(raw.label);
+  else if (typeof raw === "string") {
     try {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && parsed.label) return String(parsed.label);
-    } catch {
-      // ignore
-    }
+      if (parsed?.label) label = String(parsed.label);
+    } catch { label = raw; }
   }
 
-  return "";
+  return compactAddress(label);
 }
 
 export default function OwnerJobsScreen() {

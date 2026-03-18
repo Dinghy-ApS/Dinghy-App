@@ -218,7 +218,7 @@ export async function sendPasswordReset(email) {
   if (!cleanEmail) throw new Error("Email mangler.");
 
   const extra = Constants.expoConfig?.extra ?? {};
-  const webBase = extra.AUTH_WEB_BASE ?? "https://www.harborhub.me";
+  const webBase = extra.AUTH_WEB_BASE ?? "https://www.dinghy.dk";
 
   // ✅ Mail-link åbner ALTID en HTTPS side (fungerer på mobil + desktop)
   const redirectTo = `${webBase}/auth/reset`;

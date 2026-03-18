@@ -828,11 +828,9 @@ export default function JobDetailView({
         <View style={styles.sheet}>
           {!!flash && (
             <View style={styles.flash}>
-              <Ionicons
-                name="checkmark-circle-outline"
-                size={18}
-                color={styles._iconSuccess?.color ?? "#16A34A"}
-              />
+              <View style={styles.flashIconWrap}>
+                <Ionicons name="checkmark-circle" size={20} color="#16A34A" />
+              </View>
               <Text style={styles.flashText}>{flash}</Text>
             </View>
           )}
@@ -843,11 +841,6 @@ export default function JobDetailView({
                 {title}
               </Text>
               {!!createdLabel && <Text style={styles.created}>Oprettet {createdLabel}</Text>}
-              {!!compactLocationLabel && (
-                <Text style={styles.subtle} numberOfLines={2}>
-                  {compactLocationLabel}
-                </Text>
-              )}
             </View>
 
             <StatusPill status={P?.status || job.status} />
@@ -862,7 +855,7 @@ export default function JobDetailView({
                     <Ionicons name="cash-outline" size={18} color={styles._iconPrimary.color} />
                   </View>
                   <Text style={styles.factLabel}>Aftalt pris</Text>
-                  <Text style={styles.factValue}>{priceLabel}</Text>
+                  <Text style={[styles.factValue, styles.factValueMulti]}>{priceLabel}</Text>
                 </View>
                 <View style={styles.factDivider} />
               </>
@@ -888,61 +881,6 @@ export default function JobDetailView({
               <Text style={[styles.factValue, styles.factValueMulti]} numberOfLines={2}>
                 {compactTypeLabelValue}
               </Text>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
-          <View style={styles.section}>
-            <View style={styles.sectionTitleRow}>
-              <Ionicons name="swap-horizontal-outline" size={18} color={styles._iconMuted.color} />
-              <Text style={styles.sectionTitle}>Transport</Text>
-            </View>
-
-            <View style={styles.transportCard}>
-              <View
-                style={[
-                  styles.transportModePill,
-                  ownerDeliversBoat ? styles.transportModePillOwnerDelivers : styles.transportModePillMechanicComes,
-                ]}
-              >
-                <Ionicons
-                  name={ownerDeliversBoat ? "car-outline" : "home-outline"}
-                  size={14}
-                  color={styles._iconPrimary?.color || "#0A84FF"}
-                />
-                <Text
-                  style={[
-                    styles.transportModePillText,
-                    ownerDeliversBoat
-                      ? styles.transportModePillTextOwnerDelivers
-                      : styles.transportModePillTextMechanicComes,
-                  ]}
-                >
-                  {ownerDeliversBoat ? "Bådejer afleverer båden" : "Mekaniker kommer til båden"}
-                </Text>
-              </View>
-
-              {ownerDeliversBoat ? (
-                <>
-                  <Text style={styles.transportHintText}>
-                    {Number.isFinite(Number(ownerDeliveryDistanceKm))
-                      ? `Bådejeren afleverer max ${Math.round(ownerDeliveryDistanceKm)} km fra bådens lokation.`
-                      : "Bådejeren afleverer efter aftale med mekanikeren."}
-                  </Text>
-
-                  {isProviderView ? (
-                    <Text style={styles.transportHintText}>
-                      {selectedBidDeliverySummary
-                        ? `Valgt afleveringssted: ${selectedBidDeliverySummary}`
-                        : "Vælg afleveringssted på kortet før du sender dit bud."}
-                    </Text>
-                  ) : null}
-                </>
-              ) : (
-                <Text style={styles.transportHintText}>
-                  Mekanikeren kører til bådens lokation for at udføre opgaven.
-                </Text>
-              )}
             </View>
           </View>
 
@@ -1020,10 +958,23 @@ export default function JobDetailView({
               <View style={styles.section}>
                 <View style={styles.sectionTitleRow}>
                   <Ionicons name="location-outline" size={18} color={styles._iconMuted.color} />
-                  <Text style={styles.sectionTitle}>Her skal du være</Text>
+                  <Text style={styles.sectionTitle}>Placering</Text>
                 </View>
 
                 {!!compactLocationLabel && <Text style={styles.sectionText}>{compactLocationLabel}</Text>}
+
+                <View style={styles.transportInlineRow}>
+                  <Ionicons
+                    name={ownerDeliversBoat ? "car-outline" : "home-outline"}
+                    size={14}
+                    color={styles._iconMuted?.color || "#8A9BAD"}
+                  />
+                  <Text style={styles.transportInlineText}>
+                    {ownerDeliversBoat
+                      ? `Bådejer afleverer${Number.isFinite(Number(ownerDeliveryDistanceKm)) ? ` · max ${Math.round(ownerDeliveryDistanceKm)} km` : ""}`
+                      : "Mekaniker kommer til båden"}
+                  </Text>
+                </View>
 
                 <View style={styles.mapCard}>
                   <MapView

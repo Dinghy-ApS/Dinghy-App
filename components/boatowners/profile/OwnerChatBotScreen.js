@@ -1,4 +1,4 @@
-// components/boatowners/OwnerChatBotScreen.js
+// components/boatowners/profile/OwnerChatBotScreen.js
 import React, { useMemo, useRef, useState, useCallback } from "react";
 import {
   View,
@@ -10,6 +10,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   Keyboard,
+  TouchableOpacity,
+  ScrollView,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -17,7 +19,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { colors as chatColors } from "../../../styles/boatowners/profile/chatBotStyles";
 
-const SYS_MSG = "Hej! Jeg er din Dinghy-hjælper. Hvad kan jeg hjælpe med?";
+const SYS_MSG =
+  "Hej! Jeg er din Dinghy-assistent.\n\nJeg har adgang til dine egne data og kan svare på spørgsmål om dine både, serviceopgaver, bud, servicehistorik og meget mere.";
+
+const SUGGESTIONS = [
+  "Hvilke både har jeg registreret?",
+  "Hvad er status på mine aktive opgaver?",
+  "Hvilke bud har jeg modtaget?",
+  "Vis mig min servicehistorik",
+  "Hvad har jeg brugt på service i alt?",
+];
 
 async function pickInvokeErrorMessage(err) {
   if (!err) return "Ukendt fejl";
@@ -26,16 +37,27 @@ async function pickInvokeErrorMessage(err) {
   const name = err?.name ? String(err.name) : null;
   const msg = err?.message ? String(err.message) : String(err);
 
-  // Supabase FunctionsHttpError kan have Response i `context`
   try {
     const ctx = err?.context;
     if (ctx && typeof ctx.text === "function") {
       const text = await ctx.text();
-      if (text) return [status, name, msg].filter(Boolean).join(" • ") + `\n\n${text}`;
+      if (text) return [status, name, msg].filter(Boolean).join(" - ") + `\n\n${text}`;
     }
   } catch {}
 
-  return [status, name, msg].filter(Boolean).join(" • ");
+  return [status, name, msg].filter(Boolean).join(" - ");
+}
+
+// Animated "typing" indicator bubble
+function TypingBubble() {
+  return (
+    <View style={[styles.bubbleBase, styles.bubbleAssistant, styles.typingBubble]}>
+      <View style={styles.typingRow}>
+        <ActivityIndicator size="small" color={chatColors.primary} />
+        <Text style={styles.typingText}>Henter data…</Text>
+      </View>
+    </View>
+  );
 }
 
 export default function OwnerChatBotScreen() {
@@ -46,6 +68,7 @@ export default function OwnerChatBotScreen() {
   const [messages, setMessages] = useState([{ id: "sys-1", role: "assistant", content: SYS_MSG }]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(true);
 
   const scrollToBottom = useCallback((animated = true) => {
     requestAnimationFrame(() => {
@@ -58,38 +81,36 @@ export default function OwnerChatBotScreen() {
     setThreadId(null);
     setMessages([{ id: "sys-1", role: "assistant", content: SYS_MSG }]);
     setInput("");
+    setShowSuggestions(true);
     Keyboard.dismiss();
     scrollToBottom(false);
   }, [loading, scrollToBottom]);
 
-  const send = useCallback(async () => {
-    const text = input.trim();
-    if (!text || loading) return;
+  const doSend = useCallback(async (text) => {
+    const trimmed = text.trim();
+    if (!trimmed || loading) return;
 
-    // verify_jwt=true => kræver session
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData?.session) {
       setMessages((m) => [
         ...m,
-        { id: "u-" + Date.now(), role: "user", content: text },
-        { id: "err-" + Date.now(), role: "assistant", content: "Du skal være logget ind for at bruge chatten." },
+        { id: "u-" + Date.now(), role: "user", content: trimmed },
+        { id: "err-" + Date.now(), role: "assistant", content: "Du skal vaere logget ind for at bruge chatten." },
       ]);
       setInput("");
       scrollToBottom();
       return;
     }
 
-    setMessages((m) => [...m, { id: "u-" + Date.now(), role: "user", content: text }]);
+    setShowSuggestions(false);
+    setMessages((m) => [...m, { id: "u-" + Date.now(), role: "user", content: trimmed }]);
     setInput("");
     setLoading(true);
     scrollToBottom();
 
     try {
       const { data, error } = await supabase.functions.invoke("chat", {
-        body: {
-          text,
-          threadId, // null => server opretter ny thread
-        },
+        body: { text: trimmed, threadId },
       });
 
       if (error) throw error;
@@ -99,32 +120,41 @@ export default function OwnerChatBotScreen() {
       }
 
       const replyText = data?.reply?.content ?? data?.content ?? data?.message ?? "Ingen svar";
-
       setMessages((m) => [...m, { id: "ai-" + Date.now(), role: "assistant", content: String(replyText) }]);
     } catch (e) {
       const nice = await pickInvokeErrorMessage(e);
       console.warn("Chat invoke error:", e);
-      setMessages((m) => [...m, { id: "err-" + Date.now(), role: "assistant", content: `Fejl ved chat.\n\n${nice}` }]);
+      setMessages((m) => [
+        ...m,
+        { id: "err-" + Date.now(), role: "assistant", content: `Beklager, der opstod en fejl.\n\n${nice}` },
+      ]);
     } finally {
       setLoading(false);
       scrollToBottom();
     }
-  }, [input, loading, threadId, scrollToBottom]);
+  }, [loading, threadId, scrollToBottom]);
+
+  const send = useCallback(() => doSend(input), [doSend, input]);
+
+  const sendSuggestion = useCallback((text) => {
+    doSend(text);
+  }, [doSend]);
 
   const renderItem = useCallback(({ item }) => {
     const isUser = item.role === "user";
     return (
       <View style={[styles.bubbleBase, isUser ? styles.bubbleUser : styles.bubbleAssistant]}>
-        <Text style={[styles.bubbleText, isUser ? styles.bubbleTextUser : null]}>{item.content}</Text>
+        <Text style={[styles.bubbleText, isUser ? styles.bubbleTextUser : null]}>
+          {item.content}
+        </Text>
       </View>
     );
   }, []);
 
   const keyExtractor = useCallback((it) => it.id, []);
 
-  // ✅ Sørger for, at du kan scrolle “bagom” composer, så sidste besked aldrig bliver skjult
   const listPaddingBottom = useMemo(() => {
-    const composerApprox = 62; // ca. min-højde
+    const composerApprox = 62;
     return (insets.bottom || 0) + composerApprox + 18;
   }, [insets.bottom]);
 
@@ -143,7 +173,10 @@ export default function OwnerChatBotScreen() {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <View style={styles.dot} />
-            <Text style={styles.headerTitle}>Chatbot</Text>
+            <View>
+              <Text style={styles.headerTitle}>Dinghy-assistent</Text>
+              <Text style={styles.headerSub}>Adgang til dine egne data</Text>
+            </View>
           </View>
 
           <Pressable
@@ -161,7 +194,7 @@ export default function OwnerChatBotScreen() {
           </Pressable>
         </View>
 
-        {/* Messages (FlatList = scroll) */}
+        {/* Messages */}
         <FlatList
           ref={listRef}
           data={messages}
@@ -172,14 +205,41 @@ export default function OwnerChatBotScreen() {
           keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => scrollToBottom(true)}
+          ListFooterComponent={
+            loading ? <TypingBubble /> : null
+          }
+          ListFooterComponentStyle={{ paddingBottom: 4 }}
         />
+
+        {/* Suggestion chips — only shown on fresh chat before first user message */}
+        {showSuggestions && !loading && (
+          <View style={[styles.suggestionsWrap, { bottom: composerBottom + 72 }]}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.suggestionsContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              {SUGGESTIONS.map((s) => (
+                <TouchableOpacity
+                  key={s}
+                  style={styles.suggestionChip}
+                  onPress={() => sendSuggestion(s)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.suggestionChipText}>{s}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         {/* Composer */}
         <View style={[styles.composer, { bottom: composerBottom }]}>
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder="Skriv en besked…"
+            placeholder="Stil et sporgsmål om dine data…"
             placeholderTextColor={chatColors.placeholder}
             style={styles.input}
             multiline
@@ -188,7 +248,6 @@ export default function OwnerChatBotScreen() {
             returnKeyType="send"
             blurOnSubmit={false}
             onSubmitEditing={() => {
-              // multiline: undgå at Enter laver newline ved “send”
               if (canSend) send();
             }}
           />
@@ -204,7 +263,7 @@ export default function OwnerChatBotScreen() {
             ]}
           >
             {loading ? (
-              <ActivityIndicator />
+              <ActivityIndicator color="#fff" />
             ) : (
               <Ionicons name="send" size={20} color={canSend ? chatColors.white : chatColors.muted} />
             )}

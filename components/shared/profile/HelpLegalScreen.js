@@ -7,11 +7,11 @@ import * as WebBrowser from "expo-web-browser";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
 
 const DEFAULTS = {
-  SUPPORT_URL: "https://www.harborhub.me/kontakt.html",
-  PRIVACY_URL: "https://www.harborhub.me/privacy.html",
-  TERMS_URL: "https://www.harborhub.me/terms.html",
-  LEGAL_URL: "https://www.harborhub.me/juridisk.html",
-  SUPPORT_EMAIL: "support@harborhub.me",
+  SUPPORT_URL: "https://www.dinghy.dk/kontakt.html",
+  PRIVACY_URL: "https://www.dinghy.dk/privacy.html",
+  TERMS_URL: "https://www.dinghy.dk/terms.html",
+  LEGAL_URL: "https://www.dinghy.dk/juridisk.html",
+  SUPPORT_EMAIL: "support@dinghy.dk",
 };
 
 export default function HelpLegalScreen({ route }) {

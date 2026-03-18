@@ -15,12 +15,15 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { supabase } from "../../../supabase";
 import { fetchConversationsForUser, markConversationRead } from "../../../services/chatService";
 import ProfileAvatar from "../requests/ProfileAvatar";
 
 import defaultStyles, { C } from "../../../styles/shared/chat/messagesHomeStyles";
+
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 function shortTime(ts) {
   if (!ts) return "";
@@ -102,8 +105,7 @@ function getUnreadInfo(conv, myId) {
     return { isUnread, unreadCount: isUnread ? 1 : 0 };
   }
 
-  // Fallback: hvis backend ikke leverer læsefelter endnu,
-  // marker som ulæst når seneste besked kommer fra modparten.
+  // Fallback: marker som ulæst når seneste besked kommer fra modparten.
   if (lastMessageAt && myId && lastSenderId && String(lastSenderId) !== String(myId)) {
     return { isUnread: true, unreadCount: 1 };
   }
@@ -111,7 +113,6 @@ function getUnreadInfo(conv, myId) {
   return { isUnread: false, unreadCount: 0 };
 }
 
-// ✅ Modpartens navn (profiles.full_name) kommer nu i conv.otherName
 function otherLabelFromConv(conv) {
   const name =
     conv?.otherName ||
@@ -177,7 +178,10 @@ export default function MessagesHomeScreen({
   const [refreshing, setRefreshing] = useState(false);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all"); // "all" | "unread"
+  const [filter, setFilter] = useState("all"); // "all" | "unread" | "archived"
+
+  // Archive state — null means not yet loaded from storage
+  const [archivedIds, setArchivedIds] = useState(null);
 
   // Notifications UI
   const [notifOpen, setNotifOpen] = useState(false);
@@ -221,6 +225,59 @@ export default function MessagesHomeScreen({
       sub?.subscription?.unsubscribe?.();
     };
   }, []);
+
+  // Load archived IDs from AsyncStorage when myId is available
+  useEffect(() => {
+    if (!myId) return;
+    const key = `messages_archived_ids_${myId}`;
+    AsyncStorage.getItem(key)
+      .then((raw) => {
+        try {
+          const arr = raw ? JSON.parse(raw) : [];
+          setArchivedIds(new Set(Array.isArray(arr) ? arr.map(String) : []));
+        } catch {
+          setArchivedIds(new Set());
+        }
+      })
+      .catch(() => setArchivedIds(new Set()));
+  }, [myId]);
+
+  const saveArchivedIds = useCallback((newSet) => {
+    setArchivedIds(newSet);
+    if (!myId) return;
+    const key = `messages_archived_ids_${myId}`;
+    AsyncStorage.setItem(key, JSON.stringify([...newSet])).catch(() => {});
+  }, [myId]);
+
+  // Auto-archive conversations inactive for more than 30 days
+  useEffect(() => {
+    if (!archivedIds || rows.length === 0) return;
+    const now = Date.now();
+    let changed = false;
+    const newSet = new Set(archivedIds);
+    for (const c of rows) {
+      const id = String(c?.id || "");
+      if (!id || newSet.has(id)) continue;
+      const lastMs = toMs(c?.lastMessageAt ?? c?.last_message_at);
+      if (lastMs > 0 && now - lastMs > THIRTY_DAYS_MS) {
+        newSet.add(id);
+        changed = true;
+      }
+    }
+    if (changed) saveArchivedIds(newSet);
+  }, [rows, archivedIds, saveArchivedIds]);
+
+  const toggleArchive = useCallback((conv) => {
+    const id = String(conv?.id || "");
+    if (!id || !archivedIds) return;
+    const newSet = new Set(archivedIds);
+    if (newSet.has(id)) {
+      newSet.delete(id);
+    } else {
+      newSet.add(id);
+    }
+    saveArchivedIds(newSet);
+  }, [archivedIds, saveArchivedIds]);
 
   const fetchOnce = useCallback(async () => {
     if (!sessionReady) return;
@@ -331,27 +388,46 @@ export default function MessagesHomeScreen({
   );
 
   const counts = useMemo(() => {
+    const ids = archivedIds || new Set();
     let unread = 0;
-    for (const c of rows) if (getUnreadInfo(c, myId).isUnread) unread += 1;
-    return { all: rows.length, unread };
-  }, [rows, myId]);
+    let archived = 0;
+    let all = 0;
+    for (const c of rows) {
+      const id = String(c?.id || "");
+      if (ids.has(id)) {
+        archived++;
+        continue;
+      }
+      all++;
+      if (getUnreadInfo(c, myId).isUnread) unread++;
+    }
+    return { all, unread, archived };
+  }, [rows, myId, archivedIds]);
 
   const filtered = useMemo(() => {
+    const ids = archivedIds || new Set();
     const q = query.trim().toLowerCase();
 
     return rows.filter((c) => {
-      const { isUnread } = getUnreadInfo(c, myId);
-      if (filter === "unread" && !isUnread) return false;
+      const id = String(c?.id || "");
+      const isArchived = ids.has(id);
+
+      if (filter === "archived") {
+        if (!isArchived) return false;
+      } else {
+        if (isArchived) return false;
+        if (filter === "unread" && !getUnreadInfo(c, myId).isUnread) return false;
+      }
+
       if (!q) return true;
 
-      // ✅ Søg i modpart, service og preview
       const other = String(otherLabelFromConv(c) || "").toLowerCase();
       const service = String(c?.serviceName || "").toLowerCase();
       const preview = String(extractPreview(c?.lastMessage) || "").toLowerCase();
 
       return (other + " " + service + " " + preview).includes(q);
     });
-  }, [rows, myId, query, filter]);
+  }, [rows, myId, query, filter, archivedIds]);
 
   // ----- Notifications: fetch + mark read -----
   const fetchNotifications = useCallback(async () => {
@@ -467,7 +543,6 @@ export default function MessagesHomeScreen({
   }, [myId, scheduleConversationsRefresh]);
 
   const renderRow = ({ item }) => {
-    // ✅ TITEL = modpartens navn (ikke serviceName)
     const title = otherLabelFromConv(item) || "Modpart";
     const time = item?.lastMessageAt ? shortDate(item.lastMessageAt) : "";
 
@@ -478,14 +553,17 @@ export default function MessagesHomeScreen({
     const preview = previewRaw?.trim() ? previewRaw : "Ingen beskeder endnu";
     const subtitle = `${who}: ${preview}`;
     const avatarValue = item?.otherAvatar || item?.other_avatar || null;
+    const serviceName = item?.serviceName || item?.service_name || null;
 
-    const avatarLabel = (otherLabelFromConv(item)?.trim()?.[0] || title?.trim()?.[0] || "•")
+    const avatarLabel = (otherLabelFromConv(item)?.trim()?.[0] || title?.trim()?.[0] || "")
       .toUpperCase();
 
     return (
       <TouchableOpacity
         style={[styles.row, isUnread && styles.rowUnread]}
         onPress={() => openChat(item)}
+        onLongPress={() => toggleArchive(item)}
+        delayLongPress={500}
         activeOpacity={0.85}
       >
         <ProfileAvatar
@@ -520,6 +598,12 @@ export default function MessagesHomeScreen({
             </View>
           </View>
 
+          {!!serviceName && (
+            <Text style={styles.rowService} numberOfLines={1}>
+              {serviceName}
+            </Text>
+          )}
+
           <Text style={[styles.rowSub, isUnread && styles.rowSubUnread]} numberOfLines={1}>
             {subtitle}
           </Text>
@@ -527,6 +611,12 @@ export default function MessagesHomeScreen({
       </TouchableOpacity>
     );
   };
+
+  const activeEmptyTitle = filter === "archived" ? "Ingen arkiverede samtaler" : emptyTitle;
+  const activeEmptySubtitle =
+    filter === "archived"
+      ? "Samtaler uden aktivitet i over 1 måned arkiveres automatisk. Hold nede på en samtale for at arkivere manuelt."
+      : emptySubtitle;
 
   const Body = (
     <View style={styles.screen}>
@@ -600,6 +690,16 @@ export default function MessagesHomeScreen({
               Ikke sete{counts.unread ? ` (${counts.unread})` : ""}
             </Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setFilter("archived")}
+            style={[styles.chip, filter === "archived" && styles.chipActive]}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.chipText, filter === "archived" && styles.chipTextActive]}>
+              Arkiveret{counts.archived ? ` (${counts.archived})` : ""}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -611,8 +711,15 @@ export default function MessagesHomeScreen({
         </View>
       ) : filtered.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>{emptyTitle}</Text>
-          <Text style={styles.emptySub}>{emptySubtitle}</Text>
+          <View style={styles.emptyIconWrap}>
+            <Ionicons
+              name={filter === "archived" ? "archive-outline" : "chatbubbles-outline"}
+              size={36}
+              color={C.muted}
+            />
+          </View>
+          <Text style={styles.emptyTitle}>{activeEmptyTitle}</Text>
+          <Text style={styles.emptySub}>{activeEmptySubtitle}</Text>
         </View>
       ) : (
         <FlatList

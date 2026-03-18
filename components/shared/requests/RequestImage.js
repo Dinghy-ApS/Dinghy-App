@@ -1,6 +1,7 @@
 // components/shared/requests/RequestImage.js
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, Image, ActivityIndicator } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { resolveRequestImageUri } from "../../../services/requestsService";
 
 function isRemoteUrl(v) {
@@ -113,8 +114,9 @@ export default function RequestImage({
 
   if (!uri) {
     return (
-      <View style={[placeholderStyle, { alignItems: "center", justifyContent: "center" }]}>
-        <Text style={{ fontWeight: "900", opacity: 0.55 }}>{placeholderText}</Text>
+      <View style={[placeholderStyle, { alignItems: "center", justifyContent: "center", gap: 6 }]}>
+        <Ionicons name="image-outline" size={28} color="#B0BEC8" />
+        <Text style={{ fontSize: 12, fontWeight: "600", color: "#B0BEC8" }}>Ingen billeder</Text>
       </View>
     );
   }

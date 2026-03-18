@@ -1,4 +1,5 @@
 import { supabase } from "../../supabase";
+import { compressImage } from "../media/compress";
 
 const BOATS_BUCKET = "boats";
 
@@ -65,10 +66,13 @@ export async function uploadBoatImage({ ownerId, localUri }) {
   if (!ownerId) throw new Error("Mangler ownerId.");
   if (!localUri) throw new Error("Mangler billede.");
 
-  const ext = extFromUri(localUri);
+  // Resize to max 1920px + quality 0.82 before upload
+  const compressedUri = await compressImage(localUri);
+
+  const ext = extFromUri(compressedUri);
   const contentType = contentTypeFromExt(ext);
   const image_path = makeBoatImagePath({ ownerId, ext });
-  const arrayBuffer = await uriToArrayBuffer(localUri);
+  const arrayBuffer = await uriToArrayBuffer(compressedUri);
 
   const { error } = await supabase.storage.from(BOATS_BUCKET).upload(image_path, arrayBuffer, {
     upsert: false,
@@ -110,9 +114,12 @@ export async function resolveBoatImageUri(value, { force = false, ttlSeconds = 6
 
   const p = (async () => {
     try {
+      // Request a resized version (max 800px wide, 75% quality) from Supabase's CDN transform
+      const transform = { width: 800, quality: 75 };
+
       const { data: signedData, error: signedErr } = await supabase.storage
         .from(BOATS_BUCKET)
-        .createSignedUrl(normalized, ttlSeconds);
+        .createSignedUrl(normalized, ttlSeconds, { transform });
 
       if (!signedErr && signedData?.signedUrl) {
         const bufferMs = 30 * 1000;
@@ -123,7 +130,7 @@ export async function resolveBoatImageUri(value, { force = false, ttlSeconds = 6
         return signedData.signedUrl;
       }
 
-      const { data } = supabase.storage.from(BOATS_BUCKET).getPublicUrl(normalized);
+      const { data } = supabase.storage.from(BOATS_BUCKET).getPublicUrl(normalized, { transform });
       const pub = data?.publicUrl || null;
 
       if (pub) {

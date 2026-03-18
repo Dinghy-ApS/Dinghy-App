@@ -28,6 +28,7 @@ import { getAvailableServices } from "../../../services/providersService";
 import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 
 import styles, { colors } from "../../../styles/boatowners/requests/newRequestStyles";
+import { compressImage, compressVideo } from "../../../services/media/compress";
 
 /* -----------------------------
    Date helpers
@@ -111,11 +112,18 @@ async function uploadMediaToSupabase(asset, ownerId, requestId) {
   if (!requestId) throw new Error("Mangler requestId til upload.");
 
   const type = asset.type === "video" ? "video" : "image";
-  const ext = guessExtFromUri(asset.uri, type === "video" ? "mp4" : "jpg");
+
+  // Compress before upload
+  const uploadUri =
+    type === "video"
+      ? await compressVideo(asset.uri)
+      : await compressImage(asset.uri);
+
+  const ext = guessExtFromUri(uploadUri, type === "video" ? "mp4" : "jpg");
   const contentType = contentTypeFromExt(ext);
   const filePath = makeFilePath({ ownerId, requestId, ext });
 
-  const resp = await fetch(asset.uri);
+  const resp = await fetch(uploadUri);
   const arrayBuffer = await resp.arrayBuffer();
 
   const { error } = await supabase.storage.from(REQUESTS_BUCKET).upload(filePath, arrayBuffer, {
@@ -279,6 +287,7 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const [catalog, setCatalog] = useState([]);
   const [serviceQuery, setServiceQuery] = useState("");
+  const [serviceSearchFocused, setServiceSearchFocused] = useState(false);
   const [selectedServices, setSelectedServices] = useState([]);
 
   const [requestTitle, setRequestTitle] = useState("");
@@ -1095,6 +1104,8 @@ export default function NewRequestScreen({ navigation, route }) {
                   onChangeText={setServiceQuery}
                   style={styles.input}
                   returnKeyType="search"
+                  onFocus={() => setServiceSearchFocused(true)}
+                  onBlur={() => setTimeout(() => setServiceSearchFocused(false), 150)}
                 />
                 {serviceQuery.length > 0 && (
                   <TouchableOpacity onPress={() => setServiceQuery("")} activeOpacity={0.7}>
@@ -1104,8 +1115,8 @@ export default function NewRequestScreen({ navigation, route }) {
               </View>
             </View>
 
-            {/* Compact service list */}
-            {(serviceQuery.trim() ? filteredLeaves : leaves.slice(0, 8)).length > 0 && (
+            {/* Compact service list – kun synlig når søgefelt er i fokus */}
+            {serviceSearchFocused && (serviceQuery.trim() ? filteredLeaves : leaves.slice(0, 8)).length > 0 && (
               <View style={styles.serviceList}>
                 <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
                   {(serviceQuery.trim() ? filteredLeaves : leaves.slice(0, 8)).map((leaf, idx, arr) => {

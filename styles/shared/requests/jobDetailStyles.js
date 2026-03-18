@@ -97,16 +97,25 @@ export default StyleSheet.create({
   flash: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 16,
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: GREEN_BORDER,
     backgroundColor: GREEN_BG,
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  flashText: { flex: 1, color: "#065F46", fontWeight: "900" },
+  flashIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#D1FAE5",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  flashText: { flex: 1, color: "#065F46", fontWeight: "700", fontSize: 14, lineHeight: 20 },
 
   /** Pill */
   pill: {
@@ -130,9 +139,9 @@ export default StyleSheet.create({
   pillOpenText: { color: PRIMARY },
   pillDotOpen: { backgroundColor: PRIMARY },
 
-  pillAssigned: { backgroundColor: "#F3F4F6", borderColor: "#E5E7EB" },
-  pillAssignedText: { color: "#111827" },
-  pillDotAssigned: { backgroundColor: "#111827" },
+  pillAssigned: { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" },
+  pillAssignedText: { color: "#92400E" },
+  pillDotAssigned: { backgroundColor: "#F59E0B" },
 
   pillInProgress: { backgroundColor: "#FFF7ED", borderColor: "#FED7AA" },
   pillInProgressText: { color: "#B45309" },
@@ -165,13 +174,9 @@ export default StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  factLabel: { marginTop: 8, fontSize: 12, color: MUTED, fontWeight: "800" },
-  factValue: { marginTop: 4, color: TEXT, fontWeight: "900" },
-  factValueMulti: {
-    textAlign: "center",
-    lineHeight: 24,
-    minHeight: 48,
-  },
+  factLabel: { marginTop: 8, fontSize: 11, color: MUTED, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.3, textAlign: "center" },
+  factValue: { marginTop: 4, color: TEXT, fontWeight: "800", fontSize: 15, textAlign: "center", lineHeight: 22 },
+  factValueMulti: {},
   factDivider: { width: 1, height: 42, backgroundColor: BORDER, opacity: 0.9 },
 
   divider: { marginTop: 18, height: 1, backgroundColor: "#EEF2F7" },
@@ -222,6 +227,18 @@ export default StyleSheet.create({
   transportModePillTextMechanicComes: { color: PRIMARY },
   transportModePillTextOwnerDelivers: { color: PRIMARY },
   transportHintText: { color: "#334155", fontWeight: "700", lineHeight: 18 },
+
+  transportInlineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 6,
+  },
+  transportInlineText: {
+    fontSize: 13,
+    color: "#8A9BAD",
+    fontWeight: "500",
+  },
 
   linkBtn: { marginTop: 10, alignSelf: "flex-start", paddingVertical: 6 },
   linkBtnText: { color: TEXT, fontWeight: "900", textDecorationLine: "underline" },
@@ -720,7 +737,7 @@ bidsHint: {
   },
   bottomLeft: { flex: 1 },
   bottomPrice: { fontSize: 18, fontWeight: "900", color: TEXT },
-  bottomSub: { marginTop: 2, color: MUTED, fontSize: 12 },
+  bottomSub: { marginTop: 2, color: MUTED, fontSize: 15, fontWeight: "700" },
 
   ctaBtn: {
     backgroundColor: PRIMARY,

@@ -54,8 +54,8 @@ export default function OwnerReadyOnboardingScreen({ navigation, route }) {
         helpText="Har du spørgsmål?"
         onHelp={() =>
           navigation.navigate("OnboardingHelp", {
-            contactUrl: "https://www.harborhub.me/kontakt.html",
-            guideUrl: "https://www.harborhub.me/faq.html",
+            contactUrl: "https://www.dinghy.dk/kontakt.html",
+            guideUrl: "https://www.dinghy.dk/faq.html",
           })
         }
       />

@@ -75,8 +75,8 @@ export default function StripeOnboardingPrepScreen() {
       await connectCreateAccount();
 
       const { url } = await connectGetAccountLink({
-        return_url: "https://www.harborhub.me/",
-        refresh_url: "https://www.harborhub.me/",
+        return_url: "https://www.dinghy.dk/",
+        refresh_url: "https://www.dinghy.dk/",
       });
       if (!url) throw new Error("Manglede onboarding URL.");
 

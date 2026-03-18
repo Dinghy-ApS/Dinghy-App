@@ -9,8 +9,8 @@ import OnboardingHeader from "./OnboardingHeader";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const DEFAULT_CONTACT_URL = "https://www.harborhub.me/kontakt.html";
-const DEFAULT_GUIDE_URL = "https://www.harborhub.me/faq.html";
+const DEFAULT_CONTACT_URL = "https://www.dinghy.dk/kontakt.html";
+const DEFAULT_GUIDE_URL = "https://www.dinghy.dk/faq.html";
 
 export default function OnboardingHelpScreen({ navigation, route }) {
   const contactUrl = route?.params?.contactUrl || DEFAULT_CONTACT_URL;
@@ -50,14 +50,14 @@ export default function OnboardingHelpScreen({ navigation, route }) {
         key: "contact",
         icon: "message-circle",
         title: "Skriv til os",
-        subtitle: "Åbn kontakt-siden på harborhub.me",
+        subtitle: "Åbn kontakt-siden på dinghy.dk",
         onPress: openContact,
       },
       {
         key: "guide",
         icon: "book-open",
         title: "Åbn guiden",
-        subtitle: "Læs FAQ og vejledning på harborhub.me",
+        subtitle: "Læs FAQ og vejledning på dinghy.dk",
         onPress: openGuide,
       },
     ],

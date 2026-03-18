@@ -206,8 +206,8 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
 
   const openHelp = useCallback(() => {
     navigation.navigate("OnboardingHelp", {
-      contactUrl: "https://www.harborhub.me/kontakt.html",
-      guideUrl: "https://www.harborhub.me/faq.html",
+      contactUrl: "https://www.dinghy.dk/kontakt.html",
+      guideUrl: "https://www.dinghy.dk/faq.html",
     });
   }, [navigation]);
 

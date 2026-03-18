@@ -65,7 +65,7 @@ export default function RequestMediaCarousel({
   media,
   imageStyle,
   placeholderStyle,
-  placeholderText = "Dinghy",
+  placeholderText: _placeholderText,
   hideWhenEmpty = false,
   onPressMedia,
 }) {
@@ -181,8 +181,9 @@ export default function RequestMediaCarousel({
   if (!resolved.length) {
     if (hideWhenEmpty) return null;
     return (
-      <View style={[placeholderStyle, carouselStyles.center]}>
-        <Text style={carouselStyles.placeholderText}>{placeholderText}</Text>
+      <View style={[placeholderStyle, carouselStyles.center, { gap: 6 }]}>
+        <Ionicons name="image-outline" size={28} color="#B0BEC8" />
+        <Text style={{ fontSize: 12, fontWeight: "600", color: "#B0BEC8" }}>Ingen billeder</Text>
       </View>
     );
   }

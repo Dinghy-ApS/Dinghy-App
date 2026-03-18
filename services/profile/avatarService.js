@@ -1,5 +1,6 @@
 // services/profile/avatarService.js
 import { supabase } from "../../supabase";
+import { compressAvatar } from "../media/compress";
 
 function extFromUri(uri = "") {
   const clean = String(uri).split("?")[0].split("#")[0];
@@ -36,14 +37,17 @@ export async function uploadAvatar({ uid, localUri }) {
   if (!uid) throw new Error("Mangler uid.");
   if (!localUri) throw new Error("Mangler billede.");
 
-  const ext = extFromUri(localUri);
+  // Resize to max 400px + quality 0.88 before upload
+  const compressedUri = await compressAvatar(localUri);
+
+  const ext = extFromUri(compressedUri);
   const contentType = contentTypeFromExt(ext);
 
   // ✅ unikt navn (undgår caching issues)
   const filename = `avatar_${Date.now()}.${ext}`;
   const avatar_path = `${uid}/${filename}`;
 
-  const arrayBuffer = await uriToArrayBuffer(localUri);
+  const arrayBuffer = await uriToArrayBuffer(compressedUri);
 
   const { error: upErr } = await supabase.storage.from("avatars").upload(avatar_path, arrayBuffer, {
     upsert: false,

@@ -4,6 +4,7 @@ import { Alert, Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../../supabase";
+import { compressImage, compressVideo } from "../../../../services/media/compress";
 import {
   getJobDetail,
   getServiceCatalogMap,
@@ -390,7 +391,13 @@ export function FinishJobProvider({ jobId, children }) {
       const fileName = `${uidSafe()}.${ext}`;
       const storagePath = `service_requests/${jobId}/${fileName}`;
 
-      const arrayBuffer = await uriToArrayBuffer(item.localUri);
+      // Compress before upload
+      const uploadUri =
+        item.media_kind === "video"
+          ? await compressVideo(item.localUri)
+          : await compressImage(item.localUri);
+
+      const arrayBuffer = await uriToArrayBuffer(uploadUri);
       const contentType = item.mime_type || contentTypeFromExt(ext);
 
       const { error: upErr } = await supabase.storage.from(STORAGE_BUCKET).upload(storagePath, arrayBuffer, {
