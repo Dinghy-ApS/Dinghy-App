@@ -68,7 +68,6 @@ module.exports = {
       "@sentry/react-native/expo",
       {
         url: "https://sentry.io/",
-        authToken: process.env.SENTRY_AUTH_TOKEN,
         project: "dinghy-mobile",
         organization: "dinghy-17",
         uploadSourceMaps: false,
