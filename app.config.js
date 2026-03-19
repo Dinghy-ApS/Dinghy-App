@@ -33,7 +33,6 @@ module.exports = {
   android: {
     package: "com.gustavdegn.harborhub",
     versionCode: 1,
-    googleServicesFile: process.env.GOOGLE_SERVICES_JSON || "./google-services.json",
     permissions: [
       "ACCESS_COARSE_LOCATION",
       "ACCESS_FINE_LOCATION",
