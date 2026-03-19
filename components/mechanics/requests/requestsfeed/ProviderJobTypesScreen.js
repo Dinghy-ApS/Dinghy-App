@@ -291,46 +291,49 @@ export default function ProviderJobTypesScreen({ navigation }) {
           </View>
         </TouchableOpacity>
 
-        <View style={styles.categoryActions}>
-          <TouchableOpacity
-            onPress={() => onSelectCategoryAll(cat)}
-            style={[styles.smallBtn, (allOn || someOn) && styles.smallBtnOn]}
-            activeOpacity={0.85}
-            disabled={saving}
-          >
-            <Ionicons
-              name={allOn ? "close-circle-outline" : "checkmark-done-outline"}
-              size={16}
-              color={(allOn || someOn) ? styles._primary.color : styles._muted.color}
-            />
-            <Text style={[styles.smallBtnText, (allOn || someOn) && styles.smallBtnTextOn]}>
-              {allOn ? "Fravælg alle" : someOn ? "Fuldfør alle" : "Vælg alle"}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {expanded[cat.id] &&
-          (cat.children || []).map((node) =>
-            node.children?.length ? (
-              <View key={node.id} style={styles.subCategoryBlock}>
-                <View style={styles.subHeaderRow}>
-                  <Text style={styles.subHeader}>{node.name}</Text>
-                  <TouchableOpacity
-                    onPress={() => onSelectCategoryAll(node)}
-                    style={styles.subSmallBtn}
-                    activeOpacity={0.85}
-                    disabled={saving}
-                  >
-                    <Ionicons name="checkmark-done-outline" size={16} color={styles._primary.color} />
-                    <Text style={styles.subSmallBtnText}>Vælg alle</Text>
-                  </TouchableOpacity>
+        {expanded[cat.id] && (
+          <>
+            <View style={styles.expandedDivider} />
+            <View style={styles.categoryActions}>
+              <TouchableOpacity
+                onPress={() => onSelectCategoryAll(cat)}
+                style={[styles.smallBtn, (allOn || someOn) && styles.smallBtnOn]}
+                activeOpacity={0.85}
+                disabled={saving}
+              >
+                <Ionicons
+                  name={allOn ? "close-circle-outline" : "checkmark-done-outline"}
+                  size={16}
+                  color={(allOn || someOn) ? styles._primary.color : styles._muted.color}
+                />
+                <Text style={[styles.smallBtnText, (allOn || someOn) && styles.smallBtnTextOn]}>
+                  {allOn ? "Fravælg alle" : someOn ? "Fuldfør alle" : "Vælg alle"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {(cat.children || []).map((node) =>
+              node.children?.length ? (
+                <View key={node.id} style={styles.subCategoryBlock}>
+                  <View style={styles.subHeaderRow}>
+                    <Text style={styles.subHeader}>{node.name}</Text>
+                    <TouchableOpacity
+                      onPress={() => onSelectCategoryAll(node)}
+                      style={styles.subSmallBtn}
+                      activeOpacity={0.85}
+                      disabled={saving}
+                    >
+                      <Ionicons name="checkmark-done-outline" size={16} color={styles._primary.color} />
+                      <Text style={styles.subSmallBtnText}>Vælg alle</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {node.children.map((leaf) => renderLeaf(leaf))}
                 </View>
-                {node.children.map((leaf) => renderLeaf(leaf))}
-              </View>
-            ) : (
-              renderLeaf(node)
-            )
-          )}
+              ) : (
+                renderLeaf(node)
+              )
+            )}
+          </>
+        )}
       </View>
     );
   };

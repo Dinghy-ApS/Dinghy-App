@@ -484,7 +484,6 @@ export default function StartTakingJobs({ navigation, route }) {
             <View style={styles.inputRow}>
               <Ionicons name="search-outline" size={18} color={styles._primary.color} />
               <TextInput
-                placeholder="Fx Howitzvej 60, 2000 Frederiksberg"
                 value={address}
                 onChangeText={onChangeAddress}
                 autoCapitalize="none"

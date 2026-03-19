@@ -47,13 +47,12 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
   const [addressSuggestions, setAddressSuggestions] = useState([]);
   const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
   const [addressSuggestError, setAddressSuggestError] = useState("");
-  const [resolvingAddress, setResolvingAddress] = useState(false);
-
   const [bottomBarH, setBottomBarH] = useState(0);
   const bottomOffset = tabBarHeight || 0;
   const bottomInnerPad = bottomOffset > 0 ? 12 : (insets.bottom || 0) + 12;
   const suppressAddressSuggestRef = useRef(false);
   const addressSuggestReqRef = useRef(0);
+  const addressInputRef = useRef(null);
 
   const kmLabel = useMemo(() => `${Math.round(km)} km`, [km]);
 
@@ -136,6 +135,8 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
     setPicked({ lat, lng, label });
     setAddressSuggestions([]);
     setAddressSuggestError("");
+    Keyboard.dismiss();
+    addressInputRef.current?.blur();
     return true;
   }, []);
 
@@ -261,6 +262,15 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
     }
   }, [pickedTs, pickedLocation, navigation]);
 
+  // Nulstil cursor til start når adresse vælges, så vejnavn er synligt
+  useEffect(() => {
+    if (picked) {
+      setTimeout(() => {
+        addressInputRef.current?.setNativeProps({ selection: { start: 0, end: 0 } });
+      }, 50);
+    }
+  }, [picked]);
+
   // ✅ Åbn map med label + returnKey (route.key) => MapPicker kan altid sende tilbage
   const openMap = useCallback(() => {
     const label = String(picked?.label || address || "").trim();
@@ -274,26 +284,6 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
       returnKey: route?.key,   // ✅ VIGTIG: robust return
     });
   }, [navigation, picked, address, route?.name, route?.key]);
-
-  const useTypedAddress = useCallback(async () => {
-    const query = String(address || "").trim();
-    if (!query) {
-      Alert.alert("Adresse mangler", "Skriv din adresse først.");
-      return;
-    }
-
-    setResolvingAddress(true);
-    try {
-      const resolved = await resolveAddress(query);
-      if (!resolved || !applyAddressSuggestion(resolved)) {
-        Alert.alert("Kunne ikke finde adressen", "Vælg placeringen på kortet i stedet.");
-        openMap();
-        return;
-      }
-    } finally {
-      setResolvingAddress(false);
-    }
-  }, [address, resolveAddress, applyAddressSuggestion, openMap]);
 
   const onSave = useCallback(async () => {
     Keyboard.dismiss();
@@ -394,12 +384,12 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Din adresse</Text>
+          <Text style={styles.label}>Placering</Text>
 
           <View style={styles.inputRow}>
-            <Ionicons name="location-outline" size={18} color={styles._primary.color} />
+            <Ionicons name="search-outline" size={18} color="#9CA3AF" />
             <TextInput
-              placeholder="Fx Howitzvej 60, 2000 Frederiksberg"
+              ref={addressInputRef}
               value={address}
               onChangeText={onChangeAddress}
               autoCapitalize="none"
@@ -455,46 +445,17 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
             </View>
           ) : null}
 
-          <View style={styles.mapBtnRow}>
-            <TouchableOpacity
-              onPress={useTypedAddress}
-              style={[styles.outlineBtn, styles.btnBig]}
-              activeOpacity={0.85}
-              disabled={saving || resolvingAddress}
-            >
-              <View style={styles.btnRow}>
-                {resolvingAddress ? (
-                  <ActivityIndicator size="small" color={styles._primary.color} />
-                ) : (
-                  <Ionicons name="pin-outline" size={18} color={styles._primary.color} />
-                )}
-                <Text style={styles.outlineBtnText}>
-                  {resolvingAddress ? "Finder adresse..." : "Brug adressen"}
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={openMap}
-              style={[styles.mapBtn, styles.btnBig]}
-              activeOpacity={0.85}
-              disabled={saving}
-            >
-              <View style={styles.btnRow}>
-                <Ionicons name="map-outline" size={18} color="#fff" />
-                <Text style={styles.mapBtnText}>{picked ? "Redigér på kort" : "Vælg på kort"}</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-
-          {picked?.label ? (
-            <View style={styles.pickedRow}>
-              <Ionicons name="checkmark-circle" size={16} color={styles._primary.color} />
-              <Text style={styles.pickedLabel} numberOfLines={2}>
-                Valgt: {picked.label}
-              </Text>
+          <TouchableOpacity
+            onPress={openMap}
+            style={[styles.mapBtn, { marginTop: 12 }]}
+            activeOpacity={0.85}
+            disabled={saving}
+          >
+            <View style={styles.btnRow}>
+              <Ionicons name="map-outline" size={18} color="#fff" />
+              <Text style={styles.mapBtnText}>{picked ? "Redigér på kort" : "Vælg på kort"}</Text>
             </View>
-          ) : null}
+          </TouchableOpacity>
 
           {geocoding && (
             <View style={styles.geoRow}>

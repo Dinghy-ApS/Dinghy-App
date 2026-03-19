@@ -163,8 +163,14 @@ export default StyleSheet.create({
     fontWeight: "900",
   },
 
+  expandedDivider: {
+    height: 1,
+    backgroundColor: C.border,
+    marginHorizontal: 14,
+  },
   categoryActions: {
     paddingHorizontal: 14,
+    paddingTop: 12,
     paddingBottom: 12,
   },
   smallBtn: {

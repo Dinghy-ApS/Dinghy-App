@@ -64,24 +64,6 @@ export default function OwnerJobTile({
           placeholderText="Dinghy"
         />
 
-        {/* Status chip */}
-        <View style={[styles.tileStatusChip, styles[`chip_${statusKey}`] || styles.chip_unknown]}>
-          <View
-            style={[
-              styles.tileStatusDot,
-              styles[`chipDot_${statusKey}`] || styles.chipDot_unknown,
-            ]}
-          />
-          <Text style={styles.tileStatusText}>{statusLabel}</Text>
-        </View>
-
-        {/* Flex badge */}
-        {showFlex && (
-          <View style={styles.tileBadge}>
-            <Text style={styles.tileBadgeText}>Fleksibel</Text>
-          </View>
-        )}
-
       </View>
 
       {/* Content */}

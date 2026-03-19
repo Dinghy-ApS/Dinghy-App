@@ -47,24 +47,6 @@ function rootIdFromServiceType(serviceType) {
   return root || "misc";
 }
 
-function statusLabelDa(status) {
-  const s = String(status || "").toLowerCase();
-  if (s === "assigned" || s === "accepted" || s === "booked") return "Tildelt";
-  if (s === "in_progress") return "I gang";
-  if (s === "completed") return "Afsluttet";
-  if (s === "paid") return "Betalt";
-  if (s === "open") return "Åben";
-  return s ? s.replaceAll("_", " ") : "";
-}
-
-function statusIconName(status) {
-  const s = String(status || "").toLowerCase();
-  if (s === "in_progress") return "time-outline";
-  if (s === "completed" || s === "paid") return "checkmark-done-outline";
-  if (s === "assigned" || s === "accepted" || s === "booked") return "briefcase-outline";
-  return "ellipse-outline";
-}
-
 // ✅ “Mine opgaver” skal kun vise aktive jobs
 const ACTIVE_STATUSES = new Set(["assigned", "accepted", "booked", "in_progress"]);
 
@@ -170,17 +152,8 @@ export default function AssignedJobsScreen({ navigation }) {
         const priceLabel =
           accepted !== null ? DKK(accepted) : budget !== null ? DKK(budget) : "—";
 
-        const statusLabel = statusLabelDa(j.status);
-
         const infoRows = [];
         if (place) infoRows.push({ key: "place", icon: "location-outline", label: place });
-        if (statusLabel) {
-          infoRows.push({
-            key: "status",
-            icon: statusIconName(j.status),
-            label: `Status: ${statusLabel}`,
-          });
-        }
         if (j.deadlineLabel) infoRows.push({ key: "deadline", icon: "calendar-outline", label: `Deadline: ${j.deadlineLabel}` });
 
         const transportLabel = ownerDeliversBoat
@@ -196,7 +169,6 @@ export default function AssignedJobsScreen({ navigation }) {
         return {
           ...j,
           priceLabel,
-          statusLabel,
           meta: infoRows.map((x) => x.label).filter(Boolean).join(" • "),
           infoRows,
           transportLabel,
@@ -271,7 +243,7 @@ export default function AssignedJobsScreen({ navigation }) {
               <View style={styles.groupSection}>
                 <View style={styles.groupHeader}>
                   <Text style={styles.groupTitle}>{group.title}</Text>
-                  <Text style={styles.groupCount}>{group.jobs.length} job</Text>
+                  <Text style={styles.groupCount}>{group.jobs.length} {group.jobs.length === 1 ? "opgave" : "opgaver"}</Text>
                 </View>
 
                 <FlatList
