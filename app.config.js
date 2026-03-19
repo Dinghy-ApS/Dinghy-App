@@ -67,8 +67,8 @@ module.exports = {
     [
       "@sentry/react-native/expo",
       {
-        organization: process.env.SENTRY_ORG,
-        project: process.env.SENTRY_PROJECT || "dinghy-mobile",
+        organization: "dinghy-17",
+        project: "dinghy-mobile",
       },
     ],
   ],
