@@ -1,41 +1,27 @@
 // /sentry/index.js
-// Robust, lazy Sentry loader.
-function fakeSentry() {
-  const noop = () => {};
-  return {
-    init: noop,
-    captureException: console.error,
-    captureMessage: console.log,
-    setTag: noop,
-    Native: {
-      captureException: console.error,
-      captureMessage: console.log,
-      setTag: noop,
-    },
-  };
-}
+import * as Sentry from "@sentry/react-native";
 
-let Sentry = fakeSentry();
+// Opret navigation integration FØR Sentry.init, så den kan passes som integration.
+export const navigationIntegration = Sentry.reactNavigationIntegration({
+  enableTimeToInitialDisplay: true,
+});
 
-try {
-  const mod = require("sentry-expo");
-  const S = mod?.default ?? mod;
+const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
 
-  const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
-  if (!dsn) {
-    console.warn("[Sentry] No DSN found (EXPO_PUBLIC_SENTRY_DSN). Sentry disabled.");
-  } else {
-    S.init({
+if (!dsn) {
+  console.warn("[Sentry] No DSN found (EXPO_PUBLIC_SENTRY_DSN). Sentry disabled.");
+} else {
+  try {
+    Sentry.init({
       dsn,
       enableInExpoDevelopment: true,
-      debug: __DEV__,
+      debug: typeof __DEV__ !== "undefined" ? __DEV__ : false,
       tracesSampleRate: 0.1,
+      integrations: [navigationIntegration],
     });
-    (S.Native?.setTag ?? S.setTag)?.("app.env", __DEV__ ? "dev" : "prod");
-    Sentry = S;
+  } catch (e) {
+    console.warn("[Sentry] Init error:", e?.message);
   }
-} catch (e) {
-  console.warn("[Sentry] Disabled (load error):", e?.message);
 }
 
 export { Sentry };

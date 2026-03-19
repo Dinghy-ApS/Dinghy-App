@@ -197,7 +197,7 @@ function App() {
           <NavigationContainer
             ref={navigationRef}
             linking={linkingConfig}
-            onReady={() => navigationIntegration.registerNavigationContainer(navigationRef)}
+            onReady={() => navigationIntegration?.registerNavigationContainer(navigationRef)}
           >
             <Stack.Navigator
               screenOptions={{

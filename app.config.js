@@ -25,7 +25,7 @@ module.exports = {
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
         "Dinghy bruger din placering til at sætte opgavens position.",
-      UIBackgroundModes: ["remote-notification", "remote-notification"],
+      UIBackgroundModes: ["remote-notification"],
       ITSAppUsesNonExemptEncryption: false,
     },
   },
@@ -33,6 +33,7 @@ module.exports = {
   android: {
     package: "com.gustavdegn.harborhub",
     versionCode: 1,
+    googleServicesFile: process.env.GOOGLE_SERVICES_JSON || "./google-services.json",
     permissions: [
       "ACCESS_COARSE_LOCATION",
       "ACCESS_FINE_LOCATION",
@@ -56,6 +57,7 @@ module.exports = {
   plugins: [
     "expo-apple-authentication",
     "expo-notifications",
+    "expo-video",
     "react-native-compressor",
     [
       "@criipto/verify-expo",
