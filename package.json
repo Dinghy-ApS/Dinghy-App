@@ -48,7 +48,7 @@
     "firebase-functions": "^6.4.0",
     "geofire-common": "^6.0.0",
     "promise": "8.3.0",
-    "react": "^19.1.0",
+    "react": "19.1.0",
     "react-dom": "^19.1.0",
     "react-native": "0.81.5",
     "react-native-calendars": "^1.1313.0",
@@ -77,5 +77,34 @@
   "description": "1. Betaling / udbetaling 2. Implementer AI til at vurdere bud... Altså en anbefalings algoritme ud fra hvad mekanikeren kan og hvor god han er.  3. Styling 4. Giv mekanikeren et navn når deres bud kommer frem på bådmandens side. 5. Giv alle job et rigtigt navn istedet for et random ID-navn (213j2l1j3k21mn3k12341a)",
   "keywords": [],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "overrides": {
+    "@criipto/verify-expo": {
+      "expo": "54.0.33",
+      "expo-asset": "12.0.12",
+      "expo-constants": "18.0.13",
+      "expo-crypto": "15.0.8",
+      "expo-file-system": "19.0.21",
+      "expo-font": "14.0.11",
+      "expo-keep-awake": "15.0.8",
+      "expo-modules-core": "3.0.29",
+      "expo-web-browser": "15.0.10",
+      "@expo/fingerprint": "0.15.4"
+    },
+    "react-native-calendars": {
+      "react-native-safe-area-context": "5.6.2"
+    }
+  },
+  "expo": {
+    "doctor": {
+      "reactNativeDirectoryCheck": {
+        "exclude": [
+          "expo-random",
+          "react-native-vector-icons",
+          "@criipto/verify-expo"
+        ],
+        "listUnknownPackages": false
+      }
+    }
+  }
 }
