@@ -1,5 +1,5 @@
 // components/boatowners/profile/OwnerProfileHomeScreen.js
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../supabase";
@@ -167,6 +168,17 @@ export default function OwnerProfileHomeScreen({ navigation }) {
       () => setBoatsCount(0)
     );
   }, [uid]);
+
+  // Re-fetch boat count on screen focus so KPI card stays accurate
+  useFocusEffect(
+    useCallback(() => {
+      if (!uid) return;
+      (async () => {
+        const { data } = await supabase.from("boats").select("id").eq("owner_id", uid);
+        if (data) setBoatsCount(data.length);
+      })();
+    }, [uid])
+  );
 
   const displayName = user?.user_metadata?.full_name || "Bådejer";
   const email = user?.email || "";

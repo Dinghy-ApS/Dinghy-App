@@ -1,7 +1,8 @@
 // components/boatowners/profile/OwnerBoatsScreen.js
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, FlatList, Pressable, Alert, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../../../supabase";
 import { listenBoats, deleteBoat } from "../../../services/boatsService";
 import BoatImage from "../../shared/boats/BoatImage";
@@ -58,6 +59,21 @@ export default function OwnerBoatsScreen({ navigation }) {
       }
     );
   }, [uid]);
+
+  // Re-fetch on screen focus so list stays fresh after create/edit/delete
+  useFocusEffect(
+    useCallback(() => {
+      if (!uid) return;
+      (async () => {
+        const { data } = await supabase
+          .from("boats")
+          .select("id, name, type, model, image_path, length, year")
+          .eq("owner_id", uid)
+          .order("created_at", { ascending: false });
+        if (data) setBoats(data);
+      })();
+    }, [uid])
+  );
 
   const onAdd = () => navigation.navigate("OwnerBoatForm", { boatId: null });
   const onEdit = (boatId) => navigation.navigate("OwnerBoatForm", { boatId });
