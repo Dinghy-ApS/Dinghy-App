@@ -1,6 +1,7 @@
 // components/mechanics/profile/ProviderPayoutsScreen.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl, Alert } from "react-native";
+import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../../../supabase";
@@ -114,7 +115,7 @@ export default function ProviderPayoutsScreen({ navigation }) {
   const handleAddBankAccount = useCallback(async () => {
     try {
       if (!uid) {
-        Alert.alert("Udbetaling", "Du skal være logget ind.");
+        DinghyAlert.show("Udbetaling", "Du skal være logget ind.", { type: "info" });
         return;
       }
       await connectCreateAccount();
@@ -151,9 +152,10 @@ export default function ProviderPayoutsScreen({ navigation }) {
   const openPayout = useCallback((p) => {
     const st = normalizePaymentStatus(p?.status);
     const date = p?.created_at ? new Date(p.created_at).toLocaleString("da-DK") : "—";
-    Alert.alert(
+    DinghyAlert.show(
       "Udbetalingsdetaljer",
-      `Status: ${statusText(st)}\nDato: ${date}\n\nBeløb (netto): ${DKK(Number(p?.netAmountDKK) || 0)}\nBeløb (brutto): ${DKK(Number(p?.amountDKK) || 0)}\nGebyr: ${DKK(Number(p?.feeDKK) || 0)}`
+      `Status: ${statusText(st)}\nDato: ${date}\n\nBeløb (netto): ${DKK(Number(p?.netAmountDKK) || 0)}\nBeløb (brutto): ${DKK(Number(p?.amountDKK) || 0)}\nGebyr: ${DKK(Number(p?.feeDKK) || 0)}`,
+      { type: "info" }
     );
   }, []);
 

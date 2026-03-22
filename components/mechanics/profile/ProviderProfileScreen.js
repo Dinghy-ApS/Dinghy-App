@@ -4,13 +4,13 @@ import {
   Text,
   ActivityIndicator,
   ScrollView,
-  Alert,
   Image,
   Pressable,
   Platform,
   ActionSheetIOS,
   AppState,
 } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import * as ImagePicker from "expo-image-picker";
@@ -347,7 +347,7 @@ export default function ProviderProfileScreen({ navigation }) {
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") {
-      Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.");
+      DinghyAlert.show("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.", { type: "warning" });
       return null;
     }
 
@@ -365,7 +365,7 @@ export default function ProviderProfileScreen({ navigation }) {
   async function takePhoto() {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet.", { type: "warning" });
       return null;
     }
 
@@ -381,7 +381,7 @@ export default function ProviderProfileScreen({ navigation }) {
 
   async function startAvatarUpload(uri) {
     if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      DinghyAlert.show("Ikke logget ind", "Log ind for at ændre profilbillede.", { type: "danger" });
       return;
     }
     if (!uri) return;
@@ -433,7 +433,7 @@ export default function ProviderProfileScreen({ navigation }) {
 
   async function handlePickAvatar() {
     if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      DinghyAlert.show("Ikke logget ind", "Log ind for at ændre profilbillede.", { type: "danger" });
       return;
     }
     if (uploading) return;
@@ -457,16 +457,15 @@ export default function ProviderProfileScreen({ navigation }) {
         }
       );
     } else {
-      Alert.alert(
-        "Vælg kilde",
-        undefined,
-        [
-          { text: "Tag billede", onPress: onCamera },
-          { text: "Vælg fra arkiv", onPress: onLibrary },
-          { text: "Annullér", style: "cancel" },
+      DinghyAlert.custom({
+        type: "info",
+        title: "Vælg kilde",
+        actions: [
+          { label: "Tag billede", style: "primary", onPress: onCamera },
+          { label: "Vælg fra arkiv", style: "primary", onPress: onLibrary },
+          { label: "Annullér", style: "cancel" },
         ],
-        { cancelable: true }
-      );
+      });
     }
   }
   // -------------------------------

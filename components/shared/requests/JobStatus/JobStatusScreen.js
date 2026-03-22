@@ -1,10 +1,11 @@
 import React, { useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, Alert, ScrollView, StatusBar } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, StatusBar } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 
 import useJobStatusData from "./useJobStatusData";
 import styles from "../../../../styles/shared/requests/jobStatusStyles";
+import DinghyAlert from "../../../../services/DinghyAlert";
 
 import { normalizeServiceRequest, formatDateTimeDa, formatRelativeTimeDa, moneyOrNull, DKK } from "../../../../services/requestsService";
 import ScreenLoader from "../../ScreenLoader";
@@ -177,11 +178,12 @@ export default function JobStatusScreen() {
 
   const openChat = useCallback(() => {
     if (!canChat) {
-      return Alert.alert(
+      return DinghyAlert.show(
         "Chat ikke tilgængelig",
         isReviewed
           ? "Opgaven er afsluttet og anmeldt, så chatten er lukket."
-          : "Chatten bliver tilgængelig når opgaven er tildelt."
+          : "Chatten bliver tilgængelig når opgaven er tildelt.",
+        { type: "info" }
       );
     }
 
@@ -195,14 +197,14 @@ export default function JobStatusScreen() {
 
   const goToPayment = useCallback(() => {
     if (isPaid) {
-      return Alert.alert("Allerede betalt", "Denne opgave er allerede betalt.");
+      return DinghyAlert.show("Allerede betalt", "Denne opgave er allerede betalt.", { type: "info" });
     }
     if (!isCompleted) {
-      return Alert.alert("Ikke klar", "Opgaven skal afsluttes før du kan betale.");
+      return DinghyAlert.show("Ikke klar", "Opgaven skal afsluttes før du kan betale.", { type: "info" });
     }
 
     if (!providerId || !Number.isFinite(Number(amountToPay)) || Number(amountToPay) <= 0) {
-      return Alert.alert("Manglende info", "Betaling kan ikke åbnes – mangler pris eller mekaniker.");
+      return DinghyAlert.show("Manglende info", "Betaling kan ikke åbnes – mangler pris eller mekaniker.", { type: "danger" });
     }
 
     navigation.navigate("OwnerCheckout", {
@@ -215,13 +217,13 @@ export default function JobStatusScreen() {
 
   const goToReview = useCallback(() => {
     if (isReviewed) {
-      return Alert.alert("Allerede anmeldt", "Du har allerede anmeldt denne opgave.");
+      return DinghyAlert.show("Allerede anmeldt", "Du har allerede anmeldt denne opgave.", { type: "info" });
     }
     if (!isPaid) {
-      return Alert.alert("Ikke klar", "Du kan først anmelde efter betalingen er gennemført.");
+      return DinghyAlert.show("Ikke klar", "Du kan først anmelde efter betalingen er gennemført.", { type: "info" });
     }
     if (!providerId || !ownerId) {
-      return Alert.alert("Manglende info", "Mangler mekaniker eller owner på opgaven.");
+      return DinghyAlert.show("Manglende info", "Mangler mekaniker eller owner på opgaven.", { type: "danger" });
     }
 
     navigation.navigate("LeaveReview", { jobId, providerId, ownerId });

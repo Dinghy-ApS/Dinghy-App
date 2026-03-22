@@ -1,6 +1,6 @@
 // MapPickerScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
 import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +9,7 @@ import { CommonActions } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/shared/maps/mapPickerStyles";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 function cleanPart(value) {
   return String(value || "").trim();
@@ -208,7 +209,7 @@ export default function MapPickerScreen({ navigation, route }) {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        return Alert.alert("Ingen tilladelse", "Giv adgang til placering for at bruge denne funktion.");
+        return DinghyAlert.show("Ingen tilladelse", "Giv adgang til placering for at bruge denne funktion.", { type: "warning" });
       }
 
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -217,7 +218,7 @@ export default function MapPickerScreen({ navigation, route }) {
       setRegion((r) => ({ ...r, latitude, longitude }));
       setPinAndReverse(latitude, longitude);
     } catch {
-      Alert.alert("Fejl", "Kunne ikke hente din position.");
+      DinghyAlert.show("Fejl", "Kunne ikke hente din position.", { type: "danger" });
     }
   }, [setPinAndReverse]);
 
@@ -307,7 +308,7 @@ export default function MapPickerScreen({ navigation, route }) {
 
   const onConfirm = useCallback(() => {
     if (!pin) {
-      Alert.alert("Vælg et punkt", "Tryk på kortet for at placere en pin.");
+      DinghyAlert.show("Vælg et punkt", "Tryk på kortet for at placere en pin.", { type: "info" });
       return;
     }
 

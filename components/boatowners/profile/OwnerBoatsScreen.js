@@ -1,6 +1,6 @@
 // components/boatowners/profile/OwnerBoatsScreen.js
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, FlatList, Pressable, Alert, ActivityIndicator } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../../../supabase";
@@ -8,6 +8,8 @@ import { listenBoats, deleteBoat } from "../../../services/boatsService";
 import BoatImage from "../../shared/boats/BoatImage";
 import styles, { colors } from "../../../styles/boatowners/profile/ownerBoatsStyles";
 import ScreenLoader from "../../shared/ScreenLoader";
+import AppAlert from "../../shared/AppAlert";
+import useAppAlert from "../../../hooks/useAppAlert";
 
 function typeLabel(t) {
   const s = String(t || "").toLowerCase();
@@ -22,6 +24,7 @@ export default function OwnerBoatsScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [boats, setBoats] = useState([]);
   const [deletingId, setDeletingId] = useState(null);
+  const { alertProps, showConfirm, showAlert } = useAppAlert();
 
   useEffect(() => {
     let alive = true;
@@ -79,28 +82,25 @@ export default function OwnerBoatsScreen({ navigation }) {
   const onEdit = (boatId) => navigation.navigate("OwnerBoatForm", { boatId });
 
   const onDelete = (boat) => {
-    Alert.alert(
-      "Slet båd?",
-      `Vil du slette “${boat?.name || "båden"}”?`,
-      [
-        { text: "Annullér", style: "cancel" },
-        {
-          text: "Slet",
-          style: "destructive",
-          onPress: async () => {
-            if (!uid || !boat?.id) return;
-            try {
-              setDeletingId(String(boat.id));
-              await deleteBoat(uid, boat.id);
-              // realtime subscription picks up the deletion automatically
-            } catch (e) {
-              Alert.alert("Fejl", e?.message || "Kunne ikke slette båden.");
-            } finally {
-              setDeletingId(null);
-            }
-          },
+    showConfirm(
+      “Slet båd?”,
+      `Vil du permanent slette “${boat?.name || “båden”}”? Dette kan ikke fortrydes.`,
+      {
+        danger: true,
+        confirmLabel: “Slet båd”,
+        cancelLabel: “Annullér”,
+        onConfirm: async () => {
+          if (!uid || !boat?.id) return;
+          try {
+            setDeletingId(String(boat.id));
+            await deleteBoat(uid, boat.id);
+          } catch (e) {
+            showAlert(“Fejl”, e?.message || “Kunne ikke slette båden.”, { type: “danger” });
+          } finally {
+            setDeletingId(null);
+          }
         },
-      ]
+      }
     );
   };
 
@@ -110,6 +110,7 @@ export default function OwnerBoatsScreen({ navigation }) {
 
   return (
     <View style={styles.screen}>
+      <AppAlert {...alertProps} />
       <View style={styles.headerRow}>
         <Text style={styles.title}>Mine både</Text>
 

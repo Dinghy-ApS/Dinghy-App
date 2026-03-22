@@ -1,9 +1,10 @@
 // components/shared/profile/CompleteProfileScreen.js
 import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, ScrollView, Platform } from "react-native";
+import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvoidingView, ScrollView, Platform } from "react-native";
 import { supabase } from "../../../supabase";
 import { ensureProfileRow } from "../../../services/auth/profiles";
 import { cleanStr, throwIfError } from "../../../services/auth/helpers";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 export default function CompleteProfileScreen() {
   const [phone, setPhone] = useState("");
@@ -21,11 +22,11 @@ export default function CompleteProfileScreen() {
     const cleanRole = cleanStr(role);
 
     if (!cleanPhone) {
-      Alert.alert("Manglende info", "Indtast telefonnummer.");
+      DinghyAlert.show("Manglende info", "Indtast telefonnummer.", { type: "danger" });
       return;
     }
     if (!cleanRole) {
-      Alert.alert("Manglende info", "Vælg din rolle.");
+      DinghyAlert.show("Manglende info", "Vælg din rolle.", { type: "danger" });
       return;
     }
 
@@ -37,7 +38,7 @@ export default function CompleteProfileScreen() {
 
       const u = userData?.user;
       if (!u?.id) {
-        Alert.alert("Fejl", "Kunne ikke finde bruger. Prøv igen.");
+        DinghyAlert.show("Fejl", "Kunne ikke finde bruger. Prøv igen.", { type: "danger" });
         return;
       }
 
@@ -56,9 +57,9 @@ export default function CompleteProfileScreen() {
       });
 
       // App.js lytter på auth events; USER_UPDATED plejer at trigge rerender/role-fetch
-      Alert.alert("Succes", "Profil fuldført!");
+      DinghyAlert.show("Succes", "Profil fuldført!", { type: "success" });
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Noget gik galt. Prøv igen.");
+      DinghyAlert.show("Fejl", e?.message || "Noget gik galt. Prøv igen.", { type: "danger" });
     } finally {
       setSaving(false);
     }

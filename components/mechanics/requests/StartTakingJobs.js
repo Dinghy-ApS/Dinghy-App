@@ -5,13 +5,13 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   SafeAreaView,
   ScrollView,
 } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import Slider from "@react-native-community/slider";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
@@ -275,7 +275,7 @@ export default function StartTakingJobs({ navigation, route }) {
 
   const validate = useCallback(() => {
     if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind først.");
+      DinghyAlert.show("Ikke logget ind", "Log ind først.", { type: "danger" });
       return false;
     }
     if (!address.trim() && !picked) {
@@ -337,7 +337,7 @@ export default function StartTakingJobs({ navigation, route }) {
       navigation.getParent()?.getParent()?.navigate("ChooseWork");
     } catch (e) {
       console.error("StartTakingJobs onNext error:", e);
-      Alert.alert("Fejl", e?.message ?? "Noget gik galt.");
+      DinghyAlert.show("Fejl", e?.message ?? "Noget gik galt.", { type: "danger" });
     } finally {
       setSaving(false);
       setGeocoding(false);

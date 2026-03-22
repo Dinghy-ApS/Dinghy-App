@@ -5,7 +5,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
   SafeAreaView,
   KeyboardAvoidingView,
@@ -15,6 +14,7 @@ import {
   Platform,
   StyleSheet,
 } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { Ionicons } from "@expo/vector-icons";
 import { sendPasswordReset } from "../../../services/auth/api";
 
@@ -37,25 +37,25 @@ export default function PasswordResetScreen({ navigation }) {
     const trimmed = String(email || "").trim();
 
     if (!trimmed) {
-      Alert.alert("Manglende e-mail", "Skriv din e-mail først.");
+      DinghyAlert.show("Manglende e-mail", "Skriv din e-mail først.", { type: "danger" });
       return;
     }
 
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed)) {
-      Alert.alert("Ugyldig e-mail", "Skriv en gyldig e-mail-adresse.");
+      DinghyAlert.show("Ugyldig e-mail", "Skriv en gyldig e-mail-adresse.", { type: "warning" });
       return;
     }
 
     try {
       setLoading(true);
       await sendPasswordReset(trimmed);
-      Alert.alert(
+      DinghyAlert.show(
         "E-mail sendt",
         "Hvis e-mailen findes, har vi sendt et nulstillingslink. Tjek din indbakke og evt. spam.",
-        [{ text: "OK", onPress: () => navigation.goBack() }]
+        { type: "success", onPress: () => navigation.goBack() }
       );
     } catch (err) {
-      Alert.alert("Fejl", err?.message || "Noget gik galt. Prøv igen.");
+      DinghyAlert.show("Fejl", err?.message || "Noget gik galt. Prøv igen.", { type: "danger" });
     } finally {
       setLoading(false);
     }

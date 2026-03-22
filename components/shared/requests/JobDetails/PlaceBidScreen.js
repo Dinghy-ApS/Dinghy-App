@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -18,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 
 import { placeBid, updateBid } from "../../../../services/requestsService";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import { supabase } from "../../../../supabase";
 import { searchAddressSuggestions } from "../../../../services/maps/addressAutocomplete";
 
@@ -415,15 +415,16 @@ export default function PlaceBidScreen() {
 
   const useTypedAddress = useCallback(async () => {
     const q = String(deliveryAddress || "").trim();
-    if (!q) return Alert.alert("Adresse mangler", "Skriv en adresse eller vælg på kortet.");
+    if (!q) return DinghyAlert.show("Adresse mangler", "Skriv en adresse eller vælg på kortet.", { type: "danger" });
     setResolvingAddress(true);
     try {
       const resolved = await resolveDeliveryAddress(q);
       if (!resolved || !applyDeliverySuggestion(resolved)) {
-        Alert.alert("Kunne ikke finde adressen", "Vælg placeringen på kortet i stedet.", [
-          { text: "Ikke nu", style: "cancel" },
-          { text: "Vælg på kort", onPress: openDeliveryMap },
-        ]);
+        DinghyAlert.confirm("Kunne ikke finde adressen", "Vælg placeringen på kortet i stedet.", {
+          confirmLabel: "Vælg på kort",
+          cancelLabel: "Ikke nu",
+          onConfirm: openDeliveryMap,
+        });
       }
     } finally {
       setResolvingAddress(false);
@@ -435,11 +436,7 @@ export default function PlaceBidScreen() {
     if (!uid || !jobId) return;
 
     if (!chargesEnabled) {
-      Alert.alert(
-        "Bankkonto mangler",
-        "Du skal tilknytte din bankkonto via Stripe, inden du kan sende bud. Gå til Profil → Udbetalinger.",
-        [{ text: "OK" }]
-      );
+      DinghyAlert.show("Bankkonto mangler", "Du skal tilknytte din bankkonto via Stripe, inden du kan sende bud. Gå til Profil → Udbetalinger.", { type: "danger" });
       return;
     }
 
@@ -449,7 +446,7 @@ export default function PlaceBidScreen() {
         : String(fixedPrice || "").trim();
 
     if (!hasPrice) {
-      Alert.alert("Pris mangler", "Udfyld venligst en pris for at sende dit bud.");
+      DinghyAlert.show("Pris mangler", "Udfyld venligst en pris for at sende dit bud.", { type: "danger" });
       return;
     }
 
@@ -471,23 +468,20 @@ export default function PlaceBidScreen() {
       }
 
       if (toLat == null || toLng == null) {
-        Alert.alert(
+        DinghyAlert.confirm(
           "Vælg afleveringslokation",
           "Bådejeren afleverer båden. Vælg hvor båden skal afleveres, før du sender dit bud.",
-          [
-            { text: "Ikke nu", style: "cancel" },
-            { text: "Vælg på kort", onPress: openDeliveryMap },
-          ]
+          { confirmLabel: "Vælg på kort", cancelLabel: "Ikke nu", onConfirm: openDeliveryMap }
         );
         return;
       }
 
       const distanceKm = haversineKm(toNum(jobLat), toNum(jobLng), toLat, toLng);
       if (ownerDeliveryDistanceKm != null && distanceKm != null && distanceKm > ownerDeliveryDistanceKm) {
-        Alert.alert(
+        DinghyAlert.show(
           "Lokation for langt væk",
           `Bådejeren afleverer max ${Math.round(ownerDeliveryDistanceKm)} km. Din lokation er ca. ${distanceKm.toFixed(1)} km. Vælg en tættere lokation.`,
-          [{ text: "Vælg ny lokation", onPress: openDeliveryMap }]
+          { type: "warning", onPress: openDeliveryMap }
         );
         return;
       }
@@ -525,7 +519,7 @@ export default function PlaceBidScreen() {
       }
       navigation.goBack();
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke sende bud. Prøv igen.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke sende bud. Prøv igen.", { type: "danger" });
     } finally {
       setSaving(false);
     }

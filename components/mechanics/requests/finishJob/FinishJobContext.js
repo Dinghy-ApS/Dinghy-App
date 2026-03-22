@@ -1,6 +1,7 @@
 // components/mechanics/requests/finishJob/FinishJobContext.js
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Alert, Platform } from "react-native";
+import { Platform } from "react-native";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../../supabase";
@@ -166,7 +167,7 @@ export function FinishJobProvider({ jobId, children }) {
       setJobRaw(sr || null);
     } catch (e) {
       console.error("FinishJob load error:", e);
-      Alert.alert("Fejl", e?.message || "Kunne ikke hente opgaven.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente opgaven.", { type: "danger" });
       setJobRaw(null);
     } finally {
       setLoading(false);
@@ -243,7 +244,7 @@ export function FinishJobProvider({ jobId, children }) {
       }
       const n = Number(raw.replace(",", "."));
       if (!Number.isFinite(n) || n < 0) {
-        Alert.alert("Ugyldig motortime", "Skriv fx 512.5");
+        DinghyAlert.show("Ugyldig motortime", "Skriv fx 512.5", { type: "danger" });
         return;
       }
       setEngineHours(n);
@@ -281,7 +282,7 @@ export function FinishJobProvider({ jobId, children }) {
   const ensureMediaPermissions = useCallback(async () => {
     const lib = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!lib.granted) {
-      Alert.alert("Adgang kræves", "Giv adgang til billeder/videoer for at tilføje dokumentation.");
+      DinghyAlert.show("Adgang kræves", "Giv adgang til billeder/videoer for at tilføje dokumentation.", { type: "warning" });
       return false;
     }
     return true;

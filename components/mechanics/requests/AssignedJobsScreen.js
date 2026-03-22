@@ -6,9 +6,9 @@ import {
   Text,
   FlatList,
   ActivityIndicator,
-  Alert,
   RefreshControl,
 } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { useFocusEffect } from "@react-navigation/native";
 
 import styles from "../../../styles/mechanics/requests/requestsfeed/jobsFeedStyles";
@@ -80,7 +80,7 @@ export default function AssignedJobsScreen({ navigation }) {
       setJobs(Array.isArray(rows) ? rows : []);
     } catch (e) {
       console.error("AssignedJobs load error:", e);
-      Alert.alert("Fejl", e?.message || "Kunne ikke hente mine opgaver.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente mine opgaver.", { type: "danger" });
       setJobs([]);
     } finally {
       if (!silent) setLoading(false);
@@ -208,7 +208,7 @@ export default function AssignedJobsScreen({ navigation }) {
   const openRouteQuick = useCallback(async (job) => {
     if (!job?.locationParsed) return;
     const ok = await openMapsRoute(job.locationParsed);
-    if (!ok) Alert.alert("Kunne ikke åbne Maps", "Prøv igen.");
+    if (!ok) DinghyAlert.show("Kunne ikke åbne Maps", "Prøv igen.", { type: "danger" });
   }, []);
 
   if (loading) {

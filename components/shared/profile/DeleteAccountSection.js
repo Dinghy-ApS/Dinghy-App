@@ -1,9 +1,10 @@
 // components/shared/DeleteAccountSection.js
 import React, { useCallback, useState } from "react";
-import { View, Pressable, Alert, ActivityIndicator, Text } from "react-native";
+import { View, Pressable, ActivityIndicator, Text } from "react-native";
 
 import styles from "../../../styles/shared/profile/deleteAccountSectionStyles";
 import { deleteAccountPermanently } from "../../../services/authService";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 export default function DeleteAccountSection({ onDeleted, style }) {
   const [loading, setLoading] = useState(false);
@@ -15,7 +16,7 @@ export default function DeleteAccountSection({ onDeleted, style }) {
     try {
       await deleteAccountPermanently();
 
-      Alert.alert("Konto slettet", "Din konto og data er nu slettet permanent.");
+      DinghyAlert.show("Konto slettet", "Din konto og data er nu slettet permanent.", { type: "success" });
       onDeleted?.();
     } catch (e) {
       const msg = String(e?.message || e || "Kunne ikke slette konto.");
@@ -27,14 +28,11 @@ export default function DeleteAccountSection({ onDeleted, style }) {
         msg.toLowerCase().includes("not authorized") ||
         msg.toLowerCase().includes("unauthorized")
       ) {
-        Alert.alert(
-          "Log ind igen",
-          "Af sikkerhedshensyn skal du logge ind igen for at slette kontoen. Log ud, log ind, og prøv igen."
-        );
+        DinghyAlert.show("Log ind igen", "Af sikkerhedshensyn skal du logge ind igen for at slette kontoen. Log ud, log ind, og prøv igen.", { type: "info" });
         return;
       }
 
-      Alert.alert("Fejl", msg);
+      DinghyAlert.show("Fejl", msg, { type: "danger" });
     } finally {
       setLoading(false);
     }
@@ -43,13 +41,10 @@ export default function DeleteAccountSection({ onDeleted, style }) {
   const confirmAndDelete = useCallback(() => {
     if (loading) return;
 
-    Alert.alert(
+    DinghyAlert.confirm(
       "Slet konto",
       "Dette kan ikke fortrydes. Alle dine data (profil, opgaver, bud og billeder) slettes permanent.",
-      [
-        { text: "Annuller", style: "cancel" },
-        { text: "Slet permanent", style: "destructive", onPress: onDeletePressed },
-      ]
+      { danger: true, confirmLabel: "Slet permanent", onConfirm: onDeletePressed }
     );
   }, [loading, onDeletePressed]);
 

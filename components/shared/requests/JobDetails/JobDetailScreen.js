@@ -1,6 +1,6 @@
 // components/shared/requests/JobDetails/JobDetailScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert } from "react-native";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import { useRoute, useNavigation, useFocusEffect } from "@react-navigation/native";
 import * as Location from "expo-location";
 
@@ -477,7 +477,7 @@ export default function JobDetailScreen() {
   const useTypedBidDeliveryAddress = useCallback(async () => {
     const query = String(bidDeliveryAddress || "").trim();
     if (!query) {
-      Alert.alert("Adresse mangler", "Skriv en adresse eller vælg placeringen på kortet.");
+      DinghyAlert.show("Adresse mangler", "Skriv en adresse eller vælg placeringen på kortet.", { type: "danger" });
       return;
     }
 
@@ -485,13 +485,10 @@ export default function JobDetailScreen() {
     try {
       const resolved = await resolveBidDeliveryAddress(query);
       if (!resolved || !applyBidDeliverySuggestion(resolved)) {
-        Alert.alert(
+        DinghyAlert.confirm(
           "Kunne ikke finde adressen",
           "Kunne ikke finde adressen. Vælg placeringen på kortet i stedet.",
-          [
-            { text: "Ikke nu", style: "cancel" },
-            { text: "Vælg på kort", onPress: openBidDeliveryMap },
-          ]
+          { confirmLabel: "Vælg på kort", cancelLabel: "Ikke nu", onConfirm: openBidDeliveryMap }
         );
       }
     } finally {
@@ -501,7 +498,7 @@ export default function JobDetailScreen() {
 
   // ✅ Byd: hvis du allerede har et aktivt bud -> opdater det
   const onBid = useCallback(async () => {
-    if (!uid) return Alert.alert("Ikke logget ind", "Log ind for at byde.");
+    if (!uid) return DinghyAlert.show("Ikke logget ind", "Log ind for at byde.", { type: "danger" });
     if (!job?.id) return;
 
     const mustPickDeliveryLocation = role === "provider" && ownerDeliversBoat;
@@ -523,13 +520,10 @@ export default function JobDetailScreen() {
       }
 
       if (toLat == null || toLng == null) {
-        Alert.alert(
+        DinghyAlert.confirm(
           "Vælg afleveringslokation",
           "Bådejeren afleverer båden i denne opgave. Vælg hvor båden skal afleveres, før du sender dit bud.",
-          [
-            { text: "Ikke nu", style: "cancel" },
-            { text: "Vælg på kort", onPress: openBidDeliveryMap },
-          ]
+          { confirmLabel: "Vælg på kort", cancelLabel: "Ikke nu", onConfirm: openBidDeliveryMap }
         );
         return;
       }
@@ -539,20 +533,17 @@ export default function JobDetailScreen() {
       const distanceKm = haversineKm(fromLat, fromLng, toLat, toLng);
 
       if (ownerDeliveryDistanceKm != null && distanceKm == null) {
-        Alert.alert(
-          "Kunne ikke validere afstand",
-          "Vi kunne ikke beregne afstanden til afleveringsstedet. Vælg en lokation igen."
-        );
+        DinghyAlert.show("Kunne ikke validere afstand", "Vi kunne ikke beregne afstanden til afleveringsstedet. Vælg en lokation igen.", { type: "danger" });
         return;
       }
 
       if (ownerDeliveryDistanceKm != null && distanceKm != null && distanceKm > ownerDeliveryDistanceKm) {
-        Alert.alert(
+        DinghyAlert.show(
           "Lokation er for langt væk",
           `Bådejeren afleverer max ${Math.round(
             ownerDeliveryDistanceKm
           )} km. Din valgte lokation er ca. ${distanceKm.toFixed(1)} km væk. Vælg en lokation tættere på.`,
-          [{ text: "Vælg ny lokation", onPress: openBidDeliveryMap }]
+          { type: "warning", onPress: openBidDeliveryMap }
         );
         return;
       }
@@ -607,7 +598,7 @@ export default function JobDetailScreen() {
       setMessage("");
       await reload();
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke afgive bud.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke afgive bud.", { type: "danger" });
     } finally {
       setSaving(false);
     }
@@ -641,10 +632,7 @@ export default function JobDetailScreen() {
 
     const status = String(job?.status || "open").toLowerCase();
     if (status !== "open" || getProviderId(job)) {
-      return Alert.alert(
-        "Kan ikke trækkes tilbage",
-        "Dit bud kan kun trækkes tilbage mens opgaven er åben og ingen mekaniker er valgt."
-      );
+      return DinghyAlert.show("Kan ikke trækkes tilbage", "Dit bud kan kun trækkes tilbage mens opgaven er åben og ingen mekaniker er valgt.", { type: "danger" });
     }
 
     const prevPriceType = myBidRow?.price_type || "fixed";
@@ -680,21 +668,21 @@ export default function JobDetailScreen() {
           });
         }
       } catch (e) {
-        Alert.alert("Fejl", e?.message || "Kunne ikke trække bud tilbage.");
+        DinghyAlert.show("Fejl", e?.message || "Kunne ikke trække bud tilbage.", { type: "danger" });
       } finally {
         setSaving(false);
       }
     };
 
-    Alert.alert(
-      "Træk bud tilbage?",
-      "Dit bud bliver markeret som tilbagetrukket og kan ikke accepteres. Du kan altid afgive et nyt bud bagefter.",
-      [
-        { text: "Fortryd", style: "cancel" },
-        { text: "Træk tilbage", style: "destructive", onPress: () => doWithdraw({ editAfter: false }) },
-        { text: "Træk tilbage & redigér", onPress: () => doWithdraw({ editAfter: true }) },
-      ]
-    );
+    DinghyAlert.custom({
+      title: "Træk bud tilbage?",
+      message: "Dit bud bliver markeret som tilbagetrukket og kan ikke accepteres. Du kan altid afgive et nyt bud bagefter.",
+      actions: [
+        { label: "Fortryd", style: "cancel", onPress: () => {} },
+        { label: "Træk tilbage", style: "destructive", onPress: () => doWithdraw({ editAfter: false }) },
+        { label: "Træk tilbage & redigér", onPress: () => doWithdraw({ editAfter: true }) },
+      ],
+    });
   }, [uid, job, myBidRow, reload, setSaving, navigation]);
 
   const onStart = useCallback(async () => {
@@ -705,7 +693,7 @@ export default function JobDetailScreen() {
       await updateJobStatus({ jobId, uid, status: "in_progress" });
       await reload();
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke starte opgaven.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke starte opgaven.", { type: "danger" });
     } finally {
       setSaving(false);
     }
@@ -715,69 +703,63 @@ export default function JobDetailScreen() {
     if (!uid || !jobId) return;
     const ok = navigateInChain("FinishJob", { jobId });
     if (!ok) {
-      Alert.alert("Fejl", "Kunne ikke åbne afslutningsflowet. Prøv at åbne opgaven igen.");
+      DinghyAlert.show("Fejl", "Kunne ikke åbne afslutningsflowet. Prøv at åbne opgaven igen.", { type: "danger" });
     }
   }, [uid, jobId, navigateInChain]);
 
   const onCancelProvider = useCallback(() => {
     if (!uid || !jobId) return;
 
-    Alert.alert("Annullér opgaven?", "Det vil frigive opgaven igen til andre mekanikere.", [
-      { text: "Fortryd", style: "cancel" },
-      {
-        text: "Annullér",
-        style: "destructive",
-        onPress: async () => {
-          setSaving(true);
-          try {
-            await cancelAssignedJob({ jobId: job?.id ?? jobId, providerId: uid });
-            await reload();
-          } catch (e) {
-            Alert.alert("Fejl", e?.message || "Kunne ikke annullere opgaven.");
-          } finally {
-            setSaving(false);
-          }
-        },
+    DinghyAlert.confirm("Annullér opgaven?", "Det vil frigive opgaven igen til andre mekanikere.", {
+      danger: true,
+      confirmLabel: "Annullér",
+      onConfirm: async () => {
+        setSaving(true);
+        try {
+          await cancelAssignedJob({ jobId: job?.id ?? jobId, providerId: uid });
+          await reload();
+        } catch (e) {
+          DinghyAlert.show("Fejl", e?.message || "Kunne ikke annullere opgaven.", { type: "danger" });
+        } finally {
+          setSaving(false);
+        }
       },
-    ]);
+    });
   }, [uid, jobId, reload, setSaving, job]);
 
   const onDeleteRequest = useCallback(() => {
     if (!jobId || role !== "owner") return;
 
-    Alert.alert("Slet opgave?", "Opgaven fjernes fra din oversigt.", [
-      { text: "Fortryd", style: "cancel" },
-      {
-        text: "Slet",
-        style: "destructive",
-        onPress: async () => {
-          setSaving(true);
-          try {
-            await softDeleteServiceRequest(jobId);
-            navigation.goBack();
-          } catch (e) {
-            Alert.alert("Fejl", e?.message || "Kunne ikke slette opgaven.");
-          } finally {
-            setSaving(false);
-          }
-        },
+    DinghyAlert.confirm("Slet opgave?", "Opgaven fjernes fra din oversigt.", {
+      danger: true,
+      confirmLabel: "Slet",
+      onConfirm: async () => {
+        setSaving(true);
+        try {
+          await softDeleteServiceRequest(jobId);
+          navigation.goBack();
+        } catch (e) {
+          DinghyAlert.show("Fejl", e?.message || "Kunne ikke slette opgaven.", { type: "danger" });
+        } finally {
+          setSaving(false);
+        }
       },
-    ]);
+    });
   }, [jobId, role, navigation, setSaving]);
 
   const openRoute = useCallback(async () => {
     const loc = job?.locationParsed;
-    if (!loc) return Alert.alert("Ingen lokation", "Denne opgave har ingen lokation.");
+    if (!loc) return DinghyAlert.show("Ingen lokation", "Denne opgave har ingen lokation.", { type: "info" });
 
     const ok = await openMapsRoute(loc);
-    if (!ok) Alert.alert("Kunne ikke åbne Maps", "Prøv igen eller opdater din enhed.");
+    if (!ok) DinghyAlert.show("Kunne ikke åbne Maps", "Prøv igen eller opdater din enhed.", { type: "danger" });
   }, [job]);
 
   const openStatus = useCallback(() => {
     if (!jobId) return;
     const ok = navigateInChain("JobStatus", { jobId, viewAs: role });
     if (!ok) {
-      Alert.alert("Fejl", "Kunne ikke åbne status lige nu.");
+      DinghyAlert.show("Fejl", "Kunne ikke åbne status lige nu.", { type: "danger" });
     }
   }, [jobId, role, navigateInChain]);
 
@@ -787,7 +769,7 @@ export default function JobDetailScreen() {
     const providerId = getProviderId(job);
 
     if (!ownerId || !providerId) {
-      return Alert.alert("Chat ikke tilgængelig", "Chatten bliver tilgængelig når opgaven er tildelt.");
+      return DinghyAlert.show("Chat ikke tilgængelig", "Chatten bliver tilgængelig når opgaven er tildelt.", { type: "info" });
     }
 
     const otherName = role === "owner" ? "Mekaniker" : "Bådejer";
@@ -804,7 +786,7 @@ export default function JobDetailScreen() {
     const boatId = boat?.id ?? jobRaw?.boat_id ?? job?.boat_id ?? jobRaw?.boat?.id ?? null;
 
     if (!boatId) {
-      Alert.alert("Ingen båd", "Denne opgave er ikke knyttet til en båd.");
+      DinghyAlert.show("Ingen båd", "Denne opgave er ikke knyttet til en båd.", { type: "info" });
       return;
     }
 

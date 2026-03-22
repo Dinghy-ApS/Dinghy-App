@@ -9,7 +9,6 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActionSheetIOS,
@@ -18,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../../../supabase";
 import { addBoat, getBoat, updateBoat, uploadBoatImage, removeBoatImage } from "../../../services/boatsService";
+import DinghyAlert from "../../../services/DinghyAlert";
 import BoatImage from "../../shared/boats/BoatImage";
 import styles from "../../../styles/boatowners/profile/boatFormStyles";
 
@@ -172,7 +172,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
         setRemoveImagePending(false);
         setStepErrors({});
       } catch (e) {
-        Alert.alert("Fejl", e?.message || "Kunne ikke hente båden.");
+        DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente båden.", { type: "danger" });
       } finally {
         if (alive) setLoadingBoat(false);
       }
@@ -260,7 +260,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
   async function pickImageFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") {
-      Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at vælge et bådbillede.");
+      DinghyAlert.show("Tilladelse mangler", "Giv adgang til billeder for at vælge et bådbillede.", { type: "warning" });
       return null;
     }
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -275,7 +275,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
   async function takePhoto() {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet.", { type: "warning" });
       return null;
     }
     const res = await ImagePicker.launchCameraAsync({ allowsEditing: true, quality: 0.9 });
@@ -304,11 +304,14 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
       );
       return;
     }
-    Alert.alert("Vælg kilde", undefined, [
-      { text: "Tag billede", onPress: chooseCamera },
-      { text: "Vælg fra arkiv", onPress: chooseLibrary },
-      { text: "Annullér", style: "cancel" },
-    ], { cancelable: true });
+    DinghyAlert.custom({
+      title: "Vælg kilde",
+      actions: [
+        { label: "Tag billede", onPress: chooseCamera },
+        { label: "Vælg fra arkiv", onPress: chooseLibrary },
+        { label: "Annullér", style: "cancel", onPress: () => {} },
+      ],
+    });
   }, [saving]);
 
   const onRemoveBoatImage = useCallback(() => {
@@ -377,7 +380,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
       setSuccessVisible(true);
     } catch (e) {
       if (uploadedImagePath) { try { await removeBoatImage(uploadedImagePath); } catch {} }
-      Alert.alert("Fejl", e?.message || "Kunne ikke gemme båden. Prøv igen.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke gemme båden. Prøv igen.", { type: "danger" });
     } finally {
       setSaving(false);
     }

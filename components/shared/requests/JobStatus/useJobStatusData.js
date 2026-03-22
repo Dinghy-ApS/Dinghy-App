@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../../../../supabase";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import { getCurrentUserId, getServiceCatalogMap, getJobDetail } from "../../../../services/requestsService";
 
 async function hasReview(jobId) {
@@ -54,7 +54,7 @@ export default function useJobStatusData(jobId) {
         setReviewed(Boolean(rev));
       } catch (e) {
         console.error("JobStatus reload error:", e);
-        Alert.alert("Fejl", e?.message || "Kunne ikke hente status.");
+        DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente status.", { type: "danger" });
         setJobRaw(null);
         setBoat(null);
         setReviewed(false);

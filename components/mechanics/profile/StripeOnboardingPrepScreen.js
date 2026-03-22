@@ -6,10 +6,10 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   Platform,
   StyleSheet,
 } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -91,7 +91,7 @@ export default function StripeOnboardingPrepScreen() {
 
       navigation.goBack();
     } catch (e) {
-      Alert.alert("Noget gik galt", e?.message || "Prøv igen om lidt.");
+      DinghyAlert.show("Noget gik galt", e?.message || "Prøv igen om lidt.", { type: "info" });
     } finally {
       setLoading(false);
     }

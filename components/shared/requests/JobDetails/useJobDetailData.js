@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../../../../supabase";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import { getCurrentUserId, getServiceCatalogMap, getJobDetail } from "../../../../services/requestsService";
 
 /* ---------- Provider helpers ---------- */
@@ -508,7 +508,7 @@ export default function useJobDetailData(jobId) {
         setBids(Array.isArray(enriched) ? enriched : []);
       } catch (e) {
         console.error("JobDetail reload error:", e);
-        Alert.alert("Fejl", e?.message || "Kunne ikke hente opgave.");
+        DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente opgave.", { type: "danger" });
         setJobRaw(null);
         setBoat(null);
         setBids([]);

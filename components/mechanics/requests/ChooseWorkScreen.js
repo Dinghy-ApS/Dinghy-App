@@ -6,13 +6,13 @@ import {
   TouchableOpacity,
   FlatList,
   ActivityIndicator,
-  Alert,
   TextInput,
   LayoutAnimation,
   Platform,
   UIManager,
   SafeAreaView,
 } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
 
@@ -238,13 +238,13 @@ export default function ChooseWorkScreen({ navigation }) {
 
   const onDone = useCallback(async () => {
     if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind først.");
+      DinghyAlert.show("Ikke logget ind", "Log ind først.", { type: "danger" });
       return;
     }
 
     const chosen = Object.keys(selected).filter((k) => selected[k]);
     if (chosen.length === 0) {
-      Alert.alert("Vælg mindst én ydelse", "Vælg fra listen for at fortsætte.");
+      DinghyAlert.show("Vælg mindst én ydelse", "Vælg fra listen for at fortsætte.", { type: "info" });
       return;
     }
 
@@ -253,7 +253,7 @@ export default function ChooseWorkScreen({ navigation }) {
       await saveProviderServices(uid, chosen);
       setShowSuccess(true);
     } catch (e) {
-      Alert.alert("Fejl ved gem", e?.message ?? "Noget gik galt.");
+      DinghyAlert.show("Fejl ved gem", e?.message ?? "Noget gik galt.", { type: "danger" });
     } finally {
       setSaving(false);
     }

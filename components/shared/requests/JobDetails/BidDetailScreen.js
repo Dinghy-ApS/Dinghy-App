@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   ScrollView,
 } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
@@ -13,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../../../supabase";
 import ProfileAvatar from "../ProfileAvatar";
 import MechanicPortfolioSection from "./MechanicPortfolioSection";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import { listProviderPortfolioPreview } from "../../../../services/providersService";
 import { notifyProvidersBidRejected } from "../../../../services/requestsService";
 import s from "../../../../styles/shared/requests/bidDetailStyles";
@@ -461,7 +461,7 @@ export default function BidDetailScreen() {
         chargesEnabled: provRow?.charges_enabled ?? false,
       });
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke hente buddet.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente buddet.", { type: "danger" });
       navigation.goBack();
     } finally {
       setLoading(false);
@@ -503,73 +503,67 @@ export default function BidDetailScreen() {
     if (!jobId || !bidId || busy) return;
 
     if (!jobIsOpen) {
-      return Alert.alert("Låst", "Opgaven er ikke længere åben.");
+      return DinghyAlert.show("Låst", "Opgaven er ikke længere åben.", { type: "info" });
     }
     if (bidStatus !== "active") {
-      return Alert.alert("Kan ikke accepteres", `Buddet er ${bidStatusLabel(bidStatus)}.`);
+      return DinghyAlert.show("Kan ikke accepteres", `Buddet er ${bidStatusLabel(bidStatus)}.`, { type: "danger" });
     }
 
     const priceDetail =
       bid?.price_type === "hourly"
         ? `${DKK(bid?.hourly_rate)}/time × ${Number(bid?.estimated_hours)} timer`
         : "fast pris";
-    Alert.alert("Accepter bud?", `Du accepterer buddet på ${DKK(bid?.price)} (${priceDetail}).`, [
-      { text: "Fortryd", style: "cancel" },
-      {
-        text: "Accepter",
-        onPress: async () => {
-          try {
-            setBusy(true);
-            await acceptBidSafe(jobId, bidId);
-            navigation.navigate("JobDetail", {
-              jobId,
-              viewAs: "owner",
-              focus: "bids",
-              flash: "✅ Bud accepteret! Opgaven er rykket til fanen “I gang”.",
-            });
-          } catch (e) {
-            Alert.alert("Fejl", e?.message || "Kunne ikke acceptere buddet.");
-          } finally {
-            setBusy(false);
-          }
-        },
+    DinghyAlert.confirm(“Accepter bud?”, `Du accepterer buddet på ${DKK(bid?.price)} (${priceDetail}).`, {
+      confirmLabel: “Accepter”,
+      onConfirm: async () => {
+        try {
+          setBusy(true);
+          await acceptBidSafe(jobId, bidId);
+          navigation.navigate(“JobDetail”, {
+            jobId,
+            viewAs: “owner”,
+            focus: “bids”,
+            flash: “✅ Bud accepteret! Opgaven er rykket til fanen “I gang”.”,
+          });
+        } catch (e) {
+          DinghyAlert.show(“Fejl”, e?.message || “Kunne ikke acceptere buddet.”, { type: “danger” });
+        } finally {
+          setBusy(false);
+        }
       },
-    ]);
+    });
   }, [jobId, bidId, busy, jobIsOpen, bidStatus, bid?.price, navigation]);
 
   const onReject = useCallback(() => {
     if (!jobId || !bidId || busy) return;
 
     if (!jobIsOpen) {
-      return Alert.alert("Låst", "Opgaven er ikke længere åben.");
+      return DinghyAlert.show("Låst", "Opgaven er ikke længere åben.", { type: "info" });
     }
     if (bidStatus !== "active") {
-      return Alert.alert("Kan ikke afvises", `Buddet er ${bidStatusLabel(bidStatus)}.`);
+      return DinghyAlert.show("Kan ikke afvises", `Buddet er ${bidStatusLabel(bidStatus)}.`, { type: "danger" });
     }
 
-    Alert.alert("Afvis bud?", "Buddet bliver afvist.", [
-      { text: "Fortryd", style: "cancel" },
-      {
-        text: "Afvis",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            setBusy(true);
-            await rejectBidSafe(jobId, bidId);
-            navigation.navigate("JobDetail", {
-              jobId,
-              viewAs: "owner",
-              focus: "bids",
-              flash: "✅ Bud afvist.",
-            });
-          } catch (e) {
-            Alert.alert("Fejl", e?.message || "Kunne ikke afvise buddet.");
-          } finally {
-            setBusy(false);
-          }
-        },
+    DinghyAlert.confirm("Afvis bud?", "Buddet bliver afvist.", {
+      danger: true,
+      confirmLabel: "Afvis",
+      onConfirm: async () => {
+        try {
+          setBusy(true);
+          await rejectBidSafe(jobId, bidId);
+          navigation.navigate("JobDetail", {
+            jobId,
+            viewAs: "owner",
+            focus: "bids",
+            flash: "✅ Bud afvist.",
+          });
+        } catch (e) {
+          DinghyAlert.show("Fejl", e?.message || "Kunne ikke afvise buddet.", { type: "danger" });
+        } finally {
+          setBusy(false);
+        }
       },
-    ]);
+    });
   }, [jobId, bidId, busy, jobIsOpen, bidStatus, navigation]);
 
   if (loading) {

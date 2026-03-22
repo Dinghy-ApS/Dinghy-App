@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   Image,
-  Alert,
   ActivityIndicator,
   Platform,
   KeyboardAvoidingView,
@@ -32,6 +31,8 @@ import { signInWithAppleNative } from "../../../services/auth/socialAuth";
 
 import styles from "../../../styles/shared/profile/loginStyles";
 import PasswordInput from "./PasswordInput";
+import AppAlert from "../AppAlert";
+import useAppAlert from "../../../hooks/useAppAlert";
 
 // Sentry er valgfrit – undgår bundler-crash hvis filen ikke findes
 let SentryMod = null;
@@ -73,6 +74,7 @@ export default function LoginScreen({ navigation, route }) {
 
   // ✅ Lås hele skærmen mens en flow kører, så man ikke kan trykke på andet
   const anyLoading = isEmailSubmitting || isAppleSubmitting;
+  const { alertProps, showAlert, showConfirm } = useAppAlert();
   const PENDING_VERIFY_EMAIL_KEY = "pending_verify_email";
   const requireOwnerEmailVerification = useMemo(
     () => isOwnerEmailVerificationRequired(),
@@ -181,7 +183,7 @@ export default function LoginScreen({ navigation, route }) {
     const cleanEmail = (email || "").trim();
 
     if (!cleanEmail || !password) {
-      Alert.alert("Manglende info", "Indtast både e-mail og adgangskode.");
+      showAlert("Manglende info", "Indtast både e-mail og adgangskode.", { type: "warning" });
       return;
     }
 
@@ -191,7 +193,7 @@ export default function LoginScreen({ navigation, route }) {
       const { session } = await signIn(cleanEmail, password);
 
       if (!session) {
-        Alert.alert("Login fejl", "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen.");
+        showAlert("Login fejl", "Kunne ikke logge ind. Tjek e-mail og adgangskode og prøv igen.", { type: "danger" });
         return;
       }
 
@@ -213,22 +215,19 @@ export default function LoginScreen({ navigation, route }) {
         }
 
         const roleLabel = role === "provider" ? "mekaniker" : "bådejer";
-        Alert.alert(
+        showAlert(
           "Bekræft din e-mail",
           `Du skal bekræfte din e-mail, før du kan logge ind som ${roleLabel}.`,
-          [{ text: "OK", onPress: () => navigation.navigate("VerifyEmail", { email: cleanEmail, role }) }]
+          { type: "info", label: "Gå til bekræftelse", onPress: () => navigation.navigate("VerifyEmail", { email: cleanEmail, role }) }
         );
         return;
       }
 
       await AsyncStorage.removeItem(PENDING_VERIFY_EMAIL_KEY);
-      Alert.alert("Succes", "Du er logget ind!");
+      showAlert("Velkommen ombord!", "Du er nu logget ind.", { type: "success" });
     } catch (error) {
       captureError(error);
-      Alert.alert(
-        "Login fejl",
-        error?.message || "Kunne ikke logge ind. Tjek e-mail/adgangskode og prøv igen."
-      );
+      showAlert("Login fejl", error?.message || "Kunne ikke logge ind. Tjek e-mail og adgangskode.", { type: "danger" });
     } finally {
       setIsEmailSubmitting(false);
     }
@@ -244,7 +243,7 @@ const handleAppleLogin = async () => {
     // Ingen alert her – App.js router til CompleteProfile/Owner/Provider automatisk
   } catch (error) {
     captureError(error);
-    Alert.alert("Apple login fejl", error?.message || "Noget gik galt. Prøv igen.");
+    showAlert("Apple login fejl", error?.message || "Noget gik galt. Prøv igen.", { type: "danger" });
   } finally {
     setIsAppleSubmitting(false);
   }
@@ -385,5 +384,6 @@ const handleAppleLogin = async () => {
         </ScrollView>
       </KeyboardAvoidingView>
     </TouchableWithoutFeedback>
+    <AppAlert {...alertProps} />
   );
 }

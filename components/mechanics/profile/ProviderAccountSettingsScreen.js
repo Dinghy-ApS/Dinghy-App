@@ -5,10 +5,10 @@ import {
   Text,
   ScrollView,
   ActivityIndicator,
-  Alert,
   Pressable,
   StyleSheet,
 } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { Feather } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
@@ -92,17 +92,18 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
       resetToLogin();
     } catch (e) {
       setLoggingOut(false);
-      Alert.alert("Fejl", e?.message || "Kunne ikke logge ud.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke logge ud.", { type: "danger" });
     }
   }, [resetToLogin]);
 
   const handleLogout = useCallback(() => {
     if (loggingOut) return;
 
-    Alert.alert("Log ud", "Er du sikker på, at du vil logge ud?", [
-      { text: "Annuller", style: "cancel" },
-      { text: "Log ud", style: "destructive", onPress: doLogout },
-    ]);
+    DinghyAlert.confirm("Log ud", "Er du sikker på, at du vil logge ud?", {
+      danger: true,
+      confirmLabel: "Log ud",
+      onConfirm: doLogout,
+    });
   }, [doLogout, loggingOut]);
 
   if (loading) {

@@ -8,10 +8,10 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Alert,
   ScrollView,
   Keyboard,
 } from "react-native";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import Slider from "@react-native-community/slider";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
@@ -289,12 +289,12 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
     Keyboard.dismiss();
 
     if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind først.");
+      DinghyAlert.show("Ikke logget ind", "Log ind først.", { type: "danger" });
       return;
     }
 
     if (!address.trim() && !picked) {
-      Alert.alert("Adresse mangler", "Skriv din adresse eller vælg på kortet.");
+      DinghyAlert.show("Adresse mangler", "Skriv din adresse eller vælg på kortet.", { type: "warning" });
       return;
     }
 
@@ -318,7 +318,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
         if (!resolved) {
           setGeocoding(false);
           setSaving(false);
-          Alert.alert("Kunne ikke finde adressen", "Vælg placeringen på kortet i stedet.");
+          DinghyAlert.show("Kunne ikke finde adressen", "Vælg placeringen på kortet i stedet.", { type: "danger" });
           openMap();
           return;
         }
@@ -343,7 +343,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
       navigation.goBack();
     } catch (e) {
       console.error("ProviderLocationRadius onSave error:", e);
-      Alert.alert("Fejl", e?.message ?? "Noget gik galt.");
+      DinghyAlert.show("Fejl", e?.message ?? "Noget gik galt.", { type: "danger" });
     } finally {
       setSaving(false);
       setGeocoding(false);

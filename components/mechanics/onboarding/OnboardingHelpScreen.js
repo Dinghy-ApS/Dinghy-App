@@ -1,6 +1,7 @@
 // /components/mechanics/onboarding/OnboardingHelpScreen.js
 import React, { useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, Alert, SafeAreaView, Linking } from "react-native";
+import { View, Text, TouchableOpacity, SafeAreaView, Linking } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 
@@ -33,7 +34,7 @@ export default function OnboardingHelpScreen({ navigation, route }) {
       try {
         await Linking.openURL(url);
       } catch {
-        Alert.alert(title, "Prøv igen om lidt.");
+        DinghyAlert.show(title, "Prøv igen om lidt.", { type: "danger" });
       }
     }
   }, []);

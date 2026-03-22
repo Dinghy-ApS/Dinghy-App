@@ -1,6 +1,7 @@
 // components/mechanics/profile/ProviderIdentityScreen.js
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, Alert } from "react-native";
+import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { Feather } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import Constants from "expo-constants";
@@ -73,7 +74,7 @@ export default function ProviderIdentityScreen() {
 
   const handleMitIDVerify = useCallback(async () => {
     if (!uid) {
-      Alert.alert("MitID", "Du skal være logget ind for at verificere.");
+      DinghyAlert.show("MitID", "Du skal være logget ind for at verificere.", { type: "info" });
       return;
     }
     try {
@@ -100,11 +101,12 @@ export default function ProviderIdentityScreen() {
         showToast("error", "MitID-flowet blev afbrudt. Prøv igen.");
         return;
       }
-      Alert.alert(
-        "MitID fejl",
+      DinghyAlert.show(
+        “MitID fejl”,
         `${msg}\n\nTjek at denne URL er i Criipto “Callback URLs”:\n${
-          Constants.appOwnership === "expo" ? Linking.createURL("auth/callback") : "harborhub://auth/callback"
-        }`
+          Constants.appOwnership === “expo” ? Linking.createURL(“auth/callback”) : “harborhub://auth/callback”
+        }`,
+        { type: “danger” }
       );
     }
   }, [uid, mitIdLogin, claims]);

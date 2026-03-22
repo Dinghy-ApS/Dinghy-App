@@ -4,7 +4,6 @@ import {
   View,
   Text,
   Pressable,
-  Alert,
   Image,
   Platform,
   ActionSheetIOS,
@@ -18,6 +17,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../supabase";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { listenBoats } from "../../../services/boatsService";
 import { listenOwnerRequestsSafe } from "../../../services/requestsService";
 import { uploadAvatar, saveAvatarToUserMetadata } from "../../../services/profile/avatarService";
@@ -204,7 +204,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") {
-      Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.");
+      DinghyAlert.show("Tilladelse mangler", "Giv adgang til billeder for at uploade et profilfoto.", { type: "warning" });
       return null;
     }
 
@@ -222,7 +222,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
   async function takePhoto() {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet.", { type: "warning" });
       return null;
     }
 
@@ -238,7 +238,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
 
   async function startAvatarUpload(uri) {
     if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      DinghyAlert.show("Ikke logget ind", "Log ind for at ændre profilbillede.", { type: "info" });
       return;
     }
     if (!uri || uploading) return;
@@ -260,11 +260,11 @@ export default function OwnerProfileHomeScreen({ navigation }) {
         setPhotoURL(makeCacheBustedUrl(avatar_url, Date.now()));
       }
 
-      Alert.alert("Profilbillede opdateret", "Dit profilbillede er gemt.");
+      DinghyAlert.show("Profilbillede opdateret", "Dit profilbillede er gemt.", { type: "success" });
     } catch (e) {
       console.error("Owner avatar upload failed:", e);
       setPhotoURL(previous || null);
-      Alert.alert("Fejl", e?.message || "Kunne ikke opdatere profilbilledet.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke opdatere profilbilledet.", { type: "danger" });
     } finally {
       setUploading(false);
     }
@@ -272,7 +272,7 @@ export default function OwnerProfileHomeScreen({ navigation }) {
 
   async function handlePickAvatar() {
     if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind for at ændre profilbillede.");
+      DinghyAlert.show("Ikke logget ind", "Log ind for at ændre profilbillede.", { type: "info" });
       return;
     }
     if (uploading) return;
@@ -296,16 +296,14 @@ export default function OwnerProfileHomeScreen({ navigation }) {
         }
       );
     } else {
-      Alert.alert(
-        "Vælg kilde",
-        undefined,
-        [
-          { text: "Tag billede", onPress: onCamera },
-          { text: "Vælg fra arkiv", onPress: onLibrary },
-          { text: "Annullér", style: "cancel" },
+      DinghyAlert.custom({
+        title: "Vælg kilde",
+        actions: [
+          { label: "Tag billede", onPress: onCamera },
+          { label: "Vælg fra arkiv", onPress: onLibrary },
+          { label: "Annullér", style: "cancel", onPress: () => {} },
         ],
-        { cancelable: true }
-      );
+      });
     }
   }
 

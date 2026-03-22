@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   Image,
-  Alert,
   ActivityIndicator,
   Linking,
   SafeAreaView,
@@ -14,6 +13,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { resendSignupVerification } from "../../../services/authService";
+import DinghyAlert from "../../../services/DinghyAlert";
 import styles from "../../../styles/shared/profile/loginStyles";
 
 const PENDING_VERIFY_EMAIL_KEY = "pending_verify_email";
@@ -68,13 +68,13 @@ export default function VerifyEmailScreen({ navigation, route }) {
     try {
       await Linking.openURL("mailto:");
     } catch {
-      Alert.alert("Kunne ikke åbne mail", "Åbn din mail-app manuelt og tjek indbakken.");
+      DinghyAlert.show("Kunne ikke åbne mail", "Åbn din mail-app manuelt og tjek indbakken.", { type: "danger" });
     }
   }, []);
 
   const handleResend = useCallback(async () => {
     if (!finalEmail) {
-      Alert.alert("Mangler e-mail", "Gå tilbage og indtast din e-mail igen.");
+      DinghyAlert.show("Mangler e-mail", "Gå tilbage og indtast din e-mail igen.", { type: "danger" });
       return;
     }
     if (cooldown > 0) return;
@@ -83,9 +83,9 @@ export default function VerifyEmailScreen({ navigation, route }) {
       setIsSubmitting(true);
       await resendSignupVerification(finalEmail);
       setCooldown(30);
-      Alert.alert("Sendt", "Vi har sendt en ny bekræftelsesmail. Tjek også spam/uønsket.");
+      DinghyAlert.show("Sendt", "Vi har sendt en ny bekræftelsesmail. Tjek også spam/uønsket.", { type: "success" });
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke sende igen. Prøv senere.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke sende igen. Prøv senere.", { type: "danger" });
     } finally {
       setIsSubmitting(false);
     }

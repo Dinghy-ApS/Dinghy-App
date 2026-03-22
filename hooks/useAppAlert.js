@@ -85,9 +85,24 @@ export default function useAppAlert() {
     });
   }, [dismiss]);
 
+  /**
+   * Fuld brugerdefineret konfiguration – direkte adgang til AppAlert-props.
+   * @param {{ type?, title?, message?, actions?, dismissable? }} config
+   */
+  const showCustom = useCallback((config) => {
+    setConfig({
+      dismissable: true,
+      ...config,
+      actions: (config.actions || []).map((a) => ({
+        ...a,
+        onPress: () => { a.onPress?.(); dismiss(); },
+      })),
+    });
+  }, [dismiss]);
+
   const alertProps = config
     ? { ...config, visible: true, onDismiss: dismiss }
     : { visible: false, title: "", message: "", actions: [] };
 
-  return { alertProps, showAlert, showConfirm, dismissAlert: dismiss };
+  return { alertProps, showAlert, showConfirm, showCustom, dismissAlert: dismiss };
 }

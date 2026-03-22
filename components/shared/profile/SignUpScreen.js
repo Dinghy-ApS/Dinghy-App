@@ -5,7 +5,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
   SafeAreaView,
   KeyboardAvoidingView,
@@ -27,6 +26,7 @@ import {
 } from "../../../services/authService";
 import styles from "../../../styles/shared/profile/signUpStyles";
 import PasswordInput, { isPasswordStrong } from "./PasswordInput";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 // ✅ RIGTIG import (named export)
 import { PhoneNumberInput } from "react-native-paper-phone-number-input";
@@ -96,7 +96,7 @@ export default function SignUpScreen({ navigation }) {
   const handleSignUp = useCallback(async () => {
     const err = validate();
     if (err) {
-      Alert.alert("Tjek dine oplysninger", err);
+      DinghyAlert.show("Tjek dine oplysninger", err, { type: "warning" });
       return;
     }
 
@@ -127,7 +127,7 @@ export default function SignUpScreen({ navigation }) {
       navigation.replace("LoginScreen", { email: cleanEmail });
     } catch (error) {
       console.error("SignUp Error:", error);
-      Alert.alert("Fejl", error?.message || "Der opstod en fejl. Prøv igen.");
+      DinghyAlert.show("Fejl", error?.message || "Der opstod en fejl. Prøv igen.", { type: "danger" });
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,7 @@
 // components/mechanics/requests/finishJob/FinishJobOverviewScreen.js
 import React, { useMemo } from "react";
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from "react-native";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -89,18 +90,16 @@ export default function FinishJobOverviewScreen() {
   const onFinish = async () => {
     try {
       const result = await submit();
-      Alert.alert(
+      DinghyAlert.show(
         "Afsluttet",
         result?.serviceBookFinalizeOk === false
           ? "Opgaven er afsluttet, men den ekstra servicebogsmetadata blev ikke gemt helt endnu."
           : "Dokumentationen er gemt i servicebogen.",
-        [
-        { text: "OK", onPress: () => rootNav?.goBack?.() },
-        ]
+        { type: "success", onPress: () => rootNav?.goBack?.() }
       );
       return result?.entryId || null;
     } catch (e) {
-      Alert.alert("Mangler noget", e?.message || "Udfyld alle trin før du afslutter.");
+      DinghyAlert.show("Mangler noget", e?.message || "Udfyld alle trin før du afslutter.", { type: "danger" });
     }
   };
 

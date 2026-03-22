@@ -1,6 +1,7 @@
 // components/mechanics/requests/requestsfeed/ProviderFiltersHomeScreen.js
 import React, { useCallback } from "react";
-import { View, Text, TouchableOpacity, Alert, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView } from "react-native";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { supabase } from "../../../../supabase";
 import styles, { COLORS } from "../../../../styles/mechanics/requests/requestsfeed/providerFiltersHomeStyles";
@@ -13,7 +14,7 @@ export default function ProviderFiltersHomeScreen({ navigation }) {
         if (error) throw error;
 
         if (!data?.session?.user?.id) {
-          Alert.alert("Ikke logget ind", "Log ind igen.");
+          DinghyAlert.show("Ikke logget ind", "Log ind igen.", { type: "danger" });
           navigation.reset({ index: 0, routes: [{ name: "LoginScreen" }] });
           return;
         }
@@ -21,7 +22,7 @@ export default function ProviderFiltersHomeScreen({ navigation }) {
         navigation.navigate(screenName);
       } catch (e) {
         console.warn("ProviderFiltersHome: session check failed:", e?.message || e);
-        Alert.alert("Fejl", "Kunne ikke tjekke login. Prøv igen.");
+        DinghyAlert.show("Fejl", "Kunne ikke tjekke login. Prøv igen.", { type: "danger" });
       }
     },
     [navigation]

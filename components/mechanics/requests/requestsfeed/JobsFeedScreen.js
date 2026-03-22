@@ -7,7 +7,6 @@ import {
   FlatList,
   ActivityIndicator,
   TouchableOpacity,
-  Alert,
   ScrollView,
   Dimensions,
   RefreshControl,
@@ -15,6 +14,7 @@ import {
   Easing,
   Platform,
 } from "react-native";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import MapView, { Circle, Marker } from "react-native-maps";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "@react-navigation/native";
@@ -232,7 +232,7 @@ export default function JobsFeedScreen({ navigation }) {
         const cleaned = uid ? (rows || []).filter((r) => String(r.owner_id) !== String(uid)) : rows;
         setJobs(Array.isArray(cleaned) ? cleaned : []);
       } catch (e) {
-        if (!silent) Alert.alert("Fejl", e?.message || "Kunne ikke hente opgaver.");
+        if (!silent) DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente opgaver.", { type: "danger" });
         setJobs([]);
       }
     },
@@ -307,7 +307,7 @@ export default function JobsFeedScreen({ navigation }) {
       await refreshOpenJobs({ silent: true });
     } catch (e) {
       console.warn("JobsFeed load error:", e?.message);
-      Alert.alert("Fejl", e?.message || "Kunne ikke hente opgaver.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente opgaver.", { type: "danger" });
       setJobs([]);
       setProvider({ km: null, geo: null, services: null });
     } finally {
@@ -404,7 +404,7 @@ export default function JobsFeedScreen({ navigation }) {
         if (uid) await refreshProviderProfile(uid);
       }
     } catch (e) {
-      Alert.alert("Stripe", e?.message || "Kunne ikke starte Stripe-opsætning.");
+      DinghyAlert.show("Stripe", e?.message || "Kunne ikke starte Stripe-opsætning.", { type: "danger" });
     } finally {
       setStripeLoading(false);
     }

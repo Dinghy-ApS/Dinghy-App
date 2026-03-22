@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   FlatList,
   ActivityIndicator,
-  Alert,
   TextInput,
   LayoutAnimation,
   Platform,
@@ -14,6 +13,7 @@ import {
   KeyboardAvoidingView,
   Keyboard,
 } from "react-native";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -206,13 +206,13 @@ export default function ProviderJobTypesScreen({ navigation }) {
     Keyboard.dismiss();
 
     if (!uid) {
-      Alert.alert("Ikke logget ind", "Log ind først.");
+      DinghyAlert.show("Ikke logget ind", "Log ind først.", { type: "danger" });
       return;
     }
 
     const chosen = Object.keys(selected).filter((k) => selected[k]);
     if (chosen.length === 0) {
-      Alert.alert("Vælg mindst én ydelse", "Vælg fra listen.");
+      DinghyAlert.show("Vælg mindst én ydelse", "Vælg fra listen.", { type: "info" });
       return;
     }
 
@@ -223,7 +223,7 @@ export default function ProviderJobTypesScreen({ navigation }) {
       // ✅ goBack er fint — JobsFeed refresher nu provider-profil på focus
       navigation.goBack();
     } catch (e) {
-      Alert.alert("Fejl ved gem", e?.message ?? "Noget gik galt.");
+      DinghyAlert.show("Fejl ved gem", e?.message ?? "Noget gik galt.", { type: "danger" });
     } finally {
       setSaving(false);
     }

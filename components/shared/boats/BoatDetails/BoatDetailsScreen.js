@@ -5,7 +5,6 @@ import {
   Text,
   ActivityIndicator,
   TouchableOpacity,
-  Alert,
   ScrollView,
   StatusBar,
 } from "react-native";
@@ -14,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import styles from "../../../../styles/shared/boats/boatDetailStyles";
 import { getBoatById } from "../../../../services/boats";
+import DinghyAlert from "../../../../services/DinghyAlert";
 import BoatImage from "../BoatImage";
 import ScreenLoader from "../../ScreenLoader";
 
@@ -126,7 +126,7 @@ export default function BoatDetailsScreen() {
       setBoat(b || null);
     } catch (e) {
       console.error("BoatDetails load error:", e);
-      Alert.alert("Fejl", e?.message || "Kunne ikke hente båd.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente båd.", { type: "danger" });
       setBoat(null);
     } finally {
       setLoading(false);

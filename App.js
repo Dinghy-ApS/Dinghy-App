@@ -5,7 +5,8 @@ import "./sentry";
 import { navigationIntegration } from "./sentry";
 
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import ScreenLoader from "./components/shared/ScreenLoader";
+import GlobalAlertHost from "./components/shared/GlobalAlertHost";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import Constants from "expo-constants";
@@ -180,11 +181,7 @@ function App() {
   }, [user?.id]);
 
   if (initializing) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#0B5FA5" />
-      </View>
-    );
+    return <ScreenLoader message="Starter Dinghy\u2026" />;
   }
 
   return (
@@ -645,6 +642,8 @@ function App() {
           </NavigationContainer>
         </StripeProvider>
       </CriiptoVerifyProvider>
+      {/* Global Dinghy-branded alert – erstatter native Alert.alert() overalt */}
+      <GlobalAlertHost />
     </PaperProvider>
   );
 }

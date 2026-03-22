@@ -9,7 +9,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Alert,
   Image,
   ScrollView,
   Pressable,
@@ -21,6 +20,7 @@ import { useRoute, useNavigation } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
+import DinghyAlert from "../../../services/DinghyAlert";
 import {
   fetchConversationsForUser,
   listenMessages,
@@ -636,7 +636,7 @@ export default function ChatScreen() {
   const pickMediaFromLibrary = useCallback(async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til dine billeder/videoer");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til dine billeder/videoer", { type: "warning" });
       return;
     }
 
@@ -666,7 +666,7 @@ export default function ChatScreen() {
   const takePhoto = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet", { type: "warning" });
       return;
     }
 
@@ -683,7 +683,7 @@ export default function ChatScreen() {
   const takeVideo = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet", { type: "warning" });
       return;
     }
 
@@ -712,12 +712,16 @@ export default function ChatScreen() {
         }
       );
     } else {
-      Alert.alert("Vedhæft", "Vælg hvad du vil tilføje", [
-        { text: "Annuller", style: "cancel" },
-        { text: "Vælg fra galleri", onPress: pickMediaFromLibrary },
-        { text: "Tag billede", onPress: takePhoto },
-        { text: "Tag video", onPress: takeVideo },
-      ]);
+      DinghyAlert.custom({
+        title: "Vedhæft",
+        message: "Vælg hvad du vil tilføje",
+        actions: [
+          { label: "Annuller", style: "cancel", onPress: () => {} },
+          { label: "Vælg fra galleri", onPress: pickMediaFromLibrary },
+          { label: "Tag billede", onPress: takePhoto },
+          { label: "Tag video", onPress: takeVideo },
+        ],
+      });
     }
   }, [myId, chatId, uploading, sending, pickMediaFromLibrary, takePhoto, takeVideo]);
 
@@ -801,11 +805,11 @@ export default function ChatScreen() {
     Keyboard.dismiss();
 
     if (!myId) {
-      Alert.alert("Ikke logget ind", "Log ind for at sende beskeder.");
+      DinghyAlert.show("Ikke logget ind", "Log ind for at sende beskeder.", { type: "info" });
       return;
     }
     if (!chatId) {
-      Alert.alert("Samtale ikke klar", "Prøv igen om et øjeblik…");
+      DinghyAlert.show("Samtale ikke klar", "Prøv igen om et øjeblik…", { type: "info" });
       return;
     }
 
@@ -836,7 +840,7 @@ export default function ChatScreen() {
       await sendMessage(chatId, myId, JSON.stringify(payload));
     } catch (e) {
       console.warn("[ChatScreen] send error:", e?.message || e);
-      Alert.alert("Fejl", e?.message || "Kunne ikke sende besked.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke sende besked.", { type: "danger" });
     } finally {
       setUploading(false);
       setSending(false);

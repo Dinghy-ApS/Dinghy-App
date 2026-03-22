@@ -1,6 +1,7 @@
 // components/mechanics/profile/ProviderCompletedJobsScreen.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl, Alert } from "react-native";
+import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl } from "react-native";
+import DinghyAlert from "../../../services/DinghyAlert";
 import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
@@ -117,7 +118,7 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
         setJobs((prev) =>
           (prev || []).map((j) => (String(j?.id) === key ? { ...j, is_public: isPublic } : j))
         );
-        Alert.alert("Fejl", e?.message || "Kunne ikke opdatere portfolio-visning.");
+        DinghyAlert.show("Fejl", e?.message || "Kunne ikke opdatere portfolio-visning.", { type: "danger" });
       } finally {
         setVisibilityBusy((prev) => ({ ...prev, [key]: false }));
       }
