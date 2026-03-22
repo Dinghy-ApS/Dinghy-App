@@ -1,6 +1,6 @@
 // components/mechanics/requests/finishJob/FinishJobNotesScreen.js
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator, ScrollView } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -19,6 +19,7 @@ export default function FinishJobNotesScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={styles.subScreen}>
         {/* Header */}
         <View style={styles.subHeader}>
@@ -34,7 +35,7 @@ export default function FinishJobNotesScreen() {
           <View style={styles.headerSpacer} />
         </View>
 
-        <ScrollView contentContainerStyle={styles.notesContent} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.notesContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.notesHero}>
             <View style={styles.notesHeroIcon}>
               <Ionicons name="document-text-outline" size={18} color={finishJobColors.primary} />
@@ -135,6 +136,7 @@ export default function FinishJobNotesScreen() {
           </View>
         </Modal>
       </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

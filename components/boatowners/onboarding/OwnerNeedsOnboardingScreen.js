@@ -224,7 +224,7 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <OnboardingHeader
           step={2}
           total={TOTAL_STEPS}

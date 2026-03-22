@@ -726,7 +726,7 @@ export default function JobDetailView({
   return (
     <KeyboardAvoidingView
       style={styles.root}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
     >
       <StatusBar translucent barStyle="dark-content" backgroundColor="transparent" />

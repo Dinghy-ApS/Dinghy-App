@@ -1,6 +1,6 @@
 // components/shared/profile/CompleteProfileScreen.js
 import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, Alert } from "react-native";
+import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, ScrollView, Platform } from "react-native";
 import { supabase } from "../../../supabase";
 import { ensureProfileRow } from "../../../services/auth/profiles";
 import { cleanStr, throwIfError } from "../../../services/auth/helpers";
@@ -65,7 +65,8 @@ export default function CompleteProfileScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#fff", padding: 20 }}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#fff" }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <Text style={{ fontSize: 18, fontWeight: "700", marginBottom: 10 }}>
         Fuldfør din profil
       </Text>
@@ -149,6 +150,7 @@ export default function CompleteProfileScreen() {
       <Text style={{ marginTop: 10, color: "#6B7280", fontSize: 12 }}>
         Valgt rolle: {roleLabel}
       </Text>
-    </View>
+    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }

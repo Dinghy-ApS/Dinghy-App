@@ -1,6 +1,6 @@
 // components/mechanics/requests/finishJob/FinishJobMaterialsScreen.js
 import React from "react";
-import { View, Text, ScrollView, TextInput, TouchableOpacity, Platform } from "react-native";
+import { View, Text, ScrollView, TextInput, TouchableOpacity, Platform, KeyboardAvoidingView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -14,6 +14,7 @@ export default function FinishJobMaterialsScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={styles.subScreen}>
         {/* Header */}
         <View style={styles.subHeader}>
@@ -32,7 +33,7 @@ export default function FinishJobMaterialsScreen() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {materials.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>Ingen materialer endnu</Text>
@@ -112,6 +113,7 @@ export default function FinishJobMaterialsScreen() {
           <View style={styles.bottomGap26} />
         </ScrollView>
       </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

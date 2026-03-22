@@ -199,7 +199,7 @@ export default function OwnerLogRepairScreen() {
     <SafeAreaView style={styles.screen} edges={["left", "right", "bottom"]}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>
           <Text style={styles.title}>Log reparation</Text>

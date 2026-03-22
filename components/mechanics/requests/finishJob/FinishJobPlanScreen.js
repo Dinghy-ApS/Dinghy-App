@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { View, Text, ScrollView, TextInput, TouchableOpacity } from "react-native";
+import { View, Text, ScrollView, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -49,6 +49,7 @@ export default function FinishJobPlanScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={styles.subScreen}>
         <View style={styles.subHeader}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.subIconBtn} activeOpacity={0.9}>
@@ -63,7 +64,7 @@ export default function FinishJobPlanScreen() {
           <View style={styles.headerSpacer} />
         </View>
 
-        <ScrollView contentContainerStyle={styles.notesContent} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.notesContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.notesHero}>
             <View style={styles.notesHeroIcon}>
               <Ionicons name="calendar-outline" size={18} color={finishJobColors.primary} />
@@ -150,6 +151,7 @@ export default function FinishJobPlanScreen() {
           <View style={styles.bottomGap26} />
         </ScrollView>
       </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -95,7 +95,7 @@ export default function JobsSearchModal({
       <Pressable style={styles.modalOverlay} onPress={onClose} />
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.modalWrap}
       >
         <View style={styles.modalSheet}>

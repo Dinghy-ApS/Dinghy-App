@@ -351,7 +351,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
   }, [uid, km, address, picked, navigation, openMap, resolveAddress, applyAddressSuggestion]);
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomBarH + (tabBarHeight || 0) + 18 }]}
