@@ -534,38 +534,54 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
                     </View>
                   )}
 
-                  {/* Result — found */}
-                  {lookupResult?.found && lookupResult.vessel && (
-                    <View style={{ marginTop: 12, backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#BFDBFE" }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
-                        <Ionicons name="checkmark-circle" size={17} color="#16A34A" />
-                        <Text style={{ fontWeight: "700", fontSize: 14, color: "#15803D" }}>Fartøj fundet</Text>
+                  {/* Result — found (DMA confirmed or inferred) */}
+                  {lookupResult?.found && lookupResult.vessel && (() => {
+                    const isInferred = lookupResult.source === "inferred";
+                    return (
+                      <View style={{ marginTop: 12, backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: isInferred ? "#FDE68A" : "#BFDBFE" }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                          <Ionicons name={isInferred ? "information-circle" : "checkmark-circle"} size={17} color={isInferred ? "#D97706" : "#16A34A"} />
+                          <Text style={{ fontWeight: "700", fontSize: 14, color: isInferred ? "#92400E" : "#15803D" }}>
+                            {isInferred ? "Delvist udledt" : "Fartøj fundet i register"}
+                          </Text>
+                        </View>
+
+                        {isInferred && lookupResult.vessel.note && (
+                          <Text style={{ color: "#92400E", fontSize: 12, marginBottom: 8 }}>
+                            {lookupResult.vessel.note}
+                          </Text>
+                        )}
+
+                        {[
+                          ["Navn",        lookupResult.vessel.name],
+                          ["Model",       lookupResult.vessel.model],
+                          ["Type",        lookupResult.vessel.type === "sailboat" ? "Sejlbåd" : lookupResult.vessel.type === "motorboat" ? "Motorbåd" : null],
+                          ["Byggeår",     lookupResult.vessel.year],
+                          ["Længde",      lookupResult.vessel.length ? `${lookupResult.vessel.length} m` : null],
+                          ["Kaldssignal", lookupResult.vessel.call_sign],
+                          ["MMSI",        lookupResult.vessel.mmsi],
+                          ["Motor",       lookupResult.vessel.engine_brand],
+                        ]
+                          .filter(([, v]) => v)
+                          .map(([label, val]) => (
+                            <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}>
+                              <Text style={{ color: "#6B7280", fontSize: 13 }}>{label}</Text>
+                              <Text style={{ color: "#111827", fontSize: 13, fontWeight: "500" }}>{String(val)}</Text>
+                            </View>
+                          ))}
+
+                        <TouchableOpacity
+                          onPress={applyLookupResult}
+                          style={{ backgroundColor: isInferred ? "#D97706" : "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 10 }}
+                          activeOpacity={0.9}
+                        >
+                          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>
+                            {isInferred ? "Anvend det udledte" : "Anvend oplysninger"}
+                          </Text>
+                        </TouchableOpacity>
                       </View>
-                      {[
-                        ["Navn",        lookupResult.vessel.name],
-                        ["Model",       lookupResult.vessel.model],
-                        ["Type",        lookupResult.vessel.type === "sailboat" ? "Sejlbåd" : lookupResult.vessel.type === "motorboat" ? "Motorbåd" : null],
-                        ["Byggeår",     lookupResult.vessel.year],
-                        ["Længde",      lookupResult.vessel.length ? `${lookupResult.vessel.length} m` : null],
-                        ["Kaldssignal", lookupResult.vessel.call_sign],
-                        ["Motor",       lookupResult.vessel.engine_brand],
-                      ]
-                        .filter(([, v]) => v)
-                        .map(([label, val]) => (
-                          <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}>
-                            <Text style={{ color: "#6B7280", fontSize: 13 }}>{label}</Text>
-                            <Text style={{ color: "#111827", fontSize: 13, fontWeight: "500" }}>{String(val)}</Text>
-                          </View>
-                        ))}
-                      <TouchableOpacity
-                        onPress={applyLookupResult}
-                        style={{ backgroundColor: "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 10 }}
-                        activeOpacity={0.9}
-                      >
-                        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Anvend oplysninger</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                    );
+                  })()}
                 </View>
               )}
 
