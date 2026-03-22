@@ -342,6 +342,11 @@ export default function NewRequestScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
+  // Smart service suggestions
+  const [suggestions, setSuggestions] = useState([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const suggestBoatIdRef = useRef(null);
+
   const addAssets = useCallback((assets) => {
     const incoming = normalizePickedAssets(assets);
     if (!incoming.length) return;
@@ -480,6 +485,40 @@ export default function NewRequestScreen({ navigation, route }) {
     }, [ownerId, boatId])
   );
 
+  // Fetch AI service suggestions when boat selection changes
+  useEffect(() => {
+    if (!boatId || boatId === suggestBoatIdRef.current) return;
+    suggestBoatIdRef.current = boatId;
+
+    let alive = true;
+    setSuggestions([]);
+    setSuggestionsLoading(true);
+
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("suggest-service-tasks", {
+          body: { boat_id: boatId },
+        });
+        if (!alive) return;
+        if (error) {
+          console.warn("[NewRequest] suggest-service-tasks error:", error?.message || error);
+          return;
+        }
+        if (data?.ok && Array.isArray(data.suggestions)) {
+          setSuggestions(data.suggestions);
+        }
+      } catch (e) {
+        console.warn("[NewRequest] suggest-service-tasks exception:", e?.message || e);
+      } finally {
+        if (alive) setSuggestionsLoading(false);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [boatId]);
+
   // MapPicker return (brug _pickedTs så samme koordinat stadig trigger)
   const pickedLocation = route?.params?.pickedLocation;
   const pickedTs = route?.params?._pickedTs;
@@ -508,6 +547,33 @@ export default function NewRequestScreen({ navigation, route }) {
     if (!q) return leaves;
     return leaves.filter((l) => l.name.toLowerCase().includes(q) || l.id.toLowerCase().includes(q));
   }, [leaves, serviceQuery]);
+
+  const findLeafForSuggestion = useCallback(
+    (suggestionTitle) => {
+      const needle = String(suggestionTitle || "").toLowerCase().trim();
+      if (!needle) return null;
+      const exact = leaves.find((l) => l.name.toLowerCase() === needle);
+      if (exact) return exact;
+      const partial = leaves.find((l) => needle.includes(l.name.toLowerCase()));
+      if (partial) return partial;
+      const words = needle.split(/\s+/).filter((w) => w.length > 2);
+      return leaves.find((l) => words.some((w) => l.name.toLowerCase().includes(w))) || null;
+    },
+    [leaves]
+  );
+
+  const onPickSuggestion = useCallback(
+    (suggestion) => {
+      const leaf = findLeafForSuggestion(suggestion.title);
+      if (leaf) {
+        onPickService(leaf);
+      } else {
+        setServiceQuery(suggestion.title);
+        setServiceSearchFocused(true);
+      }
+    },
+    [findLeafForSuggestion, onPickService]
+  );
 
   const selectedServiceIds = useMemo(
     () => new Set(selectedServices.map((s) => String(s.id))),
@@ -1161,6 +1227,48 @@ export default function NewRequestScreen({ navigation, route }) {
                     <Ionicons name="close-circle" size={14} color={styles._iconPrimary.color} style={styles.serviceChipRemove} />
                   </TouchableOpacity>
                 ))}
+              </View>
+            )}
+
+            {/* AI suggestions from selected boat */}
+            {(suggestionsLoading || suggestions.length > 0) && (
+              <View style={{ marginTop: 14 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
+                  <Ionicons name="sparkles-outline" size={15} color={colors.primary} />
+                  <Text style={[styles.sectionTitle, { fontSize: 13, color: styles._iconMuted.color }]}>
+                    {suggestionsLoading ? "Henter forslag…" : "Foreslåede services til din båd"}
+                  </Text>
+                  {suggestionsLoading && <ActivityIndicator size="small" color={colors.primary} />}
+                </View>
+
+                {suggestions.length > 0 && (
+                  <View style={styles.serviceChipsRow}>
+                    {suggestions.map((s, idx) => {
+                      const alreadySelected = !!findLeafForSuggestion(s.title) &&
+                        selectedServiceIds.has(String(findLeafForSuggestion(s.title)?.id ?? ""));
+                      return (
+                        <TouchableOpacity
+                          key={idx}
+                          style={[
+                            styles.serviceChip,
+                            alreadySelected && { opacity: 0.5 },
+                            { backgroundColor: s.priority === "high" ? "#FEF2F2" : "#F0F7FF" },
+                          ]}
+                          onPress={() => !alreadySelected && onPickSuggestion(s)}
+                          activeOpacity={0.8}
+                          disabled={alreadySelected}
+                        >
+                          <Text style={[styles.serviceChipText, { color: s.priority === "high" ? "#DC2626" : colors.primary }]}>
+                            {s.title}
+                          </Text>
+                          {!alreadySelected && (
+                            <Ionicons name="add-circle-outline" size={14} color={s.priority === "high" ? "#DC2626" : colors.primary} style={styles.serviceChipRemove} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
               </View>
             )}
 

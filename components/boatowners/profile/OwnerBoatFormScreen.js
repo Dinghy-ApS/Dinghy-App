@@ -53,6 +53,18 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
   const [avgSpeed, setAvgSpeed] = useState("");
   const [fuelConsumption, setFuelConsumption] = useState("");
   const [freeHarbor, setFreeHarbor] = useState(false);
+
+  // Vessel details
+  const [callSign, setCallSign] = useState("");
+  const [mmsi, setMmsi] = useState("");
+  const [engineType, setEngineType] = useState("");
+  const [engineBrand, setEngineBrand] = useState("");
+  const [engineYear, setEngineYear] = useState("");
+  const [engineHours, setEngineHours] = useState("");
+  const [hullMaterial, setHullMaterial] = useState("");
+  const [fuelType, setFuelType] = useState("");
+  const [dmaLookupLoading, setDmaLookupLoading] = useState(false);
+
   const [existingImagePath, setExistingImagePath] = useState(null);
   const [selectedImageUri, setSelectedImageUri] = useState(null);
   const [removeImagePending, setRemoveImagePending] = useState(false);
@@ -122,6 +134,17 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
         setAvgSpeed(b?.avg_speed != null ? String(b.avg_speed) : "");
         setFuelConsumption(b?.fuel_consumption != null ? String(b.fuel_consumption) : "");
         setFreeHarbor(!!b?.free_harbor);
+
+        // Vessel details
+        setCallSign(b?.call_sign || "");
+        setMmsi(b?.mmsi || "");
+        setEngineType(b?.engine_type || "");
+        setEngineBrand(b?.engine_brand || "");
+        setEngineYear(b?.engine_year != null ? String(b.engine_year) : "");
+        setEngineHours(b?.engine_hours != null ? String(b.engine_hours) : "");
+        setHullMaterial(b?.hull_material || "");
+        setFuelType(b?.fuel_type || "");
+
         setExistingImagePath(b?.image_path || null);
         setSelectedImageUri(null);
         setRemoveImagePending(false);
@@ -156,15 +179,25 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
       name: normalizeSpaces(name),
       model: normalizeSpaces(model) || null,
       type: type || "sailboat",
-      length: len, // null hvis tom
+      length: len,
       width: wid,
       draft: dra,
       year: yr,
       avg_speed: spd,
       fuel_consumption: fuel,
       free_harbor: !!freeHarbor,
+      // Vessel details
+      call_sign: normalizeSpaces(callSign) || null,
+      mmsi: normalizeSpaces(mmsi) || null,
+      engine_type: normalizeSpaces(engineType) || null,
+      engine_brand: normalizeSpaces(engineBrand) || null,
+      engine_year: toIntOrNull(engineYear),
+      engine_hours: toIntOrNull(engineHours),
+      hull_material: normalizeSpaces(hullMaterial) || null,
+      fuel_type: normalizeSpaces(fuelType) || null,
     };
-  }, [name, model, type, length, width, draft, year, avgSpeed, fuelConsumption, freeHarbor]);
+  }, [name, model, type, length, width, draft, year, avgSpeed, fuelConsumption, freeHarbor,
+      callSign, mmsi, engineType, engineBrand, engineYear, engineHours, hullMaterial, fuelType]);
 
   const validate = useCallback(() => {
     const next = {};
@@ -377,6 +410,30 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
       setSaving(false);
     }
   };
+
+  const lookupDMA = useCallback(async () => {
+    const query = (payload.call_sign || payload.mmsi || "").trim();
+    if (!query) {
+      Alert.alert("Slå op", "Angiv kaldssignal eller MMSI for at slå op hos Søfartsstyrelsen.");
+      return;
+    }
+    try {
+      setDmaLookupLoading(true);
+      const url = `https://www.dma.dk/SikkerhedTilSoes/Sejladssikkerhed/Skibsregistre/Pages/SkibsregisteretSoegning.aspx?Sogeord=${encodeURIComponent(query)}`;
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const html = await resp.text();
+      if (html.includes(query.toUpperCase()) || html.includes(query.toLowerCase())) {
+        Alert.alert("DMA opslag", `Fartøjet "${query}" er fundet i Søfartsstyrelsens register.`);
+      } else {
+        Alert.alert("DMA opslag", `Fartøjet "${query}" blev ikke fundet i Søfartsstyrelsens register.`);
+      }
+    } catch (e) {
+      Alert.alert("Fejl", "Kunne ikke tilgå Søfartsstyrelsen. Tjek din internetforbindelse.");
+    } finally {
+      setDmaLookupLoading(false);
+    }
+  }, [payload.call_sign, payload.mmsi]);
 
   const closeAndGoBack = () => {
     setSuccessVisible(false);
@@ -684,6 +741,115 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
               <Text style={styles.errorText}>{errors.fuelConsumption}</Text>
             ) : null}
           </View>
+
+          {/* Vessel details section */}
+          <View style={[styles.switchRow, { marginTop: 14, marginBottom: 4 }]}>
+            <Text style={[styles.switchLabel, { fontWeight: "700", fontSize: 15 }]}>Fartøjsdetaljer</Text>
+          </View>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Kaldssignal (fx OX1234)"
+            placeholderTextColor="#9CA3AF"
+            value={callSign}
+            onChangeText={setCallSign}
+            autoCapitalize="characters"
+            editable={!saving}
+            returnKeyType="next"
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="MMSI-nummer"
+            placeholderTextColor="#9CA3AF"
+            value={mmsi}
+            onChangeText={setMmsi}
+            keyboardType="number-pad"
+            editable={!saving}
+            returnKeyType="next"
+          />
+
+          <TouchableOpacity
+            style={[styles.saveBtn, { marginBottom: 10, backgroundColor: "#E8F0FB" }, (dmaLookupLoading || saving) && styles.saveBtnDisabled]}
+            onPress={lookupDMA}
+            disabled={dmaLookupLoading || saving}
+            activeOpacity={0.9}
+          >
+            {dmaLookupLoading ? (
+              <View style={styles.saveBtnInner}>
+                <ActivityIndicator color="#2563EB" />
+                <Text style={[styles.saveBtnText, { color: "#2563EB" }]}>Slår op…</Text>
+              </View>
+            ) : (
+              <Text style={[styles.saveBtnText, { color: "#2563EB" }]}>Slå op hos Søfartsstyrelsen</Text>
+            )}
+          </TouchableOpacity>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Skrogmateriale (fx GRP, aluminium, stål)"
+            placeholderTextColor="#9CA3AF"
+            value={hullMaterial}
+            onChangeText={setHullMaterial}
+            editable={!saving}
+            returnKeyType="next"
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="Brændstoftype (fx diesel, benzin, el)"
+            placeholderTextColor="#9CA3AF"
+            value={fuelType}
+            onChangeText={setFuelType}
+            editable={!saving}
+            returnKeyType="next"
+          />
+
+          <View style={[styles.switchRow, { marginTop: 14, marginBottom: 4 }]}>
+            <Text style={[styles.switchLabel, { fontWeight: "700", fontSize: 15 }]}>Motor</Text>
+          </View>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Motormærke (fx Volvo, Yanmar)"
+            placeholderTextColor="#9CA3AF"
+            value={engineBrand}
+            onChangeText={setEngineBrand}
+            editable={!saving}
+            returnKeyType="next"
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="Motortype (fx D2-55, 4JH4)"
+            placeholderTextColor="#9CA3AF"
+            value={engineType}
+            onChangeText={setEngineType}
+            editable={!saving}
+            returnKeyType="next"
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="Motorårgang"
+            placeholderTextColor="#9CA3AF"
+            keyboardType="number-pad"
+            value={engineYear}
+            onChangeText={setEngineYear}
+            editable={!saving}
+            returnKeyType="next"
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="Motortimer"
+            placeholderTextColor="#9CA3AF"
+            keyboardType="number-pad"
+            value={engineHours}
+            onChangeText={setEngineHours}
+            editable={!saving}
+            returnKeyType="done"
+          />
 
           {/* Switch */}
           <View style={styles.switchRow}>
