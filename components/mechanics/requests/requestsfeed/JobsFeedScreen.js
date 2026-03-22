@@ -232,7 +232,7 @@ export default function JobsFeedScreen({ navigation }) {
         const cleaned = uid ? (rows || []).filter((r) => String(r.owner_id) !== String(uid)) : rows;
         setJobs(Array.isArray(cleaned) ? cleaned : []);
       } catch (e) {
-        if (!silent) Alert.alert("Fejl", e?.message || "Kunne ikke hente jobs.");
+        if (!silent) Alert.alert("Fejl", e?.message || "Kunne ikke hente opgaver.");
         setJobs([]);
       }
     },
@@ -307,7 +307,7 @@ export default function JobsFeedScreen({ navigation }) {
       await refreshOpenJobs({ silent: true });
     } catch (e) {
       console.warn("JobsFeed load error:", e?.message);
-      Alert.alert("Fejl", e?.message || "Kunne ikke hente jobs.");
+      Alert.alert("Fejl", e?.message || "Kunne ikke hente opgaver.");
       setJobs([]);
       setProvider({ km: null, geo: null, services: null });
     } finally {
@@ -663,7 +663,7 @@ export default function JobsFeedScreen({ navigation }) {
   }, [filters]);
 
   if (loading) {
-    return <ScreenLoader message="Henter jobs…" />;
+    return <ScreenLoader message="Henter opgaver…" />;
   }
 
   const showStripeBanner = provider?.chargesEnabled === false;
@@ -847,7 +847,7 @@ export default function JobsFeedScreen({ navigation }) {
                   <View style={styles.groupSection}>
                     <View style={styles.groupHeader}>
                       <Text style={styles.groupTitle}>{group.title}</Text>
-                      <Text style={styles.groupCount}>{group.jobs.length} job</Text>
+                      <Text style={styles.groupCount}>{group.jobs.length} {group.jobs.length === 1 ? "opgave" : "opgaver"}</Text>
                     </View>
 
                     <FlatList

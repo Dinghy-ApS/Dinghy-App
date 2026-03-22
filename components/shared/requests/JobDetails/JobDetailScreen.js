@@ -705,7 +705,7 @@ export default function JobDetailScreen() {
       await updateJobStatus({ jobId, uid, status: "in_progress" });
       await reload();
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke starte jobbet.");
+      Alert.alert("Fejl", e?.message || "Kunne ikke starte opgaven.");
     } finally {
       setSaving(false);
     }
@@ -722,7 +722,7 @@ export default function JobDetailScreen() {
   const onCancelProvider = useCallback(() => {
     if (!uid || !jobId) return;
 
-    Alert.alert("Annullér jobbet?", "Det vil frigive opgaven igen til andre mekanikere.", [
+    Alert.alert("Annullér opgaven?", "Det vil frigive opgaven igen til andre mekanikere.", [
       { text: "Fortryd", style: "cancel" },
       {
         text: "Annullér",
@@ -733,7 +733,7 @@ export default function JobDetailScreen() {
             await cancelAssignedJob({ jobId: job?.id ?? jobId, providerId: uid });
             await reload();
           } catch (e) {
-            Alert.alert("Fejl", e?.message || "Kunne ikke annullere jobbet.");
+            Alert.alert("Fejl", e?.message || "Kunne ikke annullere opgaven.");
           } finally {
             setSaving(false);
           }

@@ -522,7 +522,7 @@ export default function OwnerJobsScreen() {
               <View style={styles.groupSection}>
                 <View style={styles.groupHeader}>
                   <Text style={styles.groupTitle}>{group.title}</Text>
-                  <Text style={styles.groupCount}>{group.jobs.length} job</Text>
+                  <Text style={styles.groupCount}>{group.jobs.length} {group.jobs.length === 1 ? "opgave" : "opgaver"}</Text>
                 </View>
 
                 <FlatList

@@ -570,7 +570,7 @@ export default function JobDetailView({
   }, [keyboardOpen, focusedBidInput, scrollBidSectionIntoView]);
 
   if (loading) {
-    return <ScreenLoader message="Henter job…" />;
+    return <ScreenLoader message="Henter opgave…" />;
   }
 
   if (!job) {

@@ -114,7 +114,7 @@ export default function LeaveReviewScreen() {
       if (!ok) {
         Alert.alert(
           "Ikke klar til anmeldelse",
-          "Jobbet er ikke afsluttet/betalt, eller mekaniker matcher ikke."
+          "Opgaven er ikke afsluttet/betalt, eller mekaniker matcher ikke."
         );
         return;
       }

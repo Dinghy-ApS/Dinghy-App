@@ -191,7 +191,7 @@ export default function PaymentPendingScreen() {
         </View>
 
         <Text style={styles.meta}>Service status: {srStatus || "—"}</Text>
-        <Text style={styles.meta}>Job: {jobId || "—"}</Text>
+        <Text style={styles.meta}>Opgave: {jobId || "—"}</Text>
       </View>
 
       {!!lastErr && (

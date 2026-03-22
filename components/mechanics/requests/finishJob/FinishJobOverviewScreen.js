@@ -92,7 +92,7 @@ export default function FinishJobOverviewScreen() {
       Alert.alert(
         "Afsluttet",
         result?.serviceBookFinalizeOk === false
-          ? "Jobbet er afsluttet, men den ekstra servicebogsmetadata blev ikke gemt helt endnu."
+          ? "Opgaven er afsluttet, men den ekstra servicebogsmetadata blev ikke gemt helt endnu."
           : "Dokumentationen er gemt i servicebogen.",
         [
         { text: "OK", onPress: () => rootNav?.goBack?.() },

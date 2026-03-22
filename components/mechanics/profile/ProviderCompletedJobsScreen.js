@@ -126,7 +126,7 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
   );
 
   if (loading) {
-    return <ScreenLoader message="Henter færdige jobs…" />;
+    return <ScreenLoader message="Henter færdige opgaver…" />;
   }
 
   if (error) {
@@ -144,14 +144,14 @@ export default function ProviderCompletedJobsScreen({ navigation }) {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <View style={styles.pageHeader}>
-        <Text style={styles.pageTitle}>Færdige jobs</Text>
+        <Text style={styles.pageTitle}>Færdige opgaver</Text>
         <Text style={styles.pageSubtitle}>Her finder du alle afsluttede opgaver.</Text>
       </View>
 
       {completed.length === 0 ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyTitle}>Ingen færdige jobs endnu</Text>
-          <Text style={styles.emptyText}>Når dine jobs afsluttes, vises de her.</Text>
+          <Text style={styles.emptyTitle}>Ingen færdige opgaver endnu</Text>
+          <Text style={styles.emptyText}>Når dine opgaver afsluttes, vises de her.</Text>
         </View>
       ) : (
         completed.map((item) => {

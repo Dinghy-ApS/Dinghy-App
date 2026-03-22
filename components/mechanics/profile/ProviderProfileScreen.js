@@ -579,7 +579,7 @@ export default function ProviderProfileScreen({ navigation }) {
         <View style={styles.kpiCard}>
           <Feather name="briefcase" size={18} color={COLORS.accent} />
           <Text style={styles.kpiValue}>{activeCount}</Text>
-          <Text style={styles.kpiLabel}>Aktive jobs</Text>
+          <Text style={styles.kpiLabel}>Aktive opgaver</Text>
         </View>
 
         <View style={styles.kpiCard}>
@@ -627,7 +627,7 @@ export default function ProviderProfileScreen({ navigation }) {
       <Text style={styles.sectionTitle}>Historik</Text>
       <MenuRow
         icon="check-square"
-        title="Færdige jobs"
+        title="Færdige opgaver"
         subtitle={`Se alle (${completedCount})`}
         onPress={() => navigation.navigate("ProviderCompletedJobs")}
       />

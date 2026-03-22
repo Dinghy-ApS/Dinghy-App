@@ -283,7 +283,7 @@ export default function JobStatusScreen() {
         {
           key: "in_progress",
           title: "Arbejdet er i gang",
-          subtitle: "Marker jobbet som startet, når du påbegynder arbejdet.",
+          subtitle: "Marker opgaven som startet, når du påbegynder arbejdet.",
           ts: startedTs,
           state: hasStarted ? (statusSlug === "in_progress" ? "current" : "done") : "locked",
           icon: "play-outline",
@@ -319,12 +319,12 @@ export default function JobStatusScreen() {
         {
           key: "history",
           title: "Afsluttede opgaver",
-          subtitle: "Du kan finde opgaven under Profil → Færdige jobs.",
+          subtitle: "Du kan finde opgaven under Profil → Færdige opgaver.",
           ts: "",
           state: isCompleted ? "done" : "locked",
           icon: "list-outline",
           action: isCompleted
-            ? { label: "Se færdige jobs", onPress: goToProviderHistory, visible: true }
+            ? { label: "Se færdige opgaver", onPress: goToProviderHistory, visible: true }
             : { visible: false },
         },
       ];

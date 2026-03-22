@@ -508,7 +508,7 @@ export default function useJobDetailData(jobId) {
         setBids(Array.isArray(enriched) ? enriched : []);
       } catch (e) {
         console.error("JobDetail reload error:", e);
-        Alert.alert("Fejl", e?.message || "Kunne ikke hente job.");
+        Alert.alert("Fejl", e?.message || "Kunne ikke hente opgave.");
         setJobRaw(null);
         setBoat(null);
         setBids([]);

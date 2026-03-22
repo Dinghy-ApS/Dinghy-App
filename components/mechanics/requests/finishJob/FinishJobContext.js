@@ -166,7 +166,7 @@ export function FinishJobProvider({ jobId, children }) {
       setJobRaw(sr || null);
     } catch (e) {
       console.error("FinishJob load error:", e);
-      Alert.alert("Fejl", e?.message || "Kunne ikke hente jobbet.");
+      Alert.alert("Fejl", e?.message || "Kunne ikke hente opgaven.");
       setJobRaw(null);
     } finally {
       setLoading(false);
