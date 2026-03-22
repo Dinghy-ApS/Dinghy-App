@@ -2,13 +2,13 @@
 import { StyleSheet, Platform } from "react-native";
 
 const MAX_WIDTH = 420;
-const BRAND = "#2FA3E8";
-const BRAND_DARK = "#1A8BD4";
-const BG = "#EBF3FC";
+const BRAND = "#0A84FF";
+const BRAND_DARK = "#0066CC";
+const BG = "#F0F6FF";
 const TEXT = "#0D1B2E";
 const TEXT_MUTED = "#5C6E82";
 const INPUT_BG = "#FFFFFF";
-const INPUT_BORDER = "#D8E7F3";
+const INPUT_BORDER = "#D0E4FF";
 const CARD_BG = "#FFFFFF";
 
 export default StyleSheet.create({
@@ -28,7 +28,6 @@ export default StyleSheet.create({
     alignSelf: "center",
   },
 
-  // Unused — kept as no-ops so component refs don't crash
   layoutKeyboard: {},
   scrollContentKeyboard: {},
 
@@ -36,16 +35,17 @@ export default StyleSheet.create({
   logoSurface: {
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
-    paddingBottom: 28,
+    paddingHorizontal: 16,
+    paddingTop: 24,
+    paddingBottom: 32,
   },
 
   logoSurfaceKeyboard: {
-    paddingBottom: 12,
+    paddingBottom: 8,
   },
 
   logoHeroSingle: {
-    width: "88%",
+    width: "100%",
     resizeMode: "contain",
   },
 
@@ -53,15 +53,16 @@ export default StyleSheet.create({
   formCard: {
     backgroundColor: CARD_BG,
     borderRadius: 32,
-    paddingHorizontal: 24,
-    paddingTop: 32,
-    paddingBottom: 28,
-    marginHorizontal: 16,
+    paddingHorizontal: 28,
+    paddingTop: 36,
+    paddingBottom: 36,
+    marginHorizontal: 20,
+    marginBottom: 40,
     ...Platform.select({
       ios: {
-        shadowColor: "#1A3A5C",
-        shadowOpacity: 0.12,
-        shadowRadius: 28,
+        shadowColor: "#0A84FF",
+        shadowOpacity: 0.10,
+        shadowRadius: 32,
         shadowOffset: { width: 0, height: 8 },
       },
       android: { elevation: 6 },

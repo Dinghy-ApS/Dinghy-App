@@ -88,8 +88,8 @@ export default function LoginScreen({ navigation, route }) {
   const keyboardVerticalOffset = 0;
 
   const heroHeight = useMemo(() => {
-    const h = Math.round(height * 0.28);
-    return Math.max(120, Math.min(200, h));
+    const h = Math.round(height * 0.22);
+    return Math.max(140, Math.min(220, h));
   }, [height]);
 
   useEffect(() => {
@@ -267,7 +267,7 @@ const handleAppleLogin = async () => {
           ref={scrollRef}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 },
+            { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 120 },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
