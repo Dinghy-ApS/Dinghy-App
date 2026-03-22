@@ -71,7 +71,8 @@
     "@babel/preset-react": "^7.27.1",
     "@expo/ngrok": "^4.1.3",
     "@types/react": "~19.1.10",
-    "baseline-browser-mapping": "^2.9.19"
+    "baseline-browser-mapping": "^2.9.19",
+    "typescript": "~5.9.2"
   },
   "description": "1. Betaling / udbetaling 2. Implementer AI til at vurdere bud... Altså en anbefalings algoritme ud fra hvad mekanikeren kan og hvor god han er.  3. Styling 4. Giv mekanikeren et navn når deres bud kommer frem på bådmandens side. 5. Giv alle job et rigtigt navn istedet for et random ID-navn (213j2l1j3k21mn3k12341a)",
   "keywords": [],
