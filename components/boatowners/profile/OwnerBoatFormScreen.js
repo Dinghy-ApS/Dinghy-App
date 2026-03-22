@@ -14,6 +14,7 @@ import {
   Platform,
   ActionSheetIOS,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../../../supabase";
 import { addBoat, getBoat, updateBoat, uploadBoatImage, removeBoatImage } from "../../../services/boatsService";
@@ -37,34 +38,77 @@ const toIntOrNull = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
+const STEPS = ["Grundlæggende", "Mål & specs", "Motor", "Identifikation"];
+
+/* ---- Step progress bar ---- */
+function StepBar({ step, total }) {
+  return (
+    <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {Array.from({ length: total }).map((_, i) => (
+          <View
+            key={i}
+            style={{
+              flex: 1,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: i <= step ? "#2563EB" : "#E5E7EB",
+            }}
+          />
+        ))}
+      </View>
+      <Text style={{ fontSize: 12, color: "#6B7280", marginTop: 6 }}>
+        Trin {step + 1} af {total} — {STEPS[step]}
+      </Text>
+    </View>
+  );
+}
+
+/* ---- Section label ---- */
+function SectionLabel({ text }) {
+  return (
+    <Text style={{ fontSize: 13, fontWeight: "600", color: "#374151", marginBottom: 6, marginTop: 10, paddingHorizontal: 2 }}>
+      {text}
+    </Text>
+  );
+}
+
 export default function OwnerBoatFormScreen({ navigation, route }) {
   const boatId = route?.params?.boatId || null;
   const isEdit = !!boatId;
 
+  const [step, setStep] = useState(0);
+  const scrollRef = useRef(null);
+
   const [ownerId, setOwnerId] = useState(null);
 
+  // Step 0 — Basic
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
   const [type, setType] = useState("sailboat");
+
+  // Step 1 — Dimensions
   const [length, setLength] = useState("");
   const [width, setWidth] = useState("");
   const [draft, setDraft] = useState("");
   const [year, setYear] = useState("");
-  const [avgSpeed, setAvgSpeed] = useState("");
-  const [fuelConsumption, setFuelConsumption] = useState("");
+  const [hullMaterial, setHullMaterial] = useState("");
   const [freeHarbor, setFreeHarbor] = useState(false);
 
-  // Vessel details
-  const [callSign, setCallSign] = useState("");
-  const [mmsi, setMmsi] = useState("");
-  const [engineType, setEngineType] = useState("");
+  // Step 2 — Engine & fuel
   const [engineBrand, setEngineBrand] = useState("");
+  const [engineType, setEngineType] = useState("");
   const [engineYear, setEngineYear] = useState("");
   const [engineHours, setEngineHours] = useState("");
-  const [hullMaterial, setHullMaterial] = useState("");
   const [fuelType, setFuelType] = useState("");
-  const [dmaLookupLoading, setDmaLookupLoading] = useState(false);
+  const [avgSpeed, setAvgSpeed] = useState("");
+  const [fuelConsumption, setFuelConsumption] = useState("");
 
+  // Step 3 — Identification
+  const [callSign, setCallSign] = useState("");
+  const [mmsi, setMmsi] = useState("");
+
+  // Image
   const [existingImagePath, setExistingImagePath] = useState(null);
   const [selectedImageUri, setSelectedImageUri] = useState(null);
   const [removeImagePending, setRemoveImagePending] = useState(false);
@@ -72,26 +116,13 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
   const [saving, setSaving] = useState(false);
   const [loadingBoat, setLoadingBoat] = useState(false);
   const [successVisible, setSuccessVisible] = useState(false);
+  const [stepErrors, setStepErrors] = useState({});
 
-  // ✅ validation
-  const [errors, setErrors] = useState({});
-  const [touched, setTouched] = useState({});
-
-  // ✅ scroll to first error
-  const scrollRef = useRef(null);
-  const yMapRef = useRef({}); // { field: y }
-
-  const setFieldY = (field) => (e) => {
-    yMapRef.current[field] = e?.nativeEvent?.layout?.y ?? 0;
-  };
-
-  const scrollToField = (field) => {
-    const y = yMapRef.current?.[field];
-    if (typeof y === "number" && scrollRef.current?.scrollTo) {
-      // lille offset så label/felt ikke ligger helt oppe under titel
-      scrollRef.current.scrollTo({ y: Math.max(0, y - 18), animated: true });
-    }
-  };
+  // Vessel lookup
+  const [lookupQuery, setLookupQuery] = useState("");
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupResult, setLookupResult] = useState(null); // { found, vessel?, reason? }
+  const [lookupApplied, setLookupApplied] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -106,23 +137,17 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
         setOwnerId(null);
       }
     })();
-    return () => {
-      alive = false;
-    };
+    return () => { alive = false; };
   }, []);
 
-  // load boat if edit
   useEffect(() => {
     let alive = true;
-
     (async () => {
       if (!isEdit || !ownerId) return;
-
       try {
         setLoadingBoat(true);
         const b = await getBoat(ownerId, boatId);
-        if (!alive) return;
-        if (!b) return;
+        if (!alive || !b) return;
 
         setName(b?.name || "");
         setModel(b?.model || "");
@@ -131,112 +156,101 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
         setWidth(b?.width != null ? String(b.width) : "");
         setDraft(b?.draft != null ? String(b.draft) : "");
         setYear(b?.year != null ? String(b.year) : "");
-        setAvgSpeed(b?.avg_speed != null ? String(b.avg_speed) : "");
-        setFuelConsumption(b?.fuel_consumption != null ? String(b.fuel_consumption) : "");
+        setHullMaterial(b?.hull_material || "");
         setFreeHarbor(!!b?.free_harbor);
-
-        // Vessel details
-        setCallSign(b?.call_sign || "");
-        setMmsi(b?.mmsi || "");
-        setEngineType(b?.engine_type || "");
         setEngineBrand(b?.engine_brand || "");
+        setEngineType(b?.engine_type || "");
         setEngineYear(b?.engine_year != null ? String(b.engine_year) : "");
         setEngineHours(b?.engine_hours != null ? String(b.engine_hours) : "");
-        setHullMaterial(b?.hull_material || "");
         setFuelType(b?.fuel_type || "");
-
+        setAvgSpeed(b?.avg_speed != null ? String(b.avg_speed) : "");
+        setFuelConsumption(b?.fuel_consumption != null ? String(b.fuel_consumption) : "");
+        setCallSign(b?.call_sign || "");
+        setMmsi(b?.mmsi || "");
         setExistingImagePath(b?.image_path || null);
         setSelectedImageUri(null);
         setRemoveImagePending(false);
-
-        // reset validation
-        setErrors({});
-        setTouched({});
+        setStepErrors({});
       } catch (e) {
         Alert.alert("Fejl", e?.message || "Kunne ikke hente båden.");
       } finally {
         if (alive) setLoadingBoat(false);
       }
     })();
-
-    return () => {
-      alive = false;
-    };
+    return () => { alive = false; };
   }, [isEdit, ownerId, boatId]);
 
-  const title = isEdit ? "Redigér båd" : "Tilføj en båd";
+  const payload = useMemo(() => ({
+    name: normalizeSpaces(name),
+    model: normalizeSpaces(model) || null,
+    type: type || "sailboat",
+    length: toFloatOrNull(length),
+    width: toFloatOrNull(width),
+    draft: toFloatOrNull(draft),
+    year: toIntOrNull(year),
+    hull_material: normalizeSpaces(hullMaterial) || null,
+    free_harbor: !!freeHarbor,
+    engine_brand: normalizeSpaces(engineBrand) || null,
+    engine_type: normalizeSpaces(engineType) || null,
+    engine_year: toIntOrNull(engineYear),
+    engine_hours: toIntOrNull(engineHours),
+    fuel_type: normalizeSpaces(fuelType) || null,
+    avg_speed: toFloatOrNull(avgSpeed),
+    fuel_consumption: toFloatOrNull(fuelConsumption),
+    call_sign: normalizeSpaces(callSign) || null,
+    mmsi: normalizeSpaces(mmsi) || null,
+  }), [name, model, type, length, width, draft, year, hullMaterial, freeHarbor,
+       engineBrand, engineType, engineYear, engineHours, fuelType, avgSpeed, fuelConsumption,
+       callSign, mmsi]);
 
-  const payload = useMemo(() => {
-    // vi gemmer null for tomme numeric felter (bedre end 0 i praksis)
-    const len = toFloatOrNull(length);
-    const wid = toFloatOrNull(width);
-    const dra = toFloatOrNull(draft);
-    const yr = toIntOrNull(year);
-    const spd = toFloatOrNull(avgSpeed);
-    const fuel = toFloatOrNull(fuelConsumption);
-
-    return {
-      name: normalizeSpaces(name),
-      model: normalizeSpaces(model) || null,
-      type: type || "sailboat",
-      length: len,
-      width: wid,
-      draft: dra,
-      year: yr,
-      avg_speed: spd,
-      fuel_consumption: fuel,
-      free_harbor: !!freeHarbor,
-      // Vessel details
-      call_sign: normalizeSpaces(callSign) || null,
-      mmsi: normalizeSpaces(mmsi) || null,
-      engine_type: normalizeSpaces(engineType) || null,
-      engine_brand: normalizeSpaces(engineBrand) || null,
-      engine_year: toIntOrNull(engineYear),
-      engine_hours: toIntOrNull(engineHours),
-      hull_material: normalizeSpaces(hullMaterial) || null,
-      fuel_type: normalizeSpaces(fuelType) || null,
-    };
-  }, [name, model, type, length, width, draft, year, avgSpeed, fuelConsumption, freeHarbor,
-      callSign, mmsi, engineType, engineBrand, engineYear, engineHours, hullMaterial, fuelType]);
-
-  const validate = useCallback(() => {
-    const next = {};
-
-    // ✅ required
-    if (!payload.name) next.name = "Skriv bådens navn.";
-    if (!payload.model) next.model = "Skriv bådens model.";
-    if (!payload.type) next.type = "Vælg bådtype.";
-
-    if (payload.length == null) next.length = "Angiv længde i meter.";
-    else if (!(payload.length > 0 && payload.length <= 200))
-      next.length = "Længde skal være mellem 0 og 200 m.";
-
-    if (payload.width == null) next.width = "Angiv bredde i meter.";
-    else if (!(payload.width > 0 && payload.width <= 60))
-      next.width = "Bredde skal være mellem 0 og 60 m.";
-
-    // ✅ optional (kun hvis udfyldt)
-    if (payload.draft != null && !(payload.draft >= 0 && payload.draft <= 20))
-      next.draft = "Dybgang skal være mellem 0 og 20 m.";
-
-    if (payload.year != null) {
-      const nowY = new Date().getFullYear();
-      if (!(payload.year >= 1800 && payload.year <= nowY + 1))
-        next.year = `Årgang skal være mellem 1800 og ${nowY + 1}.`;
+  /* ---- Per-step validation ---- */
+  const validateStep = useCallback((s) => {
+    const errs = {};
+    if (s === 0) {
+      if (!payload.name) errs.name = "Skriv bådens navn.";
+      if (!payload.model) errs.model = "Skriv bådens model.";
     }
-
-    if (payload.avg_speed != null && !(payload.avg_speed >= 0 && payload.avg_speed <= 80))
-      next.avgSpeed = "Gennemsnitsfart skal være mellem 0 og 80 knob.";
-
-    if (payload.fuel_consumption != null && !(payload.fuel_consumption >= 0 && payload.fuel_consumption <= 1000))
-      next.fuelConsumption = "Brændstofforbrug skal være mellem 0 og 1000 L/t.";
-
-    setErrors(next);
-    return next;
+    if (s === 1) {
+      if (payload.length == null) errs.length = "Angiv længde i meter.";
+      else if (!(payload.length > 0 && payload.length <= 200)) errs.length = "Skal være mellem 0 og 200 m.";
+      if (payload.width == null) errs.width = "Angiv bredde i meter.";
+      else if (!(payload.width > 0 && payload.width <= 60)) errs.width = "Skal være mellem 0 og 60 m.";
+      if (payload.draft != null && !(payload.draft >= 0 && payload.draft <= 20))
+        errs.draft = "Skal være mellem 0 og 20 m.";
+      if (payload.year != null) {
+        const nowY = new Date().getFullYear();
+        if (!(payload.year >= 1800 && payload.year <= nowY + 1))
+          errs.year = `Skal være mellem 1800 og ${nowY + 1}.`;
+      }
+    }
+    if (s === 2) {
+      if (payload.avg_speed != null && !(payload.avg_speed >= 0 && payload.avg_speed <= 80))
+        errs.avgSpeed = "Skal være mellem 0 og 80 knob.";
+      if (payload.fuel_consumption != null && !(payload.fuel_consumption >= 0 && payload.fuel_consumption <= 1000))
+        errs.fuelConsumption = "Skal være mellem 0 og 1000 L/t.";
+    }
+    return errs;
   }, [payload]);
 
-  const markTouched = (k) => setTouched((t) => ({ ...t, [k]: true }));
+  const goNext = useCallback(() => {
+    const errs = validateStep(step);
+    if (Object.keys(errs).length > 0) {
+      setStepErrors(errs);
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
+    setStepErrors({});
+    setStep((s) => s + 1);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [step, validateStep]);
 
+  const goPrev = useCallback(() => {
+    setStepErrors({});
+    setStep((s) => s - 1);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, []);
+
+  /* ---- Image ---- */
   const displayedImageValue = useMemo(() => {
     if (selectedImageUri) return selectedImageUri;
     if (removeImagePending) return null;
@@ -249,13 +263,11 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
       Alert.alert("Tilladelse mangler", "Giv adgang til billeder for at vælge et bådbillede.");
       return null;
     }
-
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       quality: 0.9,
     });
-
     if (res.canceled) return null;
     return res.assets?.[0]?.uri || null;
   }
@@ -266,84 +278,56 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
       Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet.");
       return null;
     }
-
-    const res = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      quality: 0.9,
-    });
-
+    const res = await ImagePicker.launchCameraAsync({ allowsEditing: true, quality: 0.9 });
     if (res.canceled) return null;
     return res.assets?.[0]?.uri || null;
   }
 
   const onSelectBoatImage = useCallback(async () => {
     if (saving) return;
-
     const chooseCamera = async () => {
       const uri = await takePhoto();
       if (!uri) return;
       setSelectedImageUri(uri);
       setRemoveImagePending(false);
     };
-
     const chooseLibrary = async () => {
       const uri = await pickImageFromLibrary();
       if (!uri) return;
       setSelectedImageUri(uri);
       setRemoveImagePending(false);
     };
-
     if (Platform.OS === "ios") {
       ActionSheetIOS.showActionSheetWithOptions(
         { options: ["Tag billede", "Vælg fra arkiv", "Annullér"], cancelButtonIndex: 2 },
-        (btn) => {
-          if (btn === 0) chooseCamera();
-          else if (btn === 1) chooseLibrary();
-        }
+        (btn) => { if (btn === 0) chooseCamera(); else if (btn === 1) chooseLibrary(); }
       );
       return;
     }
-
-    Alert.alert(
-      "Vælg kilde",
-      undefined,
-      [
-        { text: "Tag billede", onPress: chooseCamera },
-        { text: "Vælg fra arkiv", onPress: chooseLibrary },
-        { text: "Annullér", style: "cancel" },
-      ],
-      { cancelable: true }
-    );
+    Alert.alert("Vælg kilde", undefined, [
+      { text: "Tag billede", onPress: chooseCamera },
+      { text: "Vælg fra arkiv", onPress: chooseLibrary },
+      { text: "Annullér", style: "cancel" },
+    ], { cancelable: true });
   }, [saving]);
 
   const onRemoveBoatImage = useCallback(() => {
-    if (saving) return;
-    if (!displayedImageValue && !existingImagePath) return;
-
+    if (saving || (!displayedImageValue && !existingImagePath)) return;
     setSelectedImageUri(null);
     setRemoveImagePending(true);
   }, [saving, displayedImageValue, existingImagePath]);
 
+  /* ---- Save ---- */
   const handleSave = async () => {
-    // mark all as touched (så fejl vises)
-    setTouched({
-      name: true,
-      model: true,
-      type: true,
-      length: true,
-      width: true,
-      draft: true,
-      year: true,
-      avgSpeed: true,
-      fuelConsumption: true,
-      freeHarbor: true,
-    });
-
-    const v = validate();
-    const firstKey = Object.keys(v)[0];
-    if (firstKey) {
-      scrollToField(firstKey === "avgSpeed" ? "avgSpeed" : firstKey);
-      return;
+    // Final validation across all steps
+    for (let s = 0; s < STEPS.length; s++) {
+      const errs = validateStep(s);
+      if (Object.keys(errs).length > 0) {
+        setStep(s);
+        setStepErrors(errs);
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+        return;
+      }
     }
 
     let uploadedImagePath = null;
@@ -359,8 +343,6 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
         if (!uploadedImagePath) throw new Error("Upload lykkedes ikke.");
       }
 
-      // ✅ sørg for at length osv. ikke bliver null hvis din DB kræver number:
-      // hvis din DB kræver tal, kan du i stedet sætte 0 her.
       const safePayload = {
         ...payload,
         length: payload.length ?? 0,
@@ -382,11 +364,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
       const replacedImage = oldImagePath && uploadedImagePath && oldImagePath !== uploadedImagePath;
       const removedImage = oldImagePath && removeImagePending && !uploadedImagePath;
       if (replacedImage || removedImage) {
-        try {
-          await removeBoatImage(oldImagePath);
-        } catch (removeErr) {
-          console.warn("[OwnerBoatForm] remove old image warning:", removeErr?.message || removeErr);
-        }
+        try { await removeBoatImage(oldImagePath); } catch {}
       }
 
       if (uploadedImagePath) {
@@ -396,66 +374,60 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
         setExistingImagePath(null);
       }
       setRemoveImagePending(false);
-
       setSuccessVisible(true);
     } catch (e) {
-      if (uploadedImagePath) {
-        try {
-          await removeBoatImage(uploadedImagePath);
-        } catch {}
-      }
-      console.error("[OwnerBoatForm] save error:", e);
+      if (uploadedImagePath) { try { await removeBoatImage(uploadedImagePath); } catch {} }
       Alert.alert("Fejl", e?.message || "Kunne ikke gemme båden. Prøv igen.");
     } finally {
       setSaving(false);
     }
   };
 
-  const lookupDMA = useCallback(async () => {
-    const query = (payload.call_sign || payload.mmsi || "").trim();
-    if (!query) {
-      Alert.alert("Slå op", "Angiv kaldssignal eller MMSI for at slå op hos Søfartsstyrelsen.");
-      return;
-    }
+  /* ---- Vessel lookup ---- */
+  const handleLookup = useCallback(async () => {
+    const q = lookupQuery.trim();
+    if (!q) return;
+    setLookupLoading(true);
+    setLookupResult(null);
+    setLookupApplied(false);
     try {
-      setDmaLookupLoading(true);
-      const url = `https://www.dma.dk/SikkerhedTilSoes/Sejladssikkerhed/Skibsregistre/Pages/SkibsregisteretSoegning.aspx?Sogeord=${encodeURIComponent(query)}`;
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const html = await resp.text();
-      if (html.includes(query.toUpperCase()) || html.includes(query.toLowerCase())) {
-        Alert.alert("DMA opslag", `Fartøjet "${query}" er fundet i Søfartsstyrelsens register.`);
-      } else {
-        Alert.alert("DMA opslag", `Fartøjet "${query}" blev ikke fundet i Søfartsstyrelsens register.`);
-      }
+      const { data, error } = await supabase.functions.invoke("lookup-vessel", {
+        body: { query: q },
+      });
+      if (error) throw error;
+      setLookupResult(data ?? { ok: false, found: false, reason: "Intet svar" });
     } catch (e) {
-      Alert.alert("Fejl", "Kunne ikke tilgå Søfartsstyrelsen. Tjek din internetforbindelse.");
+      setLookupResult({ ok: false, found: false, reason: e?.message || "Kunne ikke kontakte serveren" });
     } finally {
-      setDmaLookupLoading(false);
+      setLookupLoading(false);
     }
-  }, [payload.call_sign, payload.mmsi]);
+  }, [lookupQuery]);
+
+  const applyLookupResult = useCallback(() => {
+    const v = lookupResult?.vessel;
+    if (!v) return;
+    if (v.name)         setName(v.name);
+    if (v.model)        setModel(v.model);
+    if (v.type === "sailboat" || v.type === "motorboat") setType(v.type);
+    if (v.year)         setYear(String(v.year));
+    if (v.length)       setLength(String(v.length));
+    if (v.width)        setWidth(String(v.width));
+    if (v.draft)        setDraft(String(v.draft));
+    if (v.hull_material) setHullMaterial(v.hull_material);
+    if (v.call_sign)    setCallSign(v.call_sign);
+    if (v.mmsi)         setMmsi(v.mmsi);
+    if (v.engine_brand) setEngineBrand(v.engine_brand);
+    if (v.engine_type)  setEngineType(v.engine_type);
+    if (v.fuel_type)    setFuelType(v.fuel_type);
+    setLookupApplied(true);
+  }, [lookupResult]);
 
   const closeAndGoBack = () => {
     setSuccessVisible(false);
     navigation.goBack();
   };
 
-  const showError = (key) => touched?.[key] && errors?.[key];
-
-  const canSave = useMemo(() => {
-    if (saving) return false;
-
-    if (!normalizeSpaces(name)) return false;
-    if (!normalizeSpaces(model)) return false;
-
-    const len = toFloatOrNull(length);
-    const wid = toFloatOrNull(width);
-
-    if (len == null || !(len > 0)) return false;
-    if (wid == null || !(wid > 0)) return false;
-
-    return true;
-  }, [saving, name, model, length, width]);
+  const showErr = (key) => stepErrors[key];
 
   if (loadingBoat) {
     return (
@@ -466,8 +438,6 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
     );
   }
 
-  const topError = Object.keys(errors)[0];
-
   return (
     <>
       <KeyboardAvoidingView
@@ -475,6 +445,9 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
       >
+        {/* Progress bar — outside scroll so it stays fixed at top */}
+        <StepBar step={step} total={STEPS.length} />
+
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={styles.container}
@@ -482,415 +455,529 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
           keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.title}>{title}</Text>
-
-          {/* ✅ error summary */}
-          {topError ? (
-            <View style={styles.errorBanner} onLayout={setFieldY("__topError")}>
-              <Text style={styles.errorBannerTitle}>Mangler oplysninger</Text>
-              <Text style={styles.errorBannerText}>{errors[topError]}</Text>
-              <TouchableOpacity
-                style={styles.errorBannerBtn}
-                onPress={() => scrollToField(topError)}
-                activeOpacity={0.9}
-              >
-                <Text style={styles.errorBannerBtnText}>Vis hvor</Text>
-              </TouchableOpacity>
+          {/* Step error banner */}
+          {Object.keys(stepErrors).length > 0 && (
+            <View style={[styles.errorBanner, { marginBottom: 12 }]}>
+              <Text style={styles.errorBannerTitle}>Udfyld følgende</Text>
+              {Object.values(stepErrors).map((msg, i) => (
+                <Text key={i} style={styles.errorBannerText}>• {msg}</Text>
+              ))}
             </View>
-          ) : null}
+          )}
 
-          {/* Boat image */}
-          <View onLayout={setFieldY("boatImage")}>
-            <Text style={styles.imageLabel}>Billede af båden (valgfrit)</Text>
+          {/* ── STEP 0: Grundlæggende ── */}
+          {step === 0 && (
+            <View>
+              <Text style={styles.title}>{isEdit ? "Redigér båd" : "Tilføj en båd"}</Text>
+              <Text style={{ color: "#6B7280", fontSize: 14, marginBottom: 16, marginTop: -4 }}>
+                Start med de vigtigste oplysninger om din båd.
+              </Text>
 
-            <TouchableOpacity
-              style={styles.imagePreviewCard}
-              onPress={onSelectBoatImage}
-              disabled={saving}
-              activeOpacity={0.9}
-            >
-              <BoatImage
-                value={displayedImageValue}
-                imageStyle={styles.boatImage}
-                placeholderStyle={styles.boatImagePlaceholder}
-                placeholderText="Tryk for at tilføje et billede"
-              />
-            </TouchableOpacity>
+              {/* ── Auto-lookup card ── */}
+              {!lookupApplied && (
+                <View style={{
+                  backgroundColor: "#F0F7FF",
+                  borderRadius: 12,
+                  padding: 14,
+                  marginBottom: 20,
+                  borderWidth: 1,
+                  borderColor: "#BFDBFE",
+                }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                    <Ionicons name="sparkles-outline" size={18} color="#2563EB" />
+                    <Text style={{ fontWeight: "700", fontSize: 15, color: "#1D4ED8" }}>
+                      Hent oplysninger automatisk
+                    </Text>
+                  </View>
+                  <Text style={{ color: "#3B82F6", fontSize: 13, marginBottom: 12 }}>
+                    Indtast bådnavn, kaldssignal (fx OX1234) eller MMSI — vi slår op i Søfartsstyrelsens register og udfylder formularen for dig.
+                  </Text>
 
-            <View style={styles.imageActionsRow}>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <TextInput
+                      style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: "#fff" }]}
+                      placeholder="Bådnavn, kaldssignal eller MMSI"
+                      placeholderTextColor="#9CA3AF"
+                      value={lookupQuery}
+                      onChangeText={setLookupQuery}
+                      autoCapitalize="characters"
+                      editable={!lookupLoading}
+                      returnKeyType="search"
+                      onSubmitEditing={handleLookup}
+                    />
+                    <TouchableOpacity
+                      onPress={handleLookup}
+                      disabled={lookupLoading || !lookupQuery.trim()}
+                      style={{
+                        backgroundColor: lookupQuery.trim() ? "#2563EB" : "#93C5FD",
+                        borderRadius: 10,
+                        paddingHorizontal: 14,
+                        justifyContent: "center",
+                        alignItems: "center",
+                        minWidth: 48,
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      {lookupLoading
+                        ? <ActivityIndicator color="#fff" size="small" />
+                        : <Ionicons name="search" size={18} color="#fff" />}
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Result — not found */}
+                  {lookupResult && !lookupResult.found && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
+                      <Ionicons name="alert-circle-outline" size={16} color="#6B7280" />
+                      <Text style={{ color: "#6B7280", fontSize: 13 }}>
+                        {lookupResult.reason ?? "Ingen resultater fundet."}
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Result — found */}
+                  {lookupResult?.found && lookupResult.vessel && (
+                    <View style={{ marginTop: 12, backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#BFDBFE" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+                        <Ionicons name="checkmark-circle" size={17} color="#16A34A" />
+                        <Text style={{ fontWeight: "700", fontSize: 14, color: "#15803D" }}>Fartøj fundet</Text>
+                      </View>
+                      {[
+                        ["Navn",        lookupResult.vessel.name],
+                        ["Model",       lookupResult.vessel.model],
+                        ["Type",        lookupResult.vessel.type === "sailboat" ? "Sejlbåd" : lookupResult.vessel.type === "motorboat" ? "Motorbåd" : null],
+                        ["Byggeår",     lookupResult.vessel.year],
+                        ["Længde",      lookupResult.vessel.length ? `${lookupResult.vessel.length} m` : null],
+                        ["Kaldssignal", lookupResult.vessel.call_sign],
+                        ["Motor",       lookupResult.vessel.engine_brand],
+                      ]
+                        .filter(([, v]) => v)
+                        .map(([label, val]) => (
+                          <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}>
+                            <Text style={{ color: "#6B7280", fontSize: 13 }}>{label}</Text>
+                            <Text style={{ color: "#111827", fontSize: 13, fontWeight: "500" }}>{String(val)}</Text>
+                          </View>
+                        ))}
+                      <TouchableOpacity
+                        onPress={applyLookupResult}
+                        style={{ backgroundColor: "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 10 }}
+                        activeOpacity={0.9}
+                      >
+                        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Anvend oplysninger</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* Applied confirmation */}
+              {lookupApplied && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F0FDF4", borderRadius: 10, padding: 12, marginBottom: 16, borderWidth: 1, borderColor: "#BBF7D0" }}>
+                  <Ionicons name="checkmark-circle" size={18} color="#16A34A" />
+                  <Text style={{ color: "#15803D", fontSize: 13, flex: 1 }}>
+                    Oplysninger indsat — gennemgå og ret om nødvendigt.
+                  </Text>
+                  <TouchableOpacity onPress={() => { setLookupApplied(false); setLookupResult(null); setLookupQuery(""); }}>
+                    <Ionicons name="close-circle-outline" size={18} color="#6B7280" />
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Image */}
+              <SectionLabel text="Billede (valgfrit)" />
               <TouchableOpacity
-                style={styles.imageActionBtn}
+                style={styles.imagePreviewCard}
                 onPress={onSelectBoatImage}
                 disabled={saving}
                 activeOpacity={0.9}
               >
-                <Text style={styles.imageActionBtnText}>
-                  {displayedImageValue ? "Skift billede" : "Vælg billede"}
-                </Text>
+                <BoatImage
+                  value={displayedImageValue}
+                  imageStyle={styles.boatImage}
+                  placeholderStyle={styles.boatImagePlaceholder}
+                  placeholderText="Tryk for at tilføje et billede"
+                />
               </TouchableOpacity>
-
-              {(displayedImageValue || (existingImagePath && !removeImagePending)) && (
-                <TouchableOpacity
-                  style={[styles.imageActionBtn, styles.imageActionDanger]}
-                  onPress={onRemoveBoatImage}
-                  disabled={saving}
-                  activeOpacity={0.9}
-                >
-                  <Text style={[styles.imageActionBtnText, styles.imageActionDangerText]}>Fjern billede</Text>
+              <View style={styles.imageActionsRow}>
+                <TouchableOpacity style={styles.imageActionBtn} onPress={onSelectBoatImage} disabled={saving} activeOpacity={0.9}>
+                  <Text style={styles.imageActionBtnText}>{displayedImageValue ? "Skift billede" : "Vælg billede"}</Text>
                 </TouchableOpacity>
+                {(displayedImageValue || (existingImagePath && !removeImagePending)) && (
+                  <TouchableOpacity style={[styles.imageActionBtn, styles.imageActionDanger]} onPress={onRemoveBoatImage} disabled={saving} activeOpacity={0.9}>
+                    <Text style={[styles.imageActionBtnText, styles.imageActionDangerText]}>Fjern billede</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              {removeImagePending && (
+                <Text style={styles.imagePendingRemove}>Billedet fjernes, når du gemmer båden.</Text>
               )}
+
+              {/* Name */}
+              <SectionLabel text="Navn *" />
+              <TextInput
+                style={[styles.input, showErr("name") ? styles.inputError : null]}
+                placeholder="Navn på båden"
+                placeholderTextColor="#9CA3AF"
+                value={name}
+                onChangeText={setName}
+                editable={!saving}
+                returnKeyType="next"
+              />
+              {showErr("name") && <Text style={styles.errorText}>{stepErrors.name}</Text>}
+
+              {/* Model */}
+              <SectionLabel text="Model *" />
+              <TextInput
+                style={[styles.input, showErr("model") ? styles.inputError : null]}
+                placeholder="fx Bavaria 34, Beneteau Oceanis 40"
+                placeholderTextColor="#9CA3AF"
+                value={model}
+                onChangeText={setModel}
+                editable={!saving}
+                returnKeyType="next"
+              />
+              {showErr("model") && <Text style={styles.errorText}>{stepErrors.model}</Text>}
+
+              {/* Type */}
+              <SectionLabel text="Bådtype *" />
+              <View style={styles.typeRow}>
+                {[
+                  { key: "sailboat", label: "Sejlbåd", icon: "flag-outline" },
+                  { key: "motorboat", label: "Motorbåd", icon: "speedometer-outline" },
+                ].map(({ key, label, icon }) => (
+                  <TouchableOpacity
+                    key={key}
+                    style={[
+                      styles.typeBtn,
+                      type === key ? styles.typeBtnActive : styles.typeBtnInactive,
+                      { flexDirection: "row", alignItems: "center", gap: 6, justifyContent: "center" },
+                    ]}
+                    onPress={() => setType(key)}
+                    disabled={saving}
+                    activeOpacity={0.9}
+                  >
+                    <Ionicons
+                      name={icon}
+                      size={16}
+                      color={type === key ? "#fff" : "#6B7280"}
+                    />
+                    <Text style={[styles.typeBtnText, type === key ? styles.typeBtnTextActive : styles.typeBtnTextInactive]}>
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.requiredHint}>* Felter skal udfyldes</Text>
             </View>
+          )}
 
-            {removeImagePending ? (
-              <Text style={styles.imagePendingRemove}>Billedet fjernes, når du gemmer båden.</Text>
-            ) : null}
-          </View>
+          {/* ── STEP 1: Mål & specs ── */}
+          {step === 1 && (
+            <View>
+              <Text style={styles.title}>Mål & specifikationer</Text>
+              <Text style={{ color: "#6B7280", fontSize: 14, marginBottom: 16, marginTop: -4 }}>
+                Længde og bredde er påkrævet — resten er valgfrit.
+              </Text>
 
-          {/* Name */}
-          <View onLayout={setFieldY("name")}>
-            <TextInput
-              style={[styles.input, showError("name") ? styles.inputError : null]}
-              placeholder="Navn på båden *"
-              placeholderTextColor="#9CA3AF"
-              value={name}
-              onChangeText={(t) => setName(t)}
-              onBlur={() => {
-                markTouched("name");
-                validate();
-              }}
-              editable={!saving}
-              returnKeyType="next"
-            />
-            {showError("name") ? <Text style={styles.errorText}>{errors.name}</Text> : null}
-          </View>
+              <SectionLabel text="Længde (m) *" />
+              <TextInput
+                style={[styles.input, showErr("length") ? styles.inputError : null]}
+                placeholder="fx 10.5"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="decimal-pad"
+                value={length}
+                onChangeText={setLength}
+                editable={!saving}
+                returnKeyType="next"
+              />
+              {showErr("length") && <Text style={styles.errorText}>{stepErrors.length}</Text>}
 
-          <View onLayout={setFieldY("model")}>
-            <TextInput
-              style={[styles.input, showError("model") ? styles.inputError : null]}
-              placeholder="Model *"
-              placeholderTextColor="#9CA3AF"
-              value={model}
-              onChangeText={setModel}
-              onBlur={() => {
-                markTouched("model");
-                validate();
-              }}
-              editable={!saving}
-              returnKeyType="next"
-            />
-            {showError("model") ? <Text style={styles.errorText}>{errors.model}</Text> : null}
-          </View>
+              <SectionLabel text="Bredde (m) *" />
+              <TextInput
+                style={[styles.input, showErr("width") ? styles.inputError : null]}
+                placeholder="fx 3.5"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="decimal-pad"
+                value={width}
+                onChangeText={setWidth}
+                editable={!saving}
+                returnKeyType="next"
+              />
+              {showErr("width") && <Text style={styles.errorText}>{stepErrors.width}</Text>}
 
-          {/* Type */}
-          <View onLayout={setFieldY("type")}>
-            <View style={styles.typeRow}>
+              <SectionLabel text="Dybgang (m)" />
+              <TextInput
+                style={[styles.input, showErr("draft") ? styles.inputError : null]}
+                placeholder="fx 1.8"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="decimal-pad"
+                value={draft}
+                onChangeText={setDraft}
+                editable={!saving}
+                returnKeyType="next"
+              />
+              {showErr("draft") && <Text style={styles.errorText}>{stepErrors.draft}</Text>}
+
+              <SectionLabel text="Byggeår" />
+              <TextInput
+                style={[styles.input, showErr("year") ? styles.inputError : null]}
+                placeholder="fx 2005"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="number-pad"
+                value={year}
+                onChangeText={setYear}
+                editable={!saving}
+                returnKeyType="next"
+              />
+              {showErr("year") && <Text style={styles.errorText}>{stepErrors.year}</Text>}
+
+              <SectionLabel text="Skrogmateriale" />
+              <TextInput
+                style={styles.input}
+                placeholder="fx GRP, aluminium, stål, træ"
+                placeholderTextColor="#9CA3AF"
+                value={hullMaterial}
+                onChangeText={setHullMaterial}
+                editable={!saving}
+                returnKeyType="done"
+              />
+
+              <View style={[styles.switchRow, { marginTop: 14 }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.switchLabel}>Frihavns mærke</Text>
+                  <Text style={{ fontSize: 12, color: "#9CA3AF", marginTop: 2 }}>Båden er registreret med frihavns mærke</Text>
+                </View>
+                <Switch value={freeHarbor} onValueChange={setFreeHarbor} disabled={saving} />
+              </View>
+            </View>
+          )}
+
+          {/* ── STEP 2: Motor & brændstof ── */}
+          {step === 2 && (
+            <View>
+              <Text style={styles.title}>Motor & brændstof</Text>
+              <Text style={{ color: "#6B7280", fontSize: 14, marginBottom: 16, marginTop: -4 }}>
+                Jo mere du udfylder, jo bedre AI-serviceforslag får du.
+              </Text>
+
+              <SectionLabel text="Motormærke" />
+              <TextInput
+                style={styles.input}
+                placeholder="fx Volvo Penta, Yanmar, Nanni"
+                placeholderTextColor="#9CA3AF"
+                value={engineBrand}
+                onChangeText={setEngineBrand}
+                editable={!saving}
+                returnKeyType="next"
+              />
+
+              <SectionLabel text="Motormodel / type" />
+              <TextInput
+                style={styles.input}
+                placeholder="fx D2-55, 4JH4, Beta 50"
+                placeholderTextColor="#9CA3AF"
+                value={engineType}
+                onChangeText={setEngineType}
+                editable={!saving}
+                returnKeyType="next"
+              />
+
+              <SectionLabel text="Motorårgang" />
+              <TextInput
+                style={styles.input}
+                placeholder="fx 2010"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="number-pad"
+                value={engineYear}
+                onChangeText={setEngineYear}
+                editable={!saving}
+                returnKeyType="next"
+              />
+
+              <SectionLabel text="Motortimer" />
+              <TextInput
+                style={styles.input}
+                placeholder="fx 450"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="number-pad"
+                value={engineHours}
+                onChangeText={setEngineHours}
+                editable={!saving}
+                returnKeyType="next"
+              />
+
+              <SectionLabel text="Brændstoftype" />
+              <TextInput
+                style={styles.input}
+                placeholder="fx diesel, benzin, el"
+                placeholderTextColor="#9CA3AF"
+                value={fuelType}
+                onChangeText={setFuelType}
+                editable={!saving}
+                returnKeyType="next"
+              />
+
+              <SectionLabel text="Gennemsnitsfart (knob)" />
+              <TextInput
+                style={[styles.input, showErr("avgSpeed") ? styles.inputError : null]}
+                placeholder="fx 6.5"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="decimal-pad"
+                value={avgSpeed}
+                onChangeText={setAvgSpeed}
+                editable={!saving}
+                returnKeyType="next"
+              />
+              {showErr("avgSpeed") && <Text style={styles.errorText}>{stepErrors.avgSpeed}</Text>}
+
+              <SectionLabel text="Brændstofforbrug (L/t)" />
+              <TextInput
+                style={[styles.input, showErr("fuelConsumption") ? styles.inputError : null]}
+                placeholder="fx 3.5"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="decimal-pad"
+                value={fuelConsumption}
+                onChangeText={setFuelConsumption}
+                editable={!saving}
+                returnKeyType="done"
+              />
+              {showErr("fuelConsumption") && <Text style={styles.errorText}>{stepErrors.fuelConsumption}</Text>}
+
+              <View style={{ backgroundColor: "#F0F7FF", borderRadius: 10, padding: 12, marginTop: 16, flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+                <Ionicons name="information-circle-outline" size={18} color="#2563EB" style={{ marginTop: 1 }} />
+                <Text style={{ color: "#1D4ED8", fontSize: 13, flex: 1 }}>
+                  Alle motorfelter er valgfrie, men hjælper os med at foreslå de rette serviceintervaller.
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* ── STEP 3: Identifikation ── */}
+          {step === 3 && (
+            <View>
+              <Text style={styles.title}>Identifikation</Text>
+              <Text style={{ color: "#6B7280", fontSize: 14, marginBottom: 16, marginTop: -4 }}>
+                Valgfrit — bruges til automatisk opslag hos Søfartsstyrelsen.
+              </Text>
+
+              <SectionLabel text="Kaldssignal" />
+              <TextInput
+                style={styles.input}
+                placeholder="fx OX1234"
+                placeholderTextColor="#9CA3AF"
+                value={callSign}
+                onChangeText={setCallSign}
+                autoCapitalize="characters"
+                editable={!saving}
+                returnKeyType="next"
+              />
+
+              <SectionLabel text="MMSI-nummer" />
+              <TextInput
+                style={styles.input}
+                placeholder="fx 219123456"
+                placeholderTextColor="#9CA3AF"
+                value={mmsi}
+                onChangeText={setMmsi}
+                keyboardType="number-pad"
+                editable={!saving}
+                returnKeyType="done"
+              />
+
+              <View style={{ backgroundColor: "#F0F7FF", borderRadius: 10, padding: 12, marginTop: 8, marginBottom: 20, flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+                <Ionicons name="sparkles-outline" size={18} color="#2563EB" style={{ marginTop: 1 }} />
+                <Text style={{ color: "#1D4ED8", fontSize: 13, flex: 1 }}>
+                  Kaldssignal og MMSI bruges automatisk til opslag hos Søfartsstyrelsen, når du genererer AI-serviceforslag til din båd.
+                </Text>
+              </View>
+
+              {/* Save button on last step */}
               <TouchableOpacity
-                style={[styles.typeBtn, type === "sailboat" ? styles.typeBtnActive : styles.typeBtnInactive]}
-                onPress={() => {
-                  setType("sailboat");
-                  markTouched("type");
-                }}
+                style={[styles.saveBtn, saving && styles.saveBtnDisabled]}
+                onPress={handleSave}
                 disabled={saving}
                 activeOpacity={0.9}
               >
-                <Text
-                  style={[
-                    styles.typeBtnText,
-                    type === "sailboat" ? styles.typeBtnTextActive : styles.typeBtnTextInactive,
-                  ]}
-                >
-                  Sejlbåd
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.typeBtn, type === "motorboat" ? styles.typeBtnActive : styles.typeBtnInactive]}
-                onPress={() => {
-                  setType("motorboat");
-                  markTouched("type");
-                }}
-                disabled={saving}
-                activeOpacity={0.9}
-              >
-                <Text
-                  style={[
-                    styles.typeBtnText,
-                    type === "motorboat" ? styles.typeBtnTextActive : styles.typeBtnTextInactive,
-                  ]}
-                >
-                  Motorbåd
-                </Text>
+                {saving ? (
+                  <View style={styles.saveBtnInner}>
+                    <ActivityIndicator color="#fff" />
+                    <Text style={styles.saveBtnText}>Gemmer…</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.saveBtnText}>{isEdit ? "Gem ændringer" : "Gem båd"}</Text>
+                )}
               </TouchableOpacity>
             </View>
-
-            {showError("type") ? <Text style={styles.errorText}>{errors.type}</Text> : null}
-          </View>
-
-          {/* Length */}
-          <View onLayout={setFieldY("length")}>
-            <TextInput
-              style={[styles.input, showError("length") ? styles.inputError : null]}
-              placeholder="Længde (m) *"
-              placeholderTextColor="#9CA3AF"
-              keyboardType="decimal-pad"
-              value={length}
-              onChangeText={setLength}
-              onBlur={() => {
-                markTouched("length");
-                validate();
-              }}
-              editable={!saving}
-              returnKeyType="next"
-            />
-            {showError("length") ? <Text style={styles.errorText}>{errors.length}</Text> : null}
-          </View>
-
-          {/* Width */}
-          <View onLayout={setFieldY("width")}>
-            <TextInput
-              style={[styles.input, showError("width") ? styles.inputError : null]}
-              placeholder="Bredde (m) *"
-              placeholderTextColor="#9CA3AF"
-              keyboardType="decimal-pad"
-              value={width}
-              onChangeText={setWidth}
-              onBlur={() => {
-                markTouched("width");
-                validate();
-              }}
-              editable={!saving}
-              returnKeyType="next"
-            />
-            {showError("width") ? <Text style={styles.errorText}>{errors.width}</Text> : null}
-          </View>
-
-          {/* Draft */}
-          <View onLayout={setFieldY("draft")}>
-            <TextInput
-              style={[styles.input, showError("draft") ? styles.inputError : null]}
-              placeholder="Dybgang (m)"
-              placeholderTextColor="#9CA3AF"
-              keyboardType="decimal-pad"
-              value={draft}
-              onChangeText={setDraft}
-              onBlur={() => {
-                markTouched("draft");
-                validate();
-              }}
-              editable={!saving}
-              returnKeyType="next"
-            />
-            {showError("draft") ? <Text style={styles.errorText}>{errors.draft}</Text> : null}
-          </View>
-
-          {/* Year */}
-          <View onLayout={setFieldY("year")}>
-            <TextInput
-              style={[styles.input, showError("year") ? styles.inputError : null]}
-              placeholder="Årgang"
-              placeholderTextColor="#9CA3AF"
-              keyboardType="number-pad"
-              value={year}
-              onChangeText={setYear}
-              onBlur={() => {
-                markTouched("year");
-                validate();
-              }}
-              editable={!saving}
-              returnKeyType="next"
-            />
-            {showError("year") ? <Text style={styles.errorText}>{errors.year}</Text> : null}
-          </View>
-
-          {/* Avg speed */}
-          <View onLayout={setFieldY("avgSpeed")}>
-            <TextInput
-              style={[styles.input, showError("avgSpeed") ? styles.inputError : null]}
-              placeholder="Gennemsnitsfart (knob)"
-              placeholderTextColor="#9CA3AF"
-              keyboardType="decimal-pad"
-              value={avgSpeed}
-              onChangeText={setAvgSpeed}
-              onBlur={() => {
-                markTouched("avgSpeed");
-                validate();
-              }}
-              editable={!saving}
-              returnKeyType="next"
-            />
-            {showError("avgSpeed") ? <Text style={styles.errorText}>{errors.avgSpeed}</Text> : null}
-          </View>
-
-          {/* Fuel */}
-          <View onLayout={setFieldY("fuelConsumption")}>
-            <TextInput
-              style={[styles.input, showError("fuelConsumption") ? styles.inputError : null]}
-              placeholder="Brændstofforbrug (L/t)"
-              placeholderTextColor="#9CA3AF"
-              keyboardType="decimal-pad"
-              value={fuelConsumption}
-              onChangeText={setFuelConsumption}
-              onBlur={() => {
-                markTouched("fuelConsumption");
-                validate();
-              }}
-              editable={!saving}
-              returnKeyType="done"
-            />
-            {showError("fuelConsumption") ? (
-              <Text style={styles.errorText}>{errors.fuelConsumption}</Text>
-            ) : null}
-          </View>
-
-          {/* Vessel details section */}
-          <View style={[styles.switchRow, { marginTop: 14, marginBottom: 4 }]}>
-            <Text style={[styles.switchLabel, { fontWeight: "700", fontSize: 15 }]}>Fartøjsdetaljer</Text>
-          </View>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Kaldssignal (fx OX1234)"
-            placeholderTextColor="#9CA3AF"
-            value={callSign}
-            onChangeText={setCallSign}
-            autoCapitalize="characters"
-            editable={!saving}
-            returnKeyType="next"
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="MMSI-nummer"
-            placeholderTextColor="#9CA3AF"
-            value={mmsi}
-            onChangeText={setMmsi}
-            keyboardType="number-pad"
-            editable={!saving}
-            returnKeyType="next"
-          />
-
-          <TouchableOpacity
-            style={[styles.saveBtn, { marginBottom: 10, backgroundColor: "#E8F0FB" }, (dmaLookupLoading || saving) && styles.saveBtnDisabled]}
-            onPress={lookupDMA}
-            disabled={dmaLookupLoading || saving}
-            activeOpacity={0.9}
-          >
-            {dmaLookupLoading ? (
-              <View style={styles.saveBtnInner}>
-                <ActivityIndicator color="#2563EB" />
-                <Text style={[styles.saveBtnText, { color: "#2563EB" }]}>Slår op…</Text>
-              </View>
-            ) : (
-              <Text style={[styles.saveBtnText, { color: "#2563EB" }]}>Slå op hos Søfartsstyrelsen</Text>
-            )}
-          </TouchableOpacity>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Skrogmateriale (fx GRP, aluminium, stål)"
-            placeholderTextColor="#9CA3AF"
-            value={hullMaterial}
-            onChangeText={setHullMaterial}
-            editable={!saving}
-            returnKeyType="next"
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Brændstoftype (fx diesel, benzin, el)"
-            placeholderTextColor="#9CA3AF"
-            value={fuelType}
-            onChangeText={setFuelType}
-            editable={!saving}
-            returnKeyType="next"
-          />
-
-          <View style={[styles.switchRow, { marginTop: 14, marginBottom: 4 }]}>
-            <Text style={[styles.switchLabel, { fontWeight: "700", fontSize: 15 }]}>Motor</Text>
-          </View>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Motormærke (fx Volvo, Yanmar)"
-            placeholderTextColor="#9CA3AF"
-            value={engineBrand}
-            onChangeText={setEngineBrand}
-            editable={!saving}
-            returnKeyType="next"
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Motortype (fx D2-55, 4JH4)"
-            placeholderTextColor="#9CA3AF"
-            value={engineType}
-            onChangeText={setEngineType}
-            editable={!saving}
-            returnKeyType="next"
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Motorårgang"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="number-pad"
-            value={engineYear}
-            onChangeText={setEngineYear}
-            editable={!saving}
-            returnKeyType="next"
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Motortimer"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="number-pad"
-            value={engineHours}
-            onChangeText={setEngineHours}
-            editable={!saving}
-            returnKeyType="done"
-          />
-
-          {/* Switch */}
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Frihavns mærke?</Text>
-            <Switch value={freeHarbor} onValueChange={setFreeHarbor} disabled={saving} />
-          </View>
-
-          {/* Save */}
-          <TouchableOpacity
-            style={[styles.saveBtn, (!canSave || saving) && styles.saveBtnDisabled]}
-            onPress={handleSave}
-            disabled={!canSave || saving}
-            activeOpacity={0.9}
-          >
-            {saving ? (
-              <View style={styles.saveBtnInner}>
-                <ActivityIndicator />
-                <Text style={styles.saveBtnText}>Gemmer…</Text>
-              </View>
-            ) : (
-              <Text style={styles.saveBtnText}>{isEdit ? "Gem ændringer" : "Gem båd"}</Text>
-            )}
-          </TouchableOpacity>
-
-          <Text style={styles.requiredHint}>Felter med * skal udfyldes</Text>
+          )}
         </ScrollView>
+
+        {/* ── Wizard navigation ── */}
+        <View style={{
+          flexDirection: "row",
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          paddingBottom: Platform.OS === "ios" ? 24 : 12,
+          borderTopWidth: 1,
+          borderTopColor: "#F3F4F6",
+          backgroundColor: "#fff",
+          gap: 10,
+        }}>
+          {step > 0 && (
+            <TouchableOpacity
+              onPress={goPrev}
+              disabled={saving}
+              style={{
+                flex: 1,
+                paddingVertical: 13,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: "#D1D5DB",
+                alignItems: "center",
+                flexDirection: "row",
+                justifyContent: "center",
+                gap: 6,
+              }}
+              activeOpacity={0.9}
+            >
+              <Ionicons name="arrow-back-outline" size={18} color="#374151" />
+              <Text style={{ color: "#374151", fontWeight: "600", fontSize: 15 }}>Tilbage</Text>
+            </TouchableOpacity>
+          )}
+
+          {step < STEPS.length - 1 && (
+            <TouchableOpacity
+              onPress={goNext}
+              disabled={saving}
+              style={{
+                flex: 2,
+                paddingVertical: 13,
+                borderRadius: 10,
+                backgroundColor: "#2563EB",
+                alignItems: "center",
+                flexDirection: "row",
+                justifyContent: "center",
+                gap: 6,
+              }}
+              activeOpacity={0.9}
+            >
+              <Text style={{ color: "#fff", fontWeight: "600", fontSize: 15 }}>Næste</Text>
+              <Ionicons name="arrow-forward-outline" size={18} color="#fff" />
+            </TouchableOpacity>
+          )}
+        </View>
       </KeyboardAvoidingView>
 
-      {/* ✅ Success modal */}
+      {/* Success modal */}
       <Modal visible={successVisible} transparent animationType="fade" onRequestClose={closeAndGoBack}>
         <Pressable style={styles.modalBackdrop} onPress={closeAndGoBack}>
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <View style={styles.modalBadge}>
               <Text style={styles.modalBadgeText}>✓</Text>
             </View>
-
             <Text style={styles.modalTitle}>Båd gemt</Text>
             <Text style={styles.modalSubtitle}>
-              {payload?.name ? `“${payload.name}” er gemt på din konto.` : "Din båd er gemt."}
+              {payload?.name ? `"${payload.name}" er gemt på din konto.` : "Din båd er gemt."}
             </Text>
-
             <View style={styles.modalBtnRow}>
               <TouchableOpacity style={styles.modalPrimaryBtn} onPress={closeAndGoBack} activeOpacity={0.9}>
                 <Text style={styles.modalPrimaryText}>Fortsæt</Text>
