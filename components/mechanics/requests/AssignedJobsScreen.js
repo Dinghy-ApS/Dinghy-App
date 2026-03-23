@@ -47,7 +47,7 @@ function rootIdFromServiceType(serviceType) {
   return root || "misc";
 }
 
-// ✅ “Mine opgaver” skal kun vise aktive jobs
+// ✅ "Mine opgaver" skal kun vise aktive jobs
 const ACTIVE_STATUSES = new Set(["assigned", "accepted", "booked", "in_progress"]);
 
 export default function AssignedJobsScreen({ navigation }) {
@@ -102,7 +102,7 @@ export default function AssignedJobsScreen({ navigation }) {
     }, [load])
   );
 
-  // ✅ 3) Realtime: opdater listen hvis job ændrer sig mens du står på “Mine opgaver”
+  // ✅ 3) Realtime: opdater listen hvis job ændrer sig mens du står på "Mine opgaver"
   useEffect(() => {
     if (!uid) return;
 

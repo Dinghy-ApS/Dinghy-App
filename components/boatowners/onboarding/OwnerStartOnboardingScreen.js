@@ -4,7 +4,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
   SafeAreaView,
   ScrollView,
@@ -15,6 +14,7 @@ import { supabase } from "../../../supabase";
 import { getBoats } from "../../../services/boatsService";
 import styles from "../../../styles/mechanics/requests/startTakingJobsStyles";
 import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 const TOTAL_STEPS = 3;
 
@@ -118,10 +118,10 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
       return;
     }
 
-    Alert.alert("Tilføj en båd", "Du skal oprette mindst én båd for at fortsætte onboarding.", [
-      { text: "Annuller", style: "cancel" },
-      { text: "Opret båd nu", onPress: openBoatForm },
-    ]);
+    DinghyAlert.confirm("Tilføj en båd", "Du skal oprette mindst én båd for at fortsætte onboarding.", {
+      confirmLabel: "Opret båd nu",
+      onConfirm: openBoatForm,
+    });
   }, [boatsCount, navigation, openBoatForm]);
 
   if (loading) {

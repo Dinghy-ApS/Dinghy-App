@@ -196,7 +196,7 @@ function bidDeliveryInfo(bid) {
 
 /** ✅ Safeguards: accept kun hvis bid er ACTIVE */
 async function acceptBidSafe(jobId, bidId) {
-  // Først: hent bid og check status (blokkerer også RPC hvis den er “for løs”)
+  // Først: hent bid og check status (blokkerer også RPC hvis den er "for løs")
   const { data: bid, error: bErr } = await supabase
     .from("bids")
     .select("id,service_request_id,provider_id,price,status")
@@ -513,20 +513,20 @@ export default function BidDetailScreen() {
       bid?.price_type === "hourly"
         ? `${DKK(bid?.hourly_rate)}/time × ${Number(bid?.estimated_hours)} timer`
         : "fast pris";
-    DinghyAlert.confirm(“Accepter bud?”, `Du accepterer buddet på ${DKK(bid?.price)} (${priceDetail}).`, {
-      confirmLabel: “Accepter”,
+    DinghyAlert.confirm("Accepter bud?", `Du accepterer buddet på ${DKK(bid?.price)} (${priceDetail}).`, {
+      confirmLabel: "Accepter",
       onConfirm: async () => {
         try {
           setBusy(true);
           await acceptBidSafe(jobId, bidId);
-          navigation.navigate(“JobDetail”, {
+          navigation.navigate("JobDetail", {
             jobId,
-            viewAs: “owner”,
-            focus: “bids”,
-            flash: “✅ Bud accepteret! Opgaven er rykket til fanen “I gang”.”,
+            viewAs: "owner",
+            focus: "bids",
+            flash: '✅ Bud accepteret! Opgaven er rykket til fanen "I gang".',
           });
         } catch (e) {
-          DinghyAlert.show(“Fejl”, e?.message || “Kunne ikke acceptere buddet.”, { type: “danger” });
+          DinghyAlert.show("Fejl", e?.message || "Kunne ikke acceptere buddet.", { type: "danger" });
         } finally {
           setBusy(false);
         }

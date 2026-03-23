@@ -102,11 +102,11 @@ export default function ProviderIdentityScreen() {
         return;
       }
       DinghyAlert.show(
-        “MitID fejl”,
-        `${msg}\n\nTjek at denne URL er i Criipto “Callback URLs”:\n${
-          Constants.appOwnership === “expo” ? Linking.createURL(“auth/callback”) : “harborhub://auth/callback”
+        "MitID fejl",
+        `${msg}\n\nTjek at denne URL er i Criipto "Callback URLs":\n${
+          Constants.appOwnership === "expo" ? Linking.createURL("auth/callback") : "harborhub://auth/callback"
         }`,
-        { type: “danger” }
+        { type: "danger" }
       );
     }
   }, [uid, mitIdLogin, claims]);

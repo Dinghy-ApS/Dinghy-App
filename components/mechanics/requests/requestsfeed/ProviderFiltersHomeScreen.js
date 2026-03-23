@@ -32,7 +32,7 @@ export default function ProviderFiltersHomeScreen({ navigation }) {
     <View style={styles.screen}>
       <View style={styles.header}>
         <Text style={styles.title}>Filtre</Text>
-        <Text style={styles.subtitle}>Justér hvad du vil se i feed’et.</Text>
+        <Text style={styles.subtitle}>Justér hvad du vil se i feed'et.</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

@@ -256,6 +256,7 @@ const handleAppleLogin = async () => {
     AppleAuthentication?.AppleAuthenticationButton;
 
   return (
+    <>
     <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
       <KeyboardAvoidingView
         style={styles.screen}
@@ -385,5 +386,6 @@ const handleAppleLogin = async () => {
       </KeyboardAvoidingView>
     </TouchableWithoutFeedback>
     <AppAlert {...alertProps} />
+    </>
   );
 }

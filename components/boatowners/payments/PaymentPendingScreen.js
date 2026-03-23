@@ -1,9 +1,10 @@
 // components/boatowners/payments/PaymentPendingScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ActivityIndicator, TouchableOpacity, Alert } from "react-native";
+import { View, Text, ActivityIndicator, TouchableOpacity } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/boatowners/payments/paymentPendingStyles";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 function humanPaymentStatus(s) {
   const map = {
@@ -152,18 +153,15 @@ export default function PaymentPendingScreen() {
   }, [jobId, fetchLatest, refresh]);
 
   const onRetryPayment = useCallback(() => {
-    Alert.alert(
+    DinghyAlert.confirm(
       "Betaling ikke gennemført",
       "Din betaling ser ikke ud til at være gennemført. Vil du prøve igen?",
-      [
-        { text: "Annuller", style: "cancel" },
-        {
-          text: "Prøv igen",
-          onPress: () => {
-            navigation.replace("OwnerCheckout", { jobId, providerId, ownerId });
-          },
+      {
+        confirmLabel: "Prøv igen",
+        onConfirm: () => {
+          navigation.replace("OwnerCheckout", { jobId, providerId, ownerId });
         },
-      ]
+      }
     );
   }, [navigation, jobId, providerId, ownerId]);
 

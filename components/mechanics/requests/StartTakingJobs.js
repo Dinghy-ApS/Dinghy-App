@@ -361,7 +361,7 @@ export default function StartTakingJobs({ navigation, route }) {
   }, [navigation]);
 
   /* =========================
-     INTRO (Airbnb-ish “3 trin”)
+     INTRO (Airbnb-ish "3 trin")
   ========================= */
   if (showIntro) {
     return (

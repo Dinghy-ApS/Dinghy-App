@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   Platform,
   Image,
   KeyboardAvoidingView,
@@ -28,6 +27,7 @@ import { searchAddressSuggestions } from "../../../services/maps/addressAutocomp
 import RequestImage from "../../shared/requests/RequestImage";
 import AppAlert from "../../shared/AppAlert";
 import useAppAlert from "../../../hooks/useAppAlert";
+import DinghyAlert from "../../../services/DinghyAlert";
 import styles, { colors } from "../../../styles/boatowners/requests/editRequestStyles";
 
 /* -----------------------------
@@ -460,7 +460,7 @@ export default function EditRequestScreen({ navigation, route }) {
           !sr?.started_at;
 
         if (!editable) {
-          Alert.alert("Kan ikke redigeres", "Opgaven kan kun redigeres mens den er åben og før en mekaniker er valgt.");
+          DinghyAlert.show("Kan ikke redigeres", "Opgaven kan kun redigeres mens den er åben og før en mekaniker er valgt.", { type: "info" });
           navigation.goBack();
           return;
         }
@@ -513,7 +513,7 @@ export default function EditRequestScreen({ navigation, route }) {
         setMediaItems([...(normalizedExisting.length ? normalizedExisting : fallback)].slice(0, MAX_MEDIA));
       } catch (e) {
         console.error("EditRequest init fejl:", e);
-        Alert.alert("Fejl", e?.message || "Kunne ikke indlæse opgaven.");
+        DinghyAlert.show("Fejl", e?.message || "Kunne ikke indlæse opgaven.", { type: "danger" });
         navigation.goBack();
       } finally {
         if (alive) setLoading(false);
@@ -755,11 +755,7 @@ export default function EditRequestScreen({ navigation, route }) {
         }
       );
     } else {
-      Alert.alert("Kamera", "Vælg hvad du vil tage", [
-        { text: "Annuller", style: "cancel" },
-        { text: "Tag billede", onPress: takePhoto },
-        { text: "Tag video", onPress: takeVideo },
-      ]);
+      DinghyAlert.custom({ title: "Kamera", message: "Vælg hvad du vil tage", actions: [{ label: "Annuller", style: "cancel", onPress: () => {} }, { label: "Tag billede", style: "primary", onPress: takePhoto }, { label: "Tag video", style: "primary", onPress: takeVideo }] });
     }
   }, [takePhoto, takeVideo]);
 

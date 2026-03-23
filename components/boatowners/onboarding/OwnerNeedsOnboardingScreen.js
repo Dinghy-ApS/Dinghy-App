@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -22,6 +21,7 @@ import {
   getOwnerOnboardingState,
   saveOwnerOnboardingPatch,
 } from "../../../services/profile/ownerOnboardingService";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 const TOTAL_STEPS = 3;
 const DISTANCE_PRESETS = [10, 30, 50, 100];
@@ -186,7 +186,7 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
 
       navigation.navigate("OwnerOnboardingReady");
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke gemme onboarding.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke gemme onboarding.", { type: "danger" });
     } finally {
       setSaving(false);
       setGeocoding(false);

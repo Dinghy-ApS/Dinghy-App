@@ -289,7 +289,7 @@ export default function ProviderTabs({ user }) {
         name="ProviderProfile"
         component={withSafeArea(ProviderProfileScreen)}
         options={{
-          title: "Profil",
+          headerShown: false,
           tabBarLabel: makeLabel("Profil"),
           tabBarIcon: ({ focused, color, size }) => (
             <Ionicons

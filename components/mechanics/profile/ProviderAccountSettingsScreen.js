@@ -67,7 +67,7 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
   }, []);
 
   const resetToLogin = useCallback(() => {
-    // ✅ Reset helst på parent/root navigator for at undgå “mellemskærm”
+    // ✅ Reset helst på parent/root navigator for at undgå "mellemskærm"
     const parent = navigation.getParent?.();
     if (parent?.reset) {
       parent.reset({ index: 0, routes: [{ name: "LoginScreen" }] });
@@ -81,7 +81,7 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
   }, [resetToLogin]);
 
   const doLogout = useCallback(async () => {
-    // Vis overlay NU (så UI ikke “hænger” i pressed state)
+    // Vis overlay NU (så UI ikke "hænger" i pressed state)
     setLoggingOut(true);
 
     // Giv RN en frame til at tegne overlay før vi logger ud
@@ -179,7 +179,7 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
         <DeleteAccountSection style={styles.deleteSectionSpacing} onDeleted={handleDeleted} />
       </ScrollView>
 
-      {/* ✅ Blocking overlay så man ikke ser “mellem-state” */}
+      {/* ✅ Blocking overlay så man ikke ser "mellem-state" */}
       {loggingOut && (
         <View style={local.overlay}>
           <View style={local.overlayCard}>

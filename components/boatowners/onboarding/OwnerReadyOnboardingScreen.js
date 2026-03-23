@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert, SafeAreaView, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, SafeAreaView, ScrollView } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
 import styles from "../../../styles/mechanics/requests/startTakingJobsStyles";
 import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
 import { saveOwnerOnboardingPatch } from "../../../services/profile/ownerOnboardingService";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 const TOTAL_STEPS = 3;
 
@@ -28,7 +29,7 @@ export default function OwnerReadyOnboardingScreen({ navigation, route }) {
       });
       navigation.navigate("NewRequest");
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke afslutte onboarding.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke afslutte onboarding.", { type: "danger" });
     } finally {
       setSaving(false);
     }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState, useContext, useRef } from "react";
-import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, Alert, Animated } from "react-native";
+import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, Animated } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomTabBarHeightContext } from "@react-navigation/bottom-tabs";
@@ -13,6 +13,7 @@ import {
   notifyOwnerServiceReminders,
 } from "../../../services/servicebook";
 import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBookStyles";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -307,7 +308,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
       },
       (err) => {
         console.error("[Timeline] realtime error:", err?.message || err);
-        Alert.alert("Fejl", err?.message || "Kunne ikke hente servicebog.");
+        DinghyAlert.show("Fejl", err?.message || "Kunne ikke hente servicebog.", { type: "danger" });
         setLoading(false);
       }
     );

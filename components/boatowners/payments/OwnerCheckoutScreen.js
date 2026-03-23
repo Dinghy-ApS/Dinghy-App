@@ -4,7 +4,6 @@ import {
   View,
   Text,
   ActivityIndicator,
-  Alert,
   TouchableOpacity,
   ScrollView,
   Animated,
@@ -18,6 +17,7 @@ import { Ionicons, Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import { createPaymentIntentForServiceRequest } from "../../../services/paymentsService";
 import styles, { C } from "../../../styles/boatowners/payments/ownerCheckoutStyles";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 const FEE_RATE = 0.01;
 const SCREEN_H = Dimensions.get("window").height;
@@ -205,12 +205,12 @@ export default function OwnerCheckoutScreen() {
       setPaying(true);
       const { error } = await presentPaymentSheet();
       if (error) {
-        Alert.alert("Betaling afbrudt", error.message || "Betaling blev ikke gennemført.");
+        DinghyAlert.show("Betaling afbrudt", error.message || "Betaling blev ikke gennemført.", { type: "info" });
         return;
       }
       navigation.replace("PaymentPending", { jobId, providerId, ownerId });
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Noget gik galt under betalingen.");
+      DinghyAlert.show("Fejl", e?.message || "Noget gik galt under betalingen.", { type: "danger" });
     } finally {
       setPaying(false);
     }

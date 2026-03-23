@@ -5,7 +5,6 @@ import {
   FlatList,
   ActivityIndicator,
   RefreshControl,
-  Alert,
   TouchableOpacity,
 } from "react-native";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
@@ -17,6 +16,7 @@ import styles, { COLORS } from "../../../styles/boatowners/requests/ownerJobsSty
 
 import { listenOwnerRequestsSafe, getRequestsByOwner } from "../../../services/requestsService";
 import OwnerJobTile from "./OwnerJobTile";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 const ACCENT = COLORS.primary;
 const MUTED = COLORS.sub;
@@ -405,7 +405,7 @@ export default function OwnerJobsScreen() {
       const amount = Number(job?.acceptedPrice ?? job?.accepted_price ?? 0);
 
       if (!providerId || !Number.isFinite(amount) || amount <= 0) {
-        return Alert.alert("Manglende info", "Betaling kan ikke åbnes – mangler pris eller mekaniker.");
+        return DinghyAlert.show("Manglende info", "Betaling kan ikke åbnes – mangler pris eller mekaniker.", { type: "danger" });
       }
 
       navigation.navigate("OwnerCheckout", {
@@ -421,7 +421,7 @@ export default function OwnerJobsScreen() {
   const openReview = useCallback(
     (job) => {
       const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
-      if (!providerId) return Alert.alert("Manglende info", "Mangler mekaniker på opgaven.");
+      if (!providerId) return DinghyAlert.show("Manglende info", "Mangler mekaniker på opgaven.", { type: "danger" });
 
       navigation.navigate("LeaveReview", {
         jobId: job.id,

@@ -5,7 +5,6 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -20,6 +19,7 @@ import {
   hasReviewForJob,
 } from "../../../services/requestsService";
 import styles, { colors } from "../../../styles/boatowners/profile/leaveReviewStyles";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 function Star({ filled, onPress, size = 28 }) {
   return (
@@ -93,9 +93,7 @@ export default function LeaveReviewScreen() {
       // 1) Stop hvis anmeldelse allerede findes (hurtig guard)
       const exists = await hasReviewForJob(jobId);
       if (exists) {
-        Alert.alert("Allerede anmeldt", "Du har allerede anmeldt denne opgave.", [
-          { text: "OK", onPress: () => navigation.goBack() },
-        ]);
+        DinghyAlert.show("Allerede anmeldt", "Du har allerede anmeldt denne opgave.", { type: "info", onPress: () => navigation.goBack() });
         return;
       }
 
@@ -112,19 +110,14 @@ export default function LeaveReviewScreen() {
         acceptedProvider === providerId;
 
       if (!ok) {
-        Alert.alert(
-          "Ikke klar til anmeldelse",
-          "Opgaven er ikke afsluttet/betalt, eller mekaniker matcher ikke."
-        );
+        DinghyAlert.show("Ikke klar til anmeldelse", "Opgaven er ikke afsluttet/betalt, eller mekaniker matcher ikke.", { type: "info" });
         return;
       }
 
       // 3) Double-check lige inden insert (race condition)
       const exists2 = await hasReviewForJob(jobId);
       if (exists2) {
-        Alert.alert("Allerede anmeldt", "Du har allerede anmeldt denne opgave.", [
-          { text: "OK", onPress: () => navigation.goBack() },
-        ]);
+        DinghyAlert.show("Allerede anmeldt", "Du har allerede anmeldt denne opgave.", { type: "info", onPress: () => navigation.goBack() });
         return;
       }
 
@@ -144,11 +137,9 @@ export default function LeaveReviewScreen() {
         // ignore: UI bruger reviews-join som sandhed i historik
       }
 
-      Alert.alert("Tak for din anmeldelse", "Din anmeldelse er gemt.", [
-        { text: "OK", onPress: () => navigation.goBack() },
-      ]);
+      DinghyAlert.show("Tak for din anmeldelse", "Din anmeldelse er gemt.", { type: "success", onPress: () => navigation.goBack() });
     } catch (e) {
-      Alert.alert("Fejl", e?.message || "Kunne ikke gemme anmeldelse");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke gemme anmeldelse", { type: "danger" });
     } finally {
       setSaving(false);
     }

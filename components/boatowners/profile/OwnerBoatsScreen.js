@@ -83,19 +83,19 @@ export default function OwnerBoatsScreen({ navigation }) {
 
   const onDelete = (boat) => {
     showConfirm(
-      “Slet båd?”,
-      `Vil du permanent slette “${boat?.name || “båden”}”? Dette kan ikke fortrydes.`,
+      "Slet båd?",
+      `Vil du permanent slette "${boat?.name || "båden"}"? Dette kan ikke fortrydes.`,
       {
         danger: true,
-        confirmLabel: “Slet båd”,
-        cancelLabel: “Annullér”,
+        confirmLabel: "Slet båd",
+        cancelLabel: "Annullér",
         onConfirm: async () => {
           if (!uid || !boat?.id) return;
           try {
             setDeletingId(String(boat.id));
             await deleteBoat(uid, boat.id);
           } catch (e) {
-            showAlert(“Fejl”, e?.message || “Kunne ikke slette båden.”, { type: “danger” });
+            showAlert("Fejl", e?.message || "Kunne ikke slette båden.", { type: "danger" });
           } finally {
             setDeletingId(null);
           }

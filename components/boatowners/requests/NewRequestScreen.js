@@ -7,7 +7,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
   Platform,
   Image,
@@ -29,6 +28,7 @@ import { searchAddressSuggestions } from "../../../services/maps/addressAutocomp
 
 import styles, { colors } from "../../../styles/boatowners/requests/newRequestStyles";
 import { compressImage, compressVideo } from "../../../services/media/compress";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 /* -----------------------------
    Date helpers
@@ -690,7 +690,7 @@ export default function NewRequestScreen({ navigation, route }) {
   // Geocode / brug foreslået adresse
   const geocodeAddress = useCallback(async () => {
     const query = address.trim();
-    if (!query) return Alert.alert("Adresse mangler", "Skriv en adresse.");
+    if (!query) return DinghyAlert.show("Adresse mangler", "Skriv en adresse.", { type: "warning" });
 
     const queryLower = query.toLowerCase();
     const exact = addressSuggestions.find((s) => {
@@ -702,26 +702,26 @@ export default function NewRequestScreen({ navigation, route }) {
     setResolvingAddress(true);
     try {
       if (exact && applyAddressSuggestion(exact)) {
-        Alert.alert("OK", "Placering sat ud fra adressen.");
+        DinghyAlert.show("OK", "Placering sat ud fra adressen.", { type: "success" });
         return;
       }
 
       const top = await searchAddressSuggestions(query, { limit: 1, preferDenmark: true });
       if (top[0] && applyAddressSuggestion(top[0])) {
-        Alert.alert("OK", "Placering sat ud fra adressen.");
+        DinghyAlert.show("OK", "Placering sat ud fra adressen.", { type: "success" });
         return;
       }
 
       const res = await Location.geocodeAsync(query);
       if (!res?.length) {
-        return Alert.alert("Ikke fundet", "Kunne ikke finde adressen. Vælg på kortet i stedet.");
+        return DinghyAlert.show("Ikke fundet", "Kunne ikke finde adressen. Vælg på kortet i stedet.", { type: "info" });
       }
       const { latitude, longitude } = res[0];
       const fallback = { lat: latitude, lng: longitude, label: query };
       applyAddressSuggestion(fallback);
-      Alert.alert("OK", "Placering sat ud fra adressen.");
+      DinghyAlert.show("OK", "Placering sat ud fra adressen.", { type: "success" });
     } catch {
-      Alert.alert("Fejl", "Kunne ikke slå adressen op. Vælg på kortet.");
+      DinghyAlert.show("Fejl", "Kunne ikke slå adressen op. Vælg på kortet.", { type: "danger" });
     } finally {
       setResolvingAddress(false);
     }
@@ -753,7 +753,7 @@ export default function NewRequestScreen({ navigation, route }) {
 
       if (next.getTime() < today.getTime()) {
         setDate(today);
-        Alert.alert("Ugyldig dato", "Du kan ikke vælge en dato der er gået. Vælg i dag eller en fremtidig dato.");
+        DinghyAlert.show("Ugyldig dato", "Du kan ikke vælge en dato der er gået. Vælg i dag eller en fremtidig dato.", { type: "warning" });
         return;
       }
 
@@ -766,7 +766,7 @@ export default function NewRequestScreen({ navigation, route }) {
   const pickMediaFromLibrary = useCallback(async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til dine billeder/videoer");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til dine billeder/videoer", { type: "warning" });
       return;
     }
 
@@ -796,7 +796,7 @@ export default function NewRequestScreen({ navigation, route }) {
   const takePhoto = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet", { type: "warning" });
       return;
     }
 
@@ -813,7 +813,7 @@ export default function NewRequestScreen({ navigation, route }) {
   const takeVideo = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Tilladelse kræves", "Du skal give adgang til kameraet");
+      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet", { type: "warning" });
       return;
     }
 
@@ -836,11 +836,15 @@ export default function NewRequestScreen({ navigation, route }) {
         }
       );
     } else {
-      Alert.alert("Kamera", "Vælg hvad du vil tage", [
-        { text: "Annuller", style: "cancel" },
-        { text: "Tag billede", onPress: takePhoto },
-        { text: "Tag video", onPress: takeVideo },
-      ]);
+      DinghyAlert.custom({
+        title: "Kamera",
+        message: "Vælg hvad du vil tage",
+        actions: [
+          { label: "Annuller", style: "cancel", onPress: () => {} },
+          { label: "Tag billede", style: "primary", onPress: takePhoto },
+          { label: "Tag video", style: "primary", onPress: takeVideo },
+        ],
+      });
     }
   }, [takePhoto, takeVideo]);
 
@@ -884,34 +888,34 @@ export default function NewRequestScreen({ navigation, route }) {
   const next = () => {
     if (step === 0) {
       if (selectedServices.length === 0) {
-        return Alert.alert("Tjek trin 1", "Vælg mindst én service.");
+        return DinghyAlert.show("Tjek trin 1", "Vælg mindst én service.", { type: "info" });
       }
     }
 
     if (step === 1) {
       if (boats.length === 0) {
-        return Alert.alert(
+        return DinghyAlert.confirm(
           "Tilføj en båd",
           "For at oprette en serviceopgave skal du først tilføje en båd under Mine både.",
-          [
-            { text: "Annuller", style: "cancel" },
-            { text: "Gå til Mine både", onPress: goToMyBoats },
-          ]
+          {
+            confirmLabel: "Gå til Mine både",
+            onConfirm: goToMyBoats,
+          }
         );
       }
-      if (!boatId) return Alert.alert("Tjek trin 2", "Vælg en båd.");
+      if (!boatId) return DinghyAlert.show("Tjek trin 2", "Vælg en båd.", { type: "info" });
     }
 
     // step 2 has no required fields — always passes
 
     if (step === 3) {
       const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
-      if (!hasCoords) return Alert.alert("Tjek trin 4", "Vælg en placering (adresse eller kort).");
+      if (!hasCoords) return DinghyAlert.show("Tjek trin 4", "Vælg en placering (adresse eller kort).", { type: "info" });
       if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
-        return Alert.alert("Tjek trin 4", "Angiv hvor langt du maksimalt afleverer båden (km).");
+        return DinghyAlert.show("Tjek trin 4", "Angiv hvor langt du maksimalt afleverer båden (km).", { type: "info" });
       }
       if (selectedOption !== "Fleksibel" && isPastDay(date)) {
-        return Alert.alert("Tjek trin 4", "Du kan ikke vælge en dato der er gået. Vælg i dag eller frem.");
+        return DinghyAlert.show("Tjek trin 4", "Du kan ikke vælge en dato der er gået. Vælg i dag eller frem.", { type: "warning" });
       }
     }
 
@@ -950,21 +954,21 @@ export default function NewRequestScreen({ navigation, route }) {
 
   /* Submit */
   const handleSave = async () => {
-    if (!boatId) return Alert.alert("Fejl", "Vælg en båd først.");
-    if (selectedServices.length === 0) return Alert.alert("Fejl", "Vælg mindst én service.");
+    if (!boatId) return DinghyAlert.show("Fejl", "Vælg en båd først.", { type: "danger" });
+    if (selectedServices.length === 0) return DinghyAlert.show("Fejl", "Vælg mindst én service.", { type: "danger" });
     const pickedLat = toFiniteOrNull(picked?.lat);
     const pickedLng = toFiniteOrNull(picked?.lng);
     if (pickedLat == null || pickedLng == null) {
-      return Alert.alert("Vælg placering", "Vælg en placering (adresse eller kort).");
+      return DinghyAlert.show("Vælg placering", "Vælg en placering (adresse eller kort).", { type: "info" });
     }
     if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
-      return Alert.alert("Fejl", "Angiv hvor langt du maksimalt afleverer båden (km).");
+      return DinghyAlert.show("Fejl", "Angiv hvor langt du maksimalt afleverer båden (km).", { type: "danger" });
     }
 
     // ✅ blokér fortids-dato ved submit (double safety)
     if (selectedOption !== "Fleksibel") {
       if (isPastDay(date)) {
-        return Alert.alert("Ugyldig dato", "Du kan ikke oprette en serviceopgave til en dato der er gået.");
+        return DinghyAlert.show("Ugyldig dato", "Du kan ikke oprette en serviceopgave til en dato der er gået.", { type: "warning" });
       }
     }
 
@@ -1044,18 +1048,16 @@ export default function NewRequestScreen({ navigation, route }) {
         }
       }
 
-      Alert.alert("Succes", "Opgave oprettet!", [
-        {
-          text: "OK",
-          onPress: () => {
-            resetForm();
-            navigation.navigate("OwnerRoot", { screen: "OwnerJobs" });
-          },
+      DinghyAlert.show("Succes", "Opgave oprettet!", {
+        type: "success",
+        onPress: () => {
+          resetForm();
+          navigation.navigate("OwnerRoot", { screen: "OwnerJobs" });
         },
-      ]);
+      });
     } catch (err) {
       console.error("Fejl ved oprettelse af request:", err);
-      Alert.alert("Fejl", err?.message || "Kunne ikke oprette opgaven.");
+      DinghyAlert.show("Fejl", err?.message || "Kunne ikke oprette opgaven.", { type: "danger" });
     } finally {
       setSubmitting(false);
     }

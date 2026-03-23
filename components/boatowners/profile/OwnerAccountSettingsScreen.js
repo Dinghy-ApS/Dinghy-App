@@ -5,7 +5,6 @@ import {
   Text,
   ScrollView,
   ActivityIndicator,
-  Alert,
   Pressable,
   StyleSheet,
 } from "react-native";
@@ -19,6 +18,7 @@ import DeleteAccountSection from "../../shared/profile/DeleteAccountSection";
 
 import { logout } from "../../../services/authService";
 import ScreenLoader from "../../shared/ScreenLoader";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 export default function OwnerAccountSettingsScreen({ navigation }) {
   const [email, setEmail] = useState(null);
@@ -71,16 +71,17 @@ export default function OwnerAccountSettingsScreen({ navigation }) {
       resetToLogin();
     } catch (e) {
       setLoggingOut(false);
-      Alert.alert("Fejl", e?.message || "Kunne ikke logge ud.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke logge ud.", { type: "danger" });
     }
   }, [resetToLogin]);
 
   const handleLogout = useCallback(() => {
     if (loggingOut) return;
-    Alert.alert("Log ud", "Er du sikker på, at du vil logge ud?", [
-      { text: "Annuller", style: "cancel" },
-      { text: "Log ud", style: "destructive", onPress: doLogout },
-    ]);
+    DinghyAlert.confirm("Log ud", "Er du sikker på, at du vil logge ud?", {
+      danger: true,
+      confirmLabel: "Log ud",
+      onConfirm: doLogout,
+    });
   }, [doLogout, loggingOut]);
 
   if (loading) {

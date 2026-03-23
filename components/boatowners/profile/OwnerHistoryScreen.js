@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Alert,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 
@@ -15,6 +14,7 @@ import { supabase } from "../../../supabase";
 import { listenOwnerRequestsSafe } from "../../../services/requestsService";
 import styles from "../../../styles/boatowners/profile/ownerHistoryStyles";
 import ScreenLoader from "../../shared/ScreenLoader";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 /* ------- Helpers ------- */
 const DKK = (n) =>
@@ -170,10 +170,7 @@ export default function OwnerHistoryScreen() {
         const amount = Number(job?.acceptedPrice ?? job?.accepted_price ?? 0);
 
         if (!providerId || !Number.isFinite(amount) || amount <= 0) {
-          return Alert.alert(
-            "Manglende info",
-            "Betaling kan ikke åbnes – mangler pris eller mekaniker."
-          );
+          return DinghyAlert.show("Manglende info", "Betaling kan ikke åbnes – mangler pris eller mekaniker.", { type: "danger" });
         }
 
         navigation.navigate("OwnerCheckout", {
@@ -183,7 +180,7 @@ export default function OwnerHistoryScreen() {
           ownerId: job.owner_id,
         });
       } catch (e) {
-        Alert.alert("Fejl", e?.message || "Kunne ikke åbne betaling.");
+        DinghyAlert.show("Fejl", e?.message || "Kunne ikke åbne betaling.", { type: "danger" });
       }
     },
     [navigation]

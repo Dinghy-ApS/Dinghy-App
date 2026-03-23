@@ -6,7 +6,6 @@ import {
   TextInput,
   Pressable,
   ScrollView,
-  Alert,
   Platform,
   KeyboardAvoidingView,
 } from "react-native";
@@ -18,6 +17,7 @@ import { useRoute, useNavigation } from "@react-navigation/native";
 import { supabase } from "../../../supabase";
 import { createManualServiceEntry, suggestNextServiceDate } from "../../../services/servicebook";
 import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBookStyles";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 const CATEGORIES = [
   { id: "engine",   label: "Motor",      icon: "speedometer-outline" },
@@ -154,7 +154,7 @@ export default function OwnerLogRepairScreen() {
   const handleSave = useCallback(async () => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      Alert.alert("Mangler titel", "Skriv hvad der blev lavet.");
+      DinghyAlert.show("Mangler titel", "Skriv hvad der blev lavet.", { type: "danger" });
       return;
     }
 
@@ -189,7 +189,7 @@ export default function OwnerLogRepairScreen() {
       }
     } catch (e) {
       console.error(e);
-      Alert.alert("Fejl", e?.message || "Kunne ikke gemme.");
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke gemme.", { type: "danger" });
     } finally {
       setSaving(false);
     }

@@ -7,7 +7,6 @@ import {
   Image,
   Pressable,
   ActivityIndicator,
-  Alert,
   Modal,
   StatusBar,
   Share,
@@ -26,6 +25,7 @@ import {
   getServiceBookRecommendation,
 } from "../../../services/servicebook";
 import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBookStyles";
+import DinghyAlert from "../../../services/DinghyAlert";
 
 const MEDIA_BUCKET = "service-media";
 const MEDIA_BUCKET_IS_PUBLIC = false;
@@ -468,7 +468,7 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
         navigation?.setOptions?.({ title: "" });
       } catch (e) {
         console.error(e);
-        Alert.alert("Fejl", e?.message || "Kunne ikke hente entry.");
+        DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente entry.", { type: "danger" });
         setEntry(null);
       } finally {
         if (!silent) setLoading(false);
@@ -523,7 +523,7 @@ export default function OwnerServiceBookEntryScreen({ navigation }) {
         message: lines,
       });
     } catch (error) {
-      Alert.alert("Kunne ikke dele", error?.message || "Der skete en fejl ved deling.");
+      DinghyAlert.show("Kunne ikke dele", error?.message || "Der skete en fejl ved deling.", { type: "info" });
     }
   }, [amount, components, dt, entry, recommendation, sourceMeta.label]);
 

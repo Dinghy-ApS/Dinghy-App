@@ -21,7 +21,7 @@ export default function OnboardingHelpScreen({ navigation, route }) {
     try {
       if (!url) throw new Error("Mangler link.");
 
-      // Brug in-app browser for en mere “app” følelse
+      // Brug in-app browser for en mere "app" følelse
       const res = await WebBrowser.openBrowserAsync(url, {
         presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
         controlsColor: "#0A84FF",

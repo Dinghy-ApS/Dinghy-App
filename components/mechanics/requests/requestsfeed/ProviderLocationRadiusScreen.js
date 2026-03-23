@@ -257,7 +257,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
       setAddressSuggestions([]);
       setAddressSuggestError("");
 
-      // ryd params så næste ændring ikke “overses”
+      // ryd params så næste ændring ikke "overses"
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
   }, [pickedTs, pickedLocation, navigation]);
