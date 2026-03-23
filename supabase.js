@@ -32,10 +32,7 @@ async function syncRealtimeAuth() {
   }
 }
 
-// initial
-syncRealtimeAuth();
-
-// on auth changes
+// on auth changes (also handles initial session sync)
 supabase.auth.onAuthStateChange((_event, session) => {
   const token = session?.access_token ?? null;
   try {

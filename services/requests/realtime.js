@@ -6,17 +6,25 @@ import { getOpenRequests, getRequestsByOwner } from "./crud";
 import { getBids } from "./bids";
 import { getProviderPublicSummary } from "../providers/publicSummary";
 
+function debounce(fn, ms = 150) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), ms);
+  };
+}
+
 export function listenOpenServiceRequests(callback, errorCallback) {
   let active = true;
 
-  const fetchOnce = async () => {
+  const fetchOnce = debounce(async () => {
     try {
       const list = await getOpenRequests(300);
       if (active) callback?.(list);
     } catch (e) {
       if (active) errorCallback?.(e);
     }
-  };
+  });
 
   fetchOnce();
 
@@ -40,14 +48,14 @@ export function listenOwnerRequests(ownerId, callback, errorCallback) {
 
   let active = true;
 
-  const fetchOnce = async () => {
+  const fetchOnce = debounce(async () => {
     try {
       const list = await getRequestsByOwner(ownerId);
       if (active) callback?.(list);
     } catch (e) {
       if (active) errorCallback?.(e);
     }
-  };
+  });
 
   fetchOnce();
 
@@ -102,7 +110,7 @@ export function listenOwnerRequestsByStatus(ownerId, statuses, callback, errorCa
 export function listenOpenServiceRequestsForProvider(providerId, callback, errorCallback) {
   let active = true;
 
-  const fetchOnce = async () => {
+  const fetchOnce = debounce(async () => {
     try {
       const all = await getOpenRequests(300);
       const filtered = providerId ? all.filter((r) => r.owner_id !== providerId) : all;
@@ -110,7 +118,7 @@ export function listenOpenServiceRequestsForProvider(providerId, callback, error
     } catch (e) {
       if (active) errorCallback?.(e);
     }
-  };
+  });
 
   fetchOnce();
 
@@ -133,14 +141,14 @@ export function listenBids(jobId, callback, errorCallback) {
   if (!jobId) return () => {};
   let active = true;
 
-  const fetchOnce = async () => {
+  const fetchOnce = debounce(async () => {
     try {
       const list = await getBids(jobId);
       if (active) callback?.(list);
     } catch (e) {
       if (active) errorCallback?.(e);
     }
-  };
+  });
 
   fetchOnce();
 
@@ -167,7 +175,7 @@ export function listenBidsCount(jobId, callback, errorCallback) {
   if (!jobId) return () => {};
   let active = true;
 
-  const fetchOnce = async () => {
+  const fetchOnce = debounce(async () => {
     try {
       const list = await getBids(jobId);
       if (active) callback?.(safeArray(list).length);
@@ -175,7 +183,7 @@ export function listenBidsCount(jobId, callback, errorCallback) {
       if (active) callback?.(0);
       errorCallback?.(e);
     }
-  };
+  });
 
   fetchOnce();
 
