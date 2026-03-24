@@ -19,7 +19,7 @@ module.exports = {
 
   ios: {
     bundleIdentifier: "dk.dinghy.app",
-    buildNumber: "1.0.8",
+    buildNumber: "1.0.1",
     supportsTablet: true,
     usesAppleSignIn: true,
     infoPlist: {
