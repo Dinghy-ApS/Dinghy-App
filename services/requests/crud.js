@@ -22,28 +22,18 @@ export async function addRequest(ownerId, boatId, data) {
   throwIfError(error, "Kunne ikke oprette opgaven");
 
   // Best-effort: notifikation til mekanikere som matcher radius + service-type.
+  // Fire-and-forget — blokerer ikke brugeren.
   if (row?.id) {
-    try {
-      const { data: notifyData, error: notifyErr } = await supabase.functions.invoke(
-        "notify-providers-job-match",
-        {
-          body: { job_id: row.id },
+    supabase.functions
+      .invoke("notify-providers-job-match", { body: { job_id: row.id } })
+      .then(({ error: notifyErr }) => {
+        if (notifyErr) {
+          console.warn("[addRequest] notify-providers-job-match fejl:", notifyErr.message || notifyErr, { ownerId, requestId: row.id });
         }
-      );
-      if (notifyErr) {
-        console.warn("[addRequest] notify-providers-job-match fejl:", notifyErr.message || notifyErr, {
-          ownerId,
-          requestId: row.id,
-        });
-      } else {
-        console.log("[addRequest] notify-providers-job-match ok:", notifyData);
-      }
-    } catch (e) {
-      console.warn("[addRequest] notify-providers-job-match exception:", e?.message || e, {
-        ownerId,
-        requestId: row.id,
+      })
+      .catch((e) => {
+        console.warn("[addRequest] notify-providers-job-match exception:", e?.message || e, { ownerId, requestId: row.id });
       });
-    }
   }
 
   return row?.id;
