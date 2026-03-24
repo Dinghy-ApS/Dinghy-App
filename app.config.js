@@ -18,7 +18,7 @@ module.exports = {
   assetBundlePatterns: ["**/*"],
 
   ios: {
-    bundleIdentifier: "com.gustavdegn.harborhub",
+    bundleIdentifier: "dk.dinghy.app",
     buildNumber: "1.0.8",
     supportsTablet: true,
     usesAppleSignIn: true,
@@ -31,7 +31,7 @@ module.exports = {
   },
 
   android: {
-    package: "com.gustavdegn.harborhub",
+    package: "dk.dinghy.app",
     versionCode: 1,
     config: {
       googleMaps: {
