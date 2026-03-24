@@ -3,9 +3,9 @@ require("dotenv").config();
 
 module.exports = {
   name: "Dinghy",
-  slug: "harborhub",
+  slug: "dinghy",
   scheme: "harborhub",
-  owner: "harborhub",
+  owner: "dinghy-aps",
   version: "1.0.0",
   orientation: "portrait",
   userInterfaceStyle: "light",
@@ -100,7 +100,7 @@ module.exports = {
     AUTH_WEB_BASE: "https://www.dinghy.dk",
 
     eas: {
-      projectId: "79b76a7f-7967-4be5-9620-25cdbca013c4",
+      projectId: "34750e06-4f99-4623-a5ed-c7743b954ece",
     },
   },
 };
