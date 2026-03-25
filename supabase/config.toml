@@ -82,3 +82,8 @@ entrypoint = "./functions/auth-provider-confirm-email/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/connect-account-status/index.ts"
+
+[functions.suggest-service-tasks]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/suggest-service-tasks/index.ts"
