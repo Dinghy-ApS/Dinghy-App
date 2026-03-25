@@ -5,6 +5,7 @@ import DinghyAlert from "../../../../services/DinghyAlert";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../../supabase";
+import { friendlyError } from "../../../../utils/errorMessages";
 import { compressImage, compressVideo } from "../../../../services/media/compress";
 import {
   getJobDetail,
@@ -167,7 +168,7 @@ export function FinishJobProvider({ jobId, children }) {
       setJobRaw(sr || null);
     } catch (e) {
       console.error("FinishJob load error:", e);
-      DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente opgaven.", { type: "danger" });
+      DinghyAlert.show("Fejl", friendlyError(e, "Kunne ikke hente opgaven — prøv igen."), { type: "danger" });
       setJobRaw(null);
     } finally {
       setLoading(false);
@@ -429,6 +430,9 @@ export function FinishJobProvider({ jobId, children }) {
     if (!jobId) throw new Error("Mangler jobId");
     if (!uid) throw new Error("Ikke logget ind – log ind igen og prøv.");
 
+    const boatId = jobRaw?.boat_id ?? jobRaw?.boat?.id ?? (Array.isArray(jobRaw?.boats) ? jobRaw.boats[0]?.id : jobRaw?.boats?.id) ?? null;
+    if (!boatId) throw new Error("Opgaven har ingen båd tilknyttet. Kontakt support.");
+
     if (!allDone) {
       throw new Error("Udfyld note, tilføj materialer og tilføj dokumentation før du kan afslutte.");
     }
@@ -455,7 +459,7 @@ export function FinishJobProvider({ jobId, children }) {
 
       if (error) {
         console.error("finish rpc error:", error);
-        throw new Error(error.message || "Kunne ikke afslutte jobbet.");
+        throw new Error(friendlyError(error, "Kunne ikke afslutte jobbet — prøv igen eller kontakt support."));
       }
 
       // Best-effort notifikation til owner: opgaven er afsluttet/dokumenteret.

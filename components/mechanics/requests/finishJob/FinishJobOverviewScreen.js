@@ -2,6 +2,7 @@
 import React, { useMemo } from "react";
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from "react-native";
 import DinghyAlert from "../../../../services/DinghyAlert";
+import { friendlyError } from "../../../../utils/errorMessages";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -91,15 +92,13 @@ export default function FinishJobOverviewScreen() {
     try {
       const result = await submit();
       DinghyAlert.show(
-        "Afsluttet",
-        result?.serviceBookFinalizeOk === false
-          ? "Opgaven er afsluttet, men den ekstra servicebogsmetadata blev ikke gemt helt endnu."
-          : "Dokumentationen er gemt i servicebogen.",
+        "Opgave afsluttet",
+        "Godt arbejde! Bådejeren bliver nu bedt om at gennemføre betalingen.",
         { type: "success", onPress: () => rootNav?.goBack?.() }
       );
       return result?.entryId || null;
     } catch (e) {
-      DinghyAlert.show("Mangler noget", e?.message || "Udfyld alle trin før du afslutter.", { type: "danger" });
+      DinghyAlert.show("Noget gik galt", friendlyError(e, "Udfyld alle trin før du afslutter."), { type: "danger" });
     }
   };
 
