@@ -151,10 +151,10 @@ export default function ProviderPayoutsScreen({ navigation }) {
 
   const openPayout = useCallback((p) => {
     const st = normalizePaymentStatus(p?.status);
-    const date = p?.created_at ? new Date(p.created_at).toLocaleString("da-DK") : "—";
+    const date = p?.created_at ? new Date(p.created_at).toLocaleDateString("da-DK") : "—";
     DinghyAlert.show(
       "Udbetalingsdetaljer",
-      `Status: ${statusText(st)}\nDato: ${date}\n\nBeløb (netto): ${DKK(Number(p?.netAmountDKK) || 0)}\nBeløb (brutto): ${DKK(Number(p?.amountDKK) || 0)}\nGebyr: ${DKK(Number(p?.feeDKK) || 0)}`,
+      `Status: ${statusText(st)}\nDato: ${date}\n\nUdbetalt: ${DKK(Number(p?.netAmountDKK) || 0)}`,
       { type: "info" }
     );
   }, []);
@@ -201,19 +201,7 @@ export default function ProviderPayoutsScreen({ navigation }) {
         <View style={styles.kpiCard}>
           <Feather name="arrow-down-circle" size={18} color={COLORS.accent} />
           <Text style={styles.kpiValue}>{DKK(totals.net)}</Text>
-          <Text style={styles.kpiLabel}>Udbetalt (netto)</Text>
-        </View>
-
-        <View style={styles.kpiCard}>
-          <Feather name="credit-card" size={18} color={COLORS.accent} />
-          <Text style={styles.kpiValue}>{DKK(totals.gross)}</Text>
-          <Text style={styles.kpiLabel}>Betalt (brutto)</Text>
-        </View>
-
-        <View style={styles.kpiCard}>
-          <Feather name="percent" size={18} color={COLORS.accent} />
-          <Text style={styles.kpiValue}>{DKK(totals.fee)}</Text>
-          <Text style={styles.kpiLabel}>Gebyr</Text>
+          <Text style={styles.kpiLabel}>Udbetalt</Text>
         </View>
 
         <View style={styles.kpiCard}>

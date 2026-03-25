@@ -60,14 +60,6 @@ function normalizePaymentStatus(raw) {
   return s || "unknown";
 }
 
-function pickGrossPrice(job) {
-  const cands = [job?.accepted_price, job?.acceptedPrice, job?.price, job?.budget];
-  for (const v of cands) {
-    const n = Number(v);
-    if (Number.isFinite(n) && n > 0) return n;
-  }
-  return null;
-}
 
 function initialsFrom(s = "") {
   const parts = String(s).trim().split(/\s+/).filter(Boolean);
@@ -302,10 +294,9 @@ export default function ProviderProfileScreen({ navigation }) {
   }, [uid, resumeTick, showToast]);
 
   /* KPI’er */
-  const { activeCount, completedCount, grossRevenue } = useMemo(() => {
+  const { activeCount, completedCount } = useMemo(() => {
     const act = [];
     const done = [];
-    let sumGross = 0;
 
     for (const j of jobs || []) {
       const s = String(j.status || "").toLowerCase();
@@ -313,20 +304,20 @@ export default function ProviderProfileScreen({ navigation }) {
 
       if (isDone) {
         done.push(j);
-        const p = pickGrossPrice(j);
-        if (p != null) sumGross += p;
       } else {
         act.push(j);
       }
     }
 
-    return { activeCount: act.length, completedCount: done.length, grossRevenue: sumGross };
+    return { activeCount: act.length, completedCount: done.length };
   }, [jobs]);
 
-  const payoutsTotalNet = useMemo(() => {
-    return (payouts || [])
-      .filter((p) => normalizePaymentStatus(p?.status) === "succeeded")
-      .reduce((acc, p) => acc + (Number(p?.netAmountDKK) || 0), 0);
+  const { payoutsTotalNet, payoutsCount } = useMemo(() => {
+    const succeeded = (payouts || []).filter((p) => normalizePaymentStatus(p?.status) === "succeeded");
+    return {
+      payoutsTotalNet: succeeded.reduce((acc, p) => acc + (Number(p?.netAmountDKK) || 0), 0),
+      payoutsCount: succeeded.length,
+    };
   }, [payouts]);
 
   const { avgRating, reviewCount } = useMemo(() => {
@@ -588,15 +579,15 @@ export default function ProviderProfileScreen({ navigation }) {
         </View>
 
         <View style={styles.kpiCard}>
-          <Feather name="credit-card" size={18} color={COLORS.accent} />
-          <Text style={styles.kpiValue}>{DKK(grossRevenue)}</Text>
-          <Text style={styles.kpiLabel}>Omsætning (aftalt)</Text>
+          <Feather name="arrow-down-circle" size={18} color={COLORS.accent} />
+          <Text style={styles.kpiValue}>{DKK(payoutsTotalNet)}</Text>
+          <Text style={styles.kpiLabel}>Udbetalt</Text>
         </View>
 
         <View style={styles.kpiCard}>
-          <Feather name="arrow-down-circle" size={18} color={COLORS.accent} />
-          <Text style={styles.kpiValue}>{DKK(payoutsTotalNet)}</Text>
-          <Text style={styles.kpiLabel}>Udbetalt (netto)</Text>
+          <Feather name="hash" size={18} color={COLORS.accent} />
+          <Text style={styles.kpiValue}>{payoutsCount}</Text>
+          <Text style={styles.kpiLabel}>Udbetalinger</Text>
         </View>
       </View>
 
