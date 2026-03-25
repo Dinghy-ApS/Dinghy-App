@@ -2,16 +2,16 @@
 import { StyleSheet } from "react-native";
 
 export const C = {
-  bg:          "#EEF2F7",   // lys blå-grå baggrund
-  paper:       "#FAFAF7",   // varm kvitterings-papir
-  primary:     "#0A84FF",   // Dinghy blå (bruges til printer OG knap)
+  bg:          "#EEF2F7",
+  paper:       "#FAFAF7",
+  primary:     "#0A84FF",
   primaryDark: "#0060CF",
   text:        "#0F1F2A",
   sub:         "#374151",
   muted:       "#6B7280",
   mutedLight:  "#94A3B8",
   border:      "#E2E8F0",
-  hole:        "#EEF2F7",   // samme som bg → huleffekt
+  hole:        "#EEF2F7",
   led:         "#34D399",
   errorBg:     "#FEF2F2",
   errorBorder: "#FCA5A5",
@@ -25,90 +25,34 @@ export default StyleSheet.create({
     flex: 1,
     backgroundColor: C.bg,
   },
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 48,
-    alignItems: "stretch",
-  },
-  center: {
+  loadingWrap: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: C.bg,
-    gap: 4,
+    gap: 12,
+  },
+  scrollArea: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 8,
   },
   centerText: {
     color: C.mutedLight,
-    fontSize: 13,
-    marginTop: 2,
+    fontSize: 14,
   },
 
-  // ─── Printer-maskine ───────────────────────────────────────
-  printerBody: {
-    backgroundColor: C.primary,
-    borderRadius: 14,
-    paddingTop: 14,
-    paddingHorizontal: 18,
-    paddingBottom: 0,
-    shadowColor: C.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    elevation: 8,
-    zIndex: 2,
-  },
-  printerBodyLoader: {
-    width: 240,
-    backgroundColor: C.primary,
-    borderRadius: 14,
-    paddingTop: 14,
-    paddingHorizontal: 18,
-    paddingBottom: 0,
-    shadowColor: C.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 7,
-  },
-  printerTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 14,
-  },
-  printerBrandText: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#64748B",
-    letterSpacing: 3,
-  },
-  printerLed: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: C.led,
-    shadowColor: C.led,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 5,
-  },
-  printerSlot: {
-    height: 7,
-    backgroundColor: "rgba(0,0,0,0.25)",
-    borderTopLeftRadius: 3,
-    borderTopRightRadius: 3,
-    marginHorizontal: -18,
-  },
-
-  // ─── Kvittering clip (maxHeight animation) ─────────────────
+  // ─── Kvittering clip ───────────────────────────────────────
   receiptClip: {
     overflow: "hidden",
+    borderRadius: 4,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    elevation: 5,
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    elevation: 6,
   },
 
   // ─── Kvitterings-papir ─────────────────────────────────────
@@ -134,31 +78,28 @@ export default StyleSheet.create({
   // ─── Kvitterings-header ────────────────────────────────────
   receiptHeader: {
     alignItems: "center",
-    paddingTop: 24,
-    paddingBottom: 20,
+    paddingTop: 16,
+    paddingBottom: 12,
     paddingHorizontal: 24,
-    gap: 3,
-  },
-  receiptLogoRow: {
-    marginBottom: 8,
+    gap: 2,
   },
   receiptBrand: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "900",
     color: C.text,
     letterSpacing: 4,
   },
   receiptType: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: "700",
     color: C.mutedLight,
     letterSpacing: 2.5,
-    marginTop: 2,
+    marginTop: 1,
   },
   receiptDate: {
-    fontSize: 13,
+    fontSize: 12,
     color: C.muted,
-    marginTop: 6,
+    marginTop: 4,
   },
 
   // ─── Dashed separator ──────────────────────────────────────
@@ -173,17 +114,17 @@ export default StyleSheet.create({
   // ─── Sektioner ─────────────────────────────────────────────
   receiptSection: {
     paddingHorizontal: 24,
-    paddingVertical: 16,
+    paddingVertical: 10,
   },
   receiptSectionLabel: {
     fontSize: 9,
     fontWeight: "700",
     color: C.mutedLight,
     letterSpacing: 2,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   receiptJobTitle: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: "700",
     color: C.text,
   },
@@ -236,10 +177,10 @@ export default StyleSheet.create({
   // ─── Footer ────────────────────────────────────────────────
   receiptFooter: {
     alignItems: "center",
-    paddingTop: 14,
-    paddingBottom: 18,
+    paddingTop: 8,
+    paddingBottom: 10,
     paddingHorizontal: 24,
-    gap: 6,
+    gap: 4,
   },
   receiptFooterRow: {
     flexDirection: "row",
@@ -270,36 +211,40 @@ export default StyleSheet.create({
   errorTitle: { color: C.errorText, fontWeight: "700", marginBottom: 4 },
   errorText:  { color: C.errorText, fontSize: 14 },
 
-  // ─── Betalingsknap ─────────────────────────────────────────
-  btnWrap: {
-    marginTop: 20,
+  // ─── Betalingsknap (fast bund) ─────────────────────────────
+  btnFooter: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    backgroundColor: C.bg,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
   },
   payBtn: {
     backgroundColor: C.primary,
-    paddingVertical: 20,
-    borderRadius: 18,
+    paddingVertical: 14,
+    borderRadius: 14,
     alignItems: "center",
     shadowColor: C.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    elevation: 7,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6,
   },
   payBtnText: {
     color: "#fff",
-    fontWeight: "900",
-    fontSize: 18,
+    fontWeight: "800",
+    fontSize: 17,
     letterSpacing: 0.2,
   },
   payBtnSub: {
     color: "rgba(255,255,255,0.65)",
     fontSize: 12,
-    marginTop: 4,
+    marginTop: 3,
   },
   retryBtn: {
     backgroundColor: C.primary,
-    paddingVertical: 18,
-    borderRadius: 18,
+    paddingVertical: 14,
+    borderRadius: 14,
     alignItems: "center",
   },
   retryBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
