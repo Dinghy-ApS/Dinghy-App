@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   View,
   Text,
@@ -191,37 +192,23 @@ function getLocationLabel(job) {
 
 export default function OwnerJobsScreen() {
   const navigation = useNavigation();
+  const queryClient = useQueryClient();
 
   const [ownerId, setOwnerId] = useState(null);
-  const [rows, setRows] = useState(null);
-
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState("open"); // "open" | "active"
 
   const unsubRef = useRef(null);
 
-  // ✅ fælles loader (kan bruges fra realtime + focus + pull-to-refresh)
-  const reload = useCallback(
-    async ({ silent = false } = {}) => {
-      if (!ownerId) {
-        setRows([]);
-        return;
-      }
-
-      if (!silent) setRows(null);
-
-      try {
-        const list = await getRequestsByOwner(ownerId).catch(() => []);
-        const arr = Array.isArray(list) ? list : [];
-        const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
-        setRows(cleaned);
-      } catch (e) {
-        // behold eksisterende rows hvis vi allerede har noget
-        setRows((prev) => (Array.isArray(prev) ? prev : []));
-      }
-    },
-    [ownerId]
-  );
+  // useQuery henter og cacher opgaver — staleTime på 5 min reducerer unødvendige kald
+  const { data: rows, isPending, refetch } = useQuery({
+    queryKey: ["ownerRequests", ownerId],
+    queryFn: () => getRequestsByOwner(ownerId),
+    enabled: !!ownerId,
+    staleTime: 5 * 60 * 1000,
+    select: (list) =>
+      (Array.isArray(list) ? list : []).filter((r) => normalizeStatus(r?.status) !== "deleted"),
+  });
 
   // 1) load ownerId (+ mere robust via session + auth change)
   useEffect(() => {
@@ -252,31 +239,28 @@ export default function OwnerJobsScreen() {
     };
   }, []);
 
-  // 2) realtime listener (+ seed fetch)
+  // 2) realtime listener — opdaterer query-cachen direkte i stedet for lokal state
   useEffect(() => {
-    // stop gammel listener hvis ownerId bliver null
     if (!ownerId) {
       unsubRef.current?.();
       unsubRef.current = null;
-      setRows([]);
       return;
     }
-
-    // seed fetch med det samme (så du ikke kun er afhængig af realtime)
-    reload({ silent: false });
 
     unsubRef.current?.();
     unsubRef.current = listenOwnerRequestsSafe(
       ownerId,
       (list) => {
-        const arr = Array.isArray(list) ? list : [];
-        const cleaned = arr.filter((r) => normalizeStatus(r?.status) !== "deleted");
-        setRows(cleaned);
+        const cleaned = (Array.isArray(list) ? list : []).filter(
+          (r) => normalizeStatus(r?.status) !== "deleted"
+        );
+        // Skriv direkte til query-cachen så useQuery-konsumenter opdateres reaktivt
+        queryClient.setQueryData(["ownerRequests", ownerId], cleaned);
       },
       (e) => {
-        // ✅ vigtig: ikke setRows([]) ved realtime fejl
+        // ✅ vigtig: ikke ryd data ved realtime fejl — refetch i stedet
         console.warn("[OwnerJobs realtime]", e?.message || e);
-        reload({ silent: true });
+        refetch();
       }
     );
 
@@ -284,24 +268,24 @@ export default function OwnerJobsScreen() {
       unsubRef.current?.();
       unsubRef.current = null;
     };
-  }, [ownerId, reload]);
+  }, [ownerId, queryClient, refetch]);
 
-  // ✅ 3) refresh hver gang skærmen får fokus (særligt efter “opret opgave”)
+  // ✅ 3) refresh hver gang skærmen får fokus (særligt efter "opret opgave")
   useFocusEffect(
     useCallback(() => {
-      reload({ silent: true });
-    }, [reload])
+      if (ownerId) refetch();
+    }, [ownerId, refetch])
   );
 
   // 4) manual refresh (pull)
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await reload({ silent: true });
+      await refetch();
     } finally {
       setTimeout(() => setRefreshing(false), 250);
     }
-  }, [reload]);
+  }, [refetch]);
 
   // 5) sort + filter (fjern reviewed + deleted)
   const sorted = useMemo(() => {
@@ -433,7 +417,7 @@ export default function OwnerJobsScreen() {
   );
 
   // ---------- Loading ----------
-  if (rows === null) {
+  if (isPending) {
     return (
       <View style={styles.loader}>
         <ActivityIndicator />

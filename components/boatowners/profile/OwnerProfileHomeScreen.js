@@ -1,5 +1,6 @@
 // components/boatowners/profile/OwnerProfileHomeScreen.js
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   View,
   Text,
@@ -13,13 +14,12 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
-import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../supabase";
 import DinghyAlert from "../../../services/DinghyAlert";
 import { listenBoats } from "../../../services/boatsService";
-import { listenOwnerRequestsSafe } from "../../../services/requestsService";
+import { listenOwnerRequestsSafe, getRequestsByOwner } from "../../../services/requestsService";
 import { uploadAvatar, saveAvatarToUserMetadata } from "../../../services/profile/avatarService";
 import styles, { COLORS } from "../../../styles/boatowners/profile/ownerProfileHomeStyles";
 import MenuRow from "../../shared/profile/MenuRow";
@@ -100,30 +100,24 @@ async function resolveAvatarFromUser(u) {
 }
 
 export default function OwnerProfileHomeScreen({ navigation }) {
+  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
 
   const [uploading, setUploading] = useState(false);
   const [user, setUser] = useState(null);
   const uid = user?.id || null;
-
   const [photoURL, setPhotoURL] = useState(null);
 
-  const [boatsCount, setBoatsCount] = useState(0);
-  const [requests, setRequests] = useState([]);
-  const [loadingStats, setLoadingStats] = useState(true);
-
+  // User og avatar — beholdes som state da user_metadata bruges til avatar-logik
   useEffect(() => {
     let alive = true;
-
     (async () => {
       try {
         const { data, error } = await supabase.auth.getUser();
         if (error) throw error;
-
         const u = data?.user || null;
         if (!alive) return;
-
         setUser(u);
         const resolved = await resolveAvatarFromUser(u);
         if (!alive) return;
@@ -134,51 +128,54 @@ export default function OwnerProfileHomeScreen({ navigation }) {
         setPhotoURL(null);
       }
     })();
-
-    return () => {
-      alive = false;
-    };
+    return () => { alive = false; };
   }, []);
 
-  useEffect(() => {
-    if (!uid) {
-      setRequests([]);
-      setLoadingStats(false);
-      return;
-    }
+  // Requests — delt cache med OwnerJobsScreen (ingen ekstra DB-kald ved navigation)
+  const { data: requests = [], isPending: isPendingRequests } = useQuery({
+    queryKey: ["ownerRequests", uid],
+    queryFn: () => getRequestsByOwner(uid),
+    enabled: !!uid,
+    staleTime: 5 * 60 * 1000,
+  });
 
-    setLoadingStats(true);
+  // Både — delt cache med OwnerBoatsScreen
+  const { data: boats = [], isPending: isPendingBoats } = useQuery({
+    queryKey: ["ownerBoats", uid],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("boats")
+        .select("id, name, type, model, image_path, length, year")
+        .eq("owner_id", uid)
+        .order("created_at", { ascending: false });
+      return data || [];
+    },
+    enabled: !!uid,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const boatsCount = boats.length;
+  const loadingStats = isPendingRequests || isPendingBoats;
+
+  // Realtime: opdater cachen direkte så KPI-tallene er live
+  useEffect(() => {
+    if (!uid) return;
     const unsub = listenOwnerRequestsSafe(
       uid,
-      (list) => {
-        setRequests(Array.isArray(list) ? list : []);
-        setLoadingStats(false);
-      },
-      () => setLoadingStats(false)
+      (list) => queryClient.setQueryData(["ownerRequests", uid], Array.isArray(list) ? list : []),
+      () => {}
     );
-
     return () => unsub?.();
-  }, [uid]);
+  }, [uid, queryClient]);
 
   useEffect(() => {
     if (!uid) return;
     return listenBoats(
       uid,
-      (list) => setBoatsCount(Array.isArray(list) ? list.length : 0),
-      () => setBoatsCount(0)
+      (list) => queryClient.setQueryData(["ownerBoats", uid], Array.isArray(list) ? list : []),
+      () => {}
     );
-  }, [uid]);
-
-  // Re-fetch boat count on screen focus so KPI card stays accurate
-  useFocusEffect(
-    useCallback(() => {
-      if (!uid) return;
-      (async () => {
-        const { data } = await supabase.from("boats").select("id").eq("owner_id", uid);
-        if (data) setBoatsCount(data.length);
-      })();
-    }, [uid])
-  );
+  }, [uid, queryClient]);
 
   const displayName = user?.user_metadata?.full_name || "Bådejer";
   const email = user?.email || "";

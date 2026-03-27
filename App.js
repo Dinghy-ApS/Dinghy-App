@@ -14,6 +14,10 @@ import Constants from "expo-constants";
 /* ✅ React Native Paper Provider (NØDVENDIG for PhoneNumberInput/Portal) */
 import { Provider as PaperProvider } from "react-native-paper";
 
+/* TanStack Query */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+const queryClient = new QueryClient();
+
 /* Auth */
 import {
   getSession,
@@ -185,6 +189,7 @@ function App() {
   }
 
   return (
+    <QueryClientProvider client={queryClient}>
     <PaperProvider>
       <CriiptoVerifyProvider domain={CRIIPTO_DOMAIN} clientID={CRIIPTO_CLIENT_ID}>
         <StripeProvider
@@ -645,6 +650,7 @@ function App() {
       {/* Global Dinghy-branded alert – erstatter native Alert.alert() overalt */}
       <GlobalAlertHost />
     </PaperProvider>
+    </QueryClientProvider>
   );
 }
 

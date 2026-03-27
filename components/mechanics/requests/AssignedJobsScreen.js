@@ -1,5 +1,6 @@
 // components/mechanics/requests/AssignedJobsScreen.js
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   SafeAreaView,
   View,
@@ -16,7 +17,6 @@ import JobCard from "./JobCard";
 
 import {
   DKK,
-  getCurrentUserId,
   getServiceCatalogMap,
   listAssignedJobs,
   listenAssignedJobs,
@@ -25,6 +25,7 @@ import {
   toFiniteOrNull,
   openMapsRoute,
 } from "../../../services/requestsService";
+import { supabase } from "../../../supabase";
 import ScreenLoader from "../../shared/ScreenLoader";
 
 /** Kategori labels (root id -> label) */
@@ -51,80 +52,69 @@ function rootIdFromServiceType(serviceType) {
 const ACTIVE_STATUSES = new Set(["assigned", "accepted", "booked", "in_progress"]);
 
 export default function AssignedJobsScreen({ navigation }) {
+  const queryClient = useQueryClient();
   const [uid, setUid] = useState(null);
-  const [catalogMap, setCatalogMap] = useState({});
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [jobs, setJobs] = useState([]);
 
   // ✅ Undgå dobbelt header
   useEffect(() => {
     navigation?.setOptions?.({ headerShown: false });
   }, [navigation]);
 
-  const load = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) setLoading(true);
-    try {
-      const id = await getCurrentUserId();
-      setUid(id || null);
-
-      const map = await getServiceCatalogMap();
-      setCatalogMap(map || {});
-
-      if (!id) {
-        setJobs([]);
-        return;
-      }
-
-      const rows = await listAssignedJobs(id);
-      setJobs(Array.isArray(rows) ? rows : []);
-    } catch (e) {
-      console.error("AssignedJobs load error:", e);
-      DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente mine opgaver.", { type: "danger" });
-      setJobs([]);
-    } finally {
-      if (!silent) setLoading(false);
-    }
+  // Load uid fra auth ved mount
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (alive) setUid(data?.session?.user?.id ?? null);
+    });
+    return () => { alive = false; };
   }, []);
 
-  // ✅ 1) Load første gang
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Servicekatalog — delt cache med JobsFeedScreen (staleTime 30 min)
+  const { data: catalogMap = {} } = useQuery({
+    queryKey: ["serviceCatalog"],
+    queryFn: getServiceCatalogMap,
+    staleTime: 30 * 60 * 1000,
+  });
 
-  // ✅ 2) Reload hver gang skærmen får fokus (når du kommer tilbage fra FinishJob/JobDetail)
-  const firstFocusRef = useRef(true);
-  useFocusEffect(
-    useCallback(() => {
-      const silent = !firstFocusRef.current;
-      firstFocusRef.current = false;
-      load({ silent });
-    }, [load])
-  );
+  // Tildelte jobs for denne provider
+  const { data: jobs = [], isPending: loading, refetch: refetchJobs } = useQuery({
+    queryKey: ["assignedJobs", uid],
+    queryFn: () => listAssignedJobs(uid),
+    enabled: !!uid,
+    staleTime: 5 * 60 * 1000,
+  });
 
-  // ✅ 3) Realtime: opdater listen hvis job ændrer sig mens du står på "Mine opgaver"
+  // Realtime: skriv direkte til query-cachen ved ændringer
   useEffect(() => {
     if (!uid) return;
 
     const unsub = listenAssignedJobs?.(
       uid,
-      (nextRows) => setJobs(Array.isArray(nextRows) ? nextRows : []),
+      (nextRows) => queryClient.setQueryData(["assignedJobs", uid], Array.isArray(nextRows) ? nextRows : []),
       (err) => console.warn("AssignedJobs realtime error:", err)
     );
 
     return () => {
       if (typeof unsub === "function") unsub();
     };
-  }, [uid]);
+  }, [uid, queryClient]);
+
+  // Refresh når skærmen får fokus (efter FinishJob/JobDetail)
+  useFocusEffect(
+    useCallback(() => {
+      if (uid) refetchJobs();
+    }, [uid, refetchJobs])
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await load({ silent: true });
+      await refetchJobs();
     } finally {
       setRefreshing(false);
     }
-  }, [load]);
+  }, [refetchJobs]);
 
   // Normalize -> tile items
   const items = useMemo(() => {

@@ -1,5 +1,6 @@
 // components/boatowners/profile/OwnerBoatsScreen.js
 import React, { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { View, Text, FlatList, Pressable, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
@@ -19,63 +20,50 @@ function typeLabel(t) {
 }
 
 export default function OwnerBoatsScreen({ navigation }) {
+  const queryClient = useQueryClient();
   const [uid, setUid] = useState(null);
-
-  const [loading, setLoading] = useState(true);
-  const [boats, setBoats] = useState([]);
   const [deletingId, setDeletingId] = useState(null);
   const { alertProps, showConfirm, showAlert } = useAppAlert();
 
+  // Load uid fra auth
   useEffect(() => {
     let alive = true;
-    (async () => {
-      try {
-        const { data, error } = await supabase.auth.getUser();
-        if (error) throw error;
-        if (!alive) return;
-        setUid(data?.user?.id || null);
-      } catch {
-        if (!alive) return;
-        setUid(null);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+    supabase.auth.getUser().then(({ data }) => {
+      if (alive) setUid(data?.user?.id || null);
+    });
+    return () => { alive = false; };
   }, []);
 
+  // Henter bådlisten — delt cache med OwnerProfileHomeScreen
+  const { data: boats = [], isPending: loading, refetch: refetchBoats } = useQuery({
+    queryKey: ["ownerBoats", uid],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("boats")
+        .select("id, name, type, model, image_path, length, year")
+        .eq("owner_id", uid)
+        .order("created_at", { ascending: false });
+      return data || [];
+    },
+    enabled: !!uid,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Realtime: skriv direkte til query-cachen ved boat-ændringer
   useEffect(() => {
-    if (!uid) {
-      setBoats([]);
-      setLoading(false);
-      return;
-    }
+    if (!uid) return;
     return listenBoats(
       uid,
-      (list) => {
-        setBoats(Array.isArray(list) ? list : []);
-        setLoading(false);
-      },
-      (err) => {
-        console.warn("[OwnerBoats] realtime error:", err?.message || err);
-        setLoading(false);
-      }
+      (list) => queryClient.setQueryData(["ownerBoats", uid], Array.isArray(list) ? list : []),
+      (err) => console.warn("[OwnerBoats] realtime error:", err?.message || err)
     );
-  }, [uid]);
+  }, [uid, queryClient]);
 
-  // Re-fetch on screen focus so list stays fresh after create/edit/delete
+  // Refresh ved fokus — holder listen frisk efter create/edit i OwnerBoatForm
   useFocusEffect(
     useCallback(() => {
-      if (!uid) return;
-      (async () => {
-        const { data } = await supabase
-          .from("boats")
-          .select("id, name, type, model, image_path, length, year")
-          .eq("owner_id", uid)
-          .order("created_at", { ascending: false });
-        if (data) setBoats(data);
-      })();
-    }, [uid])
+      if (uid) refetchBoats();
+    }, [uid, refetchBoats])
   );
 
   const onAdd = () => navigation.navigate("OwnerBoatForm", { boatId: null });

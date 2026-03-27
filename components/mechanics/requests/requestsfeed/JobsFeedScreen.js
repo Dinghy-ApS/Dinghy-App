@@ -29,7 +29,6 @@ import RequestImage from "../../../shared/requests/RequestImage";
 
 import {
   DKK,
-  getCurrentUserId,
   getServiceCatalogMap,
   isDeadlineExpired,
   listOpenJobs,
@@ -40,6 +39,7 @@ import {
 // moneyOrNull bruges til accepted_price check
 
 import { getProviderProfile } from "../../../../services/providersService";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { connectCreateAccount, connectGetAccountLink, connectGetAccountStatus } from "../../../../services/stripeConnectService";
 import * as WebBrowser from "expo-web-browser";
 import ScreenLoader from "../../../shared/ScreenLoader";
@@ -199,188 +199,106 @@ export default function JobsFeedScreen({ navigation }) {
   const lastMarkerPressTsRef = useRef(0);
   const bannerAnim = useRef(new Animated.Value(0)).current;
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
 
   const [uid, setUid] = useState(null);
   const [tab, setTab] = useState("list"); // "list" | "map"
-
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-
-  const [jobs, setJobs] = useState([]);
-  const [catalogMap, setCatalogMap] = useState({});
-
-  const [provider, setProvider] = useState({
-    km: null,
-    geo: null,
-    services: null,
-    chargesEnabled: null,
-  });
   const [stripeLoading, setStripeLoading] = useState(false);
-
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedMapJobId, setSelectedMapJobId] = useState(null);
 
-  // realtime debounce
-  const rtTimerRef = useRef(null);
-  const providerTimerRef = useRef(null);
-
-  const refreshOpenJobs = useCallback(
-    async ({ silent = true } = {}) => {
-      try {
-        const rows = await listOpenJobs();
-        const cleaned = uid ? (rows || []).filter((r) => String(r.owner_id) !== String(uid)) : rows;
-        setJobs(Array.isArray(cleaned) ? cleaned : []);
-      } catch (e) {
-        if (!silent) DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente opgaver.", { type: "danger" });
-        setJobs([]);
-      }
-    },
-    [uid]
-  );
-
-  const refreshProviderProfile = useCallback(async (id) => {
-    if (!id) {
-      setProvider({ km: null, geo: null, services: null });
-      return;
-    }
-
-    try {
-      const p = await getProviderProfile(id);
-
-      const kmRaw =
-        p?.willing_to_travel_km ??
-        p?.willingToTravelKm ??
-        p?.willing_to_travel ??
-        null;
-
-      const km = Number.isFinite(Number(kmRaw)) ? Number(kmRaw) : null;
-
-      const geo =
-        p?.geo && typeof p.geo === "object" && p.geo.lat != null && p.geo.lng != null
-          ? p.geo
-          : null;
-
-      const services = Array.isArray(p?.services) ? p.services.map(String) : null;
-
-      const chargesEnabled = p?.charges_enabled ?? p?.chargesEnabled ?? null;
-
-      setProvider((prev) => ({
-        km: km ?? prev?.km ?? null,
-        geo: geo ?? prev?.geo ?? null,
-        services: services ?? prev?.services ?? null,
-        chargesEnabled: chargesEnabled ?? prev?.chargesEnabled ?? null,
-      }));
-    } catch {
-      // behold sidste kendte provider-data ved midlertidige fetch-fejl
-    }
+  // Load uid fra auth ved mount
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (alive) setUid(data?.session?.user?.id ?? null);
+    });
+    return () => { alive = false; };
   }, []);
 
-  const scheduleRealtimeRefresh = useCallback(() => {
-    if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
-    rtTimerRef.current = setTimeout(() => {
-      refreshOpenJobs({ silent: true });
-    }, 350);
-  }, [refreshOpenJobs]);
+  // Henter alle ledige opgaver — delt cache med staleTime 5 min
+  const { data: rawJobs, isPending: isPendingJobs, refetch: refetchJobs } = useQuery({
+    queryKey: ["openJobs"],
+    queryFn: listOpenJobs,
+    staleTime: 5 * 60 * 1000,
+  });
 
-  const scheduleProviderRefresh = useCallback(
-    (id) => {
-      if (providerTimerRef.current) clearTimeout(providerTimerRef.current);
-      providerTimerRef.current = setTimeout(() => {
-        refreshProviderProfile(id);
-      }, 250);
+  // Servicekatalog ændres sjældent — cache i 30 min
+  const { data: catalogMap = {} } = useQuery({
+    queryKey: ["serviceCatalog"],
+    queryFn: getServiceCatalogMap,
+    staleTime: 30 * 60 * 1000,
+  });
+
+  // Providerens profil (radius, services, Stripe-status) — normaliseret via select
+  const { data: provider = { km: null, geo: null, services: null, chargesEnabled: null }, refetch: refetchProvider } = useQuery({
+    queryKey: ["providerProfile", uid],
+    queryFn: () => getProviderProfile(uid),
+    enabled: !!uid,
+    staleTime: 5 * 60 * 1000,
+    select: (p) => {
+      const kmRaw = p?.willing_to_travel_km ?? p?.willingToTravelKm ?? p?.willing_to_travel ?? null;
+      const km = Number.isFinite(Number(kmRaw)) ? Number(kmRaw) : null;
+      const geo = p?.geo && typeof p.geo === "object" && p.geo.lat != null && p.geo.lng != null ? p.geo : null;
+      const services = Array.isArray(p?.services) ? p.services.map(String) : null;
+      const chargesEnabled = p?.charges_enabled ?? p?.chargesEnabled ?? null;
+      return { km, geo, services, chargesEnabled };
     },
-    [refreshProviderProfile]
+  });
+
+  // Filtrer egne opgaver ud i hukommelsen
+  const jobs = useMemo(
+    () => uid ? (rawJobs || []).filter((r) => String(r.owner_id) !== String(uid)) : (rawJobs || []),
+    [rawJobs, uid]
   );
 
-  const load = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) setLoading(true);
+  const loading = isPendingJobs;
 
-    try {
-      const id = await getCurrentUserId();
-      setUid(id);
-
-      const map = await getServiceCatalogMap();
-      setCatalogMap(map || {});
-
-      await refreshProviderProfile(id);
-      await refreshOpenJobs({ silent: true });
-    } catch (e) {
-      console.warn("JobsFeed load error:", e?.message);
-      DinghyAlert.show("Fejl", e?.message || "Kunne ikke hente opgaver.", { type: "danger" });
-      setJobs([]);
-      setProvider({ km: null, geo: null, services: null });
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, [refreshOpenJobs, refreshProviderProfile]);
-
-  useEffect(() => {
-    load();
-    return () => {
-      if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
-      if (providerTimerRef.current) clearTimeout(providerTimerRef.current);
-    };
-  }, [load]);
-
-  // ✅ FOCUS: refresh jobs + provider (så filters slår igennem med det samme)
+  // Realtime-lyttere — invalider query-cachen direkte i stedet for at fetch manuelt
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-
-      (async () => {
-        const id = uid || (await getCurrentUserId().catch(() => null));
-        if (!alive) return;
-        if (id && !uid) setUid(id);
-
-        // refresh provider først (så filtering matcher)
-        await refreshProviderProfile(id);
-        await refreshOpenJobs({ silent: true });
-      })();
 
       const jobsChannel = supabase
         .channel(`sr_open_feed_live_${uid || "anon"}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "service_requests" }, () => {
           if (!alive) return;
-          scheduleRealtimeRefresh();
+          queryClient.invalidateQueries({ queryKey: ["openJobs"] });
         })
         .subscribe();
 
-      // ✅ lyt på providers ændringer (services/geo/km) og refresh provider
-      const providersChannel =
-        uid
-          ? supabase
-              .channel(`providers_live_${uid}`)
-              .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "providers", filter: `profile_id=eq.${uid}` },
-                () => {
-                  if (!alive) return;
-                  scheduleProviderRefresh(uid);
-                }
-              )
-              .subscribe()
-          : null;
+      const providersChannel = uid
+        ? supabase
+            .channel(`providers_live_${uid}`)
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "providers", filter: `profile_id=eq.${uid}` },
+              () => {
+                if (!alive) return;
+                queryClient.invalidateQueries({ queryKey: ["providerProfile", uid] });
+              }
+            )
+            .subscribe()
+        : null;
 
       return () => {
         alive = false;
-        if (rtTimerRef.current) clearTimeout(rtTimerRef.current);
-        if (providerTimerRef.current) clearTimeout(providerTimerRef.current);
         supabase.removeChannel(jobsChannel);
         if (providersChannel) supabase.removeChannel(providersChannel);
       };
-    }, [uid, refreshOpenJobs, refreshProviderProfile, scheduleRealtimeRefresh, scheduleProviderRefresh])
+    }, [uid, queryClient])
   );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refreshProviderProfile(uid);
-      await refreshOpenJobs({ silent: true });
+      await Promise.all([refetchJobs(), uid ? refetchProvider() : Promise.resolve()]);
     } finally {
       setRefreshing(false);
     }
-  }, [refreshOpenJobs, refreshProviderProfile, uid]);
+  }, [refetchJobs, refetchProvider, uid]);
 
   const handleStripeConnect = useCallback(async () => {
     if (stripeLoading) return;
@@ -397,18 +315,16 @@ export default function JobsFeedScreen({ navigation }) {
       // Sync Stripe status after returning
       try {
         const status = await connectGetAccountStatus();
-        const enabled = status?.charges_enabled ?? false;
-        setProvider((prev) => ({ ...prev, chargesEnabled: enabled }));
-        if (uid) await refreshProviderProfile(uid);
+        if (uid) queryClient.invalidateQueries({ queryKey: ["providerProfile", uid] });
       } catch {
-        if (uid) await refreshProviderProfile(uid);
+        if (uid) queryClient.invalidateQueries({ queryKey: ["providerProfile", uid] });
       }
     } catch (e) {
       DinghyAlert.show("Stripe", e?.message || "Kunne ikke starte Stripe-opsætning.", { type: "danger" });
     } finally {
       setStripeLoading(false);
     }
-  }, [stripeLoading, uid, refreshProviderProfile]);
+  }, [stripeLoading, uid, queryClient]);
 
   const goTab = useCallback(
     (nextTab) => {
