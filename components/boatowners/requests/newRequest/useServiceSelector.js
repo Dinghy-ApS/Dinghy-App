@@ -28,6 +28,8 @@ function flattenLeaves(nodes, acc = []) {
  *   leaves, filteredLeaves,
  *   selectedServiceIds, selectedServiceNames,
  *   suggestions, suggestionsLoading,
+ *   findLeafForSuggestion,
+ *   resetServiceSelector,
  *   onPickService, onPickSuggestion,
  * }}
  */
@@ -140,6 +142,12 @@ export default function useServiceSelector(boatId) {
     [findLeafForSuggestion, onPickService]
   );
 
+  const resetServiceSelector = useCallback(() => {
+    setServiceQuery("");
+    setServiceSearchFocused(false);
+    setSelectedServices([]);
+  }, []);
+
   return {
     catalog,
     setCatalog,
@@ -154,6 +162,8 @@ export default function useServiceSelector(boatId) {
     selectedServiceNames,
     suggestions,
     suggestionsLoading,
+    findLeafForSuggestion,
+    resetServiceSelector,
     onPickService,
     onPickSuggestion,
   };
