@@ -39,6 +39,50 @@ export async function addRequest(ownerId, boatId, data) {
   return row?.id;
 }
 
+/**
+ * Cursor-baseret side til useInfiniteQuery.
+ * pageParam = created_at-værdien for den sidste row fra forrige side (null = første side).
+ * Returnerer { data, nextCursor } hvor nextCursor er null hvis der ikke er flere sider.
+ */
+export async function getRequestsByOwnerPage(ownerId, { pageParam = null, pageSize = 20 } = {}) {
+  if (!ownerId) return { data: [], nextCursor: null };
+
+  let query = supabase
+    .from(T.serviceRequests)
+    .select("*")
+    .eq("owner_id", ownerId)
+    .order("created_at", { ascending: false })
+    .limit(pageSize);
+
+  if (pageParam) query = query.lt("created_at", pageParam);
+
+  const { data, error } = await query;
+  throwIfError(error, "Kunne ikke hente opgaver");
+
+  const rows = Array.isArray(data) ? data : [];
+
+  // Deadline-notifikation kun på første side for at undgå gentagen notifikation
+  if (!pageParam) {
+    const expiredOpenJobIds = rows
+      .filter((row) => {
+        const status = String(row?.status || "").trim().toLowerCase();
+        const isOpen = !status || ["open", "åben", "aben", "aaben"].includes(status);
+        return isOpen && isDeadlineExpired(row);
+      })
+      .map((row) => String(row?.id || "").trim())
+      .filter(Boolean);
+    if (expiredOpenJobIds.length) void notifyOwnerJobDeadlineExpired({ jobIds: expiredOpenJobIds });
+  }
+
+  const withFlags = await attachReviewFlagToRows(rows);
+  const normalized = withFlags.map(normalizeRequestRowForUI);
+
+  // Cursor er created_at på sidste row — undefined signalerer ingen flere sider
+  const nextCursor = rows.length === pageSize ? rows[rows.length - 1].created_at ?? null : null;
+
+  return { data: normalized, nextCursor };
+}
+
 export async function getRequestsByOwner(ownerId) {
   if (!ownerId) return [];
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
   View,
   Text,
@@ -15,7 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/boatowners/requests/ownerJobsStyles";
 
-import { listenOwnerRequestsSafe, getRequestsByOwner } from "../../../services/requestsService";
+import { listenOwnerRequestsSafe, getRequestsByOwnerPage } from "../../../services/requestsService";
 import OwnerJobTile from "./OwnerJobTile";
 import DinghyAlert from "../../../services/DinghyAlert";
 
@@ -200,15 +200,31 @@ export default function OwnerJobsScreen() {
 
   const unsubRef = useRef(null);
 
-  // useQuery henter og cacher opgaver — staleTime på 5 min reducerer unødvendige kald
-  const { data: rows, isPending, refetch } = useQuery({
-    queryKey: ["ownerRequests", ownerId],
-    queryFn: () => getRequestsByOwner(ownerId),
+  // Cursor-baseret infinite scroll — henter 20 ad gangen sorteret by created_at DESC
+  const {
+    data: paginatedData,
+    isPending,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    refetch,
+  } = useInfiniteQuery({
+    queryKey: ["ownerRequestsPages", ownerId],
+    queryFn: ({ pageParam }) => getRequestsByOwnerPage(ownerId, { pageParam }),
+    initialPageParam: null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: !!ownerId,
     staleTime: 5 * 60 * 1000,
-    select: (list) =>
-      (Array.isArray(list) ? list : []).filter((r) => normalizeStatus(r?.status) !== "deleted"),
   });
+
+  // Fladlæg alle sider og filtrer deleted
+  const rows = useMemo(
+    () =>
+      paginatedData?.pages
+        .flatMap((p) => p.data)
+        .filter((r) => normalizeStatus(r?.status) !== "deleted") ?? null,
+    [paginatedData]
+  );
 
   // 1) load ownerId (+ mere robust via session + auth change)
   useEffect(() => {
@@ -239,7 +255,7 @@ export default function OwnerJobsScreen() {
     };
   }, []);
 
-  // 2) realtime listener — opdaterer query-cachen direkte i stedet for lokal state
+  // 2) realtime listener — invalider alle sider ved ændring (setQueryData virker ikke på infinite query)
   useEffect(() => {
     if (!ownerId) {
       unsubRef.current?.();
@@ -250,15 +266,8 @@ export default function OwnerJobsScreen() {
     unsubRef.current?.();
     unsubRef.current = listenOwnerRequestsSafe(
       ownerId,
-      (list) => {
-        const cleaned = (Array.isArray(list) ? list : []).filter(
-          (r) => normalizeStatus(r?.status) !== "deleted"
-        );
-        // Skriv direkte til query-cachen så useQuery-konsumenter opdateres reaktivt
-        queryClient.setQueryData(["ownerRequests", ownerId], cleaned);
-      },
+      () => queryClient.invalidateQueries({ queryKey: ["ownerRequestsPages", ownerId] }),
       (e) => {
-        // ✅ vigtig: ikke ryd data ved realtime fejl — refetch i stedet
         console.warn("[OwnerJobs realtime]", e?.message || e);
         refetch();
       }
@@ -270,7 +279,7 @@ export default function OwnerJobsScreen() {
     };
   }, [ownerId, queryClient, refetch]);
 
-  // ✅ 3) refresh hver gang skærmen får fokus (særligt efter "opret opgave")
+  // ✅ 3) refresh ved fokus (særligt efter "opret opgave")
   useFocusEffect(
     useCallback(() => {
       if (ownerId) refetch();
@@ -502,6 +511,9 @@ export default function OwnerJobsScreen() {
             keyExtractor={(g) => g.key}
             contentContainerStyle={styles.groupListContent}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
+            onEndReachedThreshold={0.3}
+            ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: 16 }} /> : null}
             renderItem={({ item: group }) => (
               <View style={styles.groupSection}>
                 <View style={styles.groupHeader}>

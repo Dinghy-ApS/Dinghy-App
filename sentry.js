@@ -13,5 +13,6 @@ Sentry.init({
   enabled: !__DEV__ && !!dsn,
   environment: "production",
   integrations: [navigationIntegration],
-  tracesSampleRate: 0.2,
+  sampleRate: 1.0, // TODO: Skru ned til 0.2-0.5 når app er stabil i produktion
+  tracesSampleRate: 1.0, // TODO: Skru ned til 0.2-0.5 når app er stabil i produktion
 });
