@@ -1,6 +1,5 @@
 // components/boatowners/requests/NewRequestScreen.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
 import {
   ScrollView,
   View,
@@ -11,22 +10,22 @@ import {
   Platform,
   Image,
   KeyboardAvoidingView,
-  ActionSheetIOS,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import Slider from "@react-native-community/slider";
-import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
 
 import { supabase } from "../../../supabase";
-import { getBoats } from "../../../services/boatsService";
 import { addRequest } from "../../../services/requestsService";
-import { getAvailableServices } from "../../../services/providersService";
 import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 
 import styles, { colors } from "../../../styles/boatowners/requests/newRequestStyles";
+import RequestStepper from "./newRequest/RequestStepper";
+import useBoatSelector from "./newRequest/useBoatSelector";
+import useServiceSelector from "./newRequest/useServiceSelector";
+import useMediaUpload, { MAX_MEDIA } from "./newRequest/useMediaUpload";
 import { compressImage, compressVideo } from "../../../services/media/compress";
 import DinghyAlert from "../../../services/DinghyAlert";
 
@@ -40,21 +39,6 @@ function startOfDay(d) {
 }
 function isPastDay(d) {
   return startOfDay(d).getTime() < startOfDay(new Date()).getTime();
-}
-
-/* -----------------------------
-   Træ -> leaves
------------------------------- */
-function flattenLeaves(nodes, acc = []) {
-  if (!Array.isArray(nodes)) return acc;
-  for (const n of nodes) {
-    if (Array.isArray(n?.children) && n.children.length) {
-      flattenLeaves(n.children, acc);
-    } else if (n?.id && n?.name) {
-      acc.push({ id: String(n.id), name: String(n.name) });
-    }
-  }
-  return acc;
 }
 
 /* -----------------------------
@@ -75,7 +59,6 @@ function findNavigatorWithRoute(nav, routeName) {
    Upload helpers
 ------------------------------ */
 const REQUESTS_BUCKET = "requests";
-const MAX_MEDIA = 10;
 const DISTANCE_PRESETS = [10, 30, 50, 100];
 const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
 const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
@@ -135,15 +118,6 @@ async function uploadMediaToSupabase(asset, ownerId, requestId) {
   if (error) throw error;
 
   return { path: filePath, type };
-}
-
-function normalizePickedAssets(assets = []) {
-  return (assets || [])
-    .filter((a) => a?.uri)
-    .map((a) => ({
-      uri: a.uri,
-      type: a.type === "video" ? "video" : "image",
-    }));
 }
 
 function prettyMediaLabel(item, index) {
@@ -261,16 +235,6 @@ export default function NewRequestScreen({ navigation, route }) {
   const steps = ["Service & titel", "Båd", "Detaljer", "Logistik"];
   const [step, setStep] = useState(0);
 
-  // Stepper
-  const DOT_SIZE = 32;
-  const [stepperWidth, setStepperWidth] = useState(0);
-
-  const usableTrackWidth = useMemo(() => Math.max(0, stepperWidth - DOT_SIZE), [stepperWidth]);
-  const fillWidth = useMemo(() => {
-    if (steps.length <= 1) return 0;
-    const t = Math.min(1, step / (steps.length - 1));
-    return Math.min(usableTrackWidth, Math.max(0, usableTrackWidth * t));
-  }, [step, steps.length, usableTrackWidth]);
 
   const scrollRef = useRef(null);
   useEffect(() => {
@@ -281,14 +245,17 @@ export default function NewRequestScreen({ navigation, route }) {
   const [ownerId, setOwnerId] = useState(null);
 
   /* Data */
-  const [boats, setBoats] = useState([]);
-  const [boatId, setBoatId] = useState("");
-  const [boatSelectorOpen, setBoatSelectorOpen] = useState(false);
+  const { boats, boatId, setBoatId, boatSelectorOpen, setBoatSelectorOpen } = useBoatSelector(ownerId);
 
-  const [catalog, setCatalog] = useState([]);
-  const [serviceQuery, setServiceQuery] = useState("");
-  const [serviceSearchFocused, setServiceSearchFocused] = useState(false);
-  const [selectedServices, setSelectedServices] = useState([]);
+  const {
+    serviceQuery, setServiceQuery,
+    serviceSearchFocused, setServiceSearchFocused,
+    selectedServices,
+    leaves, filteredLeaves,
+    selectedServiceIds, selectedServiceNames,
+    suggestions, suggestionsLoading,
+    onPickService, onPickSuggestion,
+  } = useServiceSelector(boatId);
 
   const [requestTitle, setRequestTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -312,7 +279,7 @@ export default function NewRequestScreen({ navigation, route }) {
   );
 
   // Medier
-  const [mediaAssets, setMediaAssets] = useState([]);
+  const { mediaAssets, removeAsset, pickMediaFromLibrary, openCameraMenu, clearMedia } = useMediaUpload();
 
   // Placering
   const [picked, setPicked] = useState(null);
@@ -341,30 +308,6 @@ export default function NewRequestScreen({ navigation, route }) {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-
-  // Smart service suggestions
-  const [suggestions, setSuggestions] = useState([]);
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
-  const suggestBoatIdRef = useRef(null);
-
-  const addAssets = useCallback((assets) => {
-    const incoming = normalizePickedAssets(assets);
-    if (!incoming.length) return;
-
-    setMediaAssets((prev) => {
-      const merged = [...prev];
-      for (const a of incoming) {
-        if (merged.some((m) => m.uri === a.uri)) continue;
-        merged.push(a);
-        if (merged.length >= MAX_MEDIA) break;
-      }
-      return merged;
-    });
-  }, []);
-
-  const removeAsset = useCallback((uri) => {
-    setMediaAssets((prev) => prev.filter((m) => m.uri !== uri));
-  }, []);
 
   const goToMyBoats = useCallback(() => {
     const navWithBoats = findNavigatorWithRoute(navigation, "OwnerBoats");
@@ -406,11 +349,7 @@ export default function NewRequestScreen({ navigation, route }) {
               })
           : Promise.resolve(null);
 
-        const [boatsArr, servicesArr, ownerDefaultsRow] = await Promise.all([
-          uid ? getBoats(uid) : Promise.resolve([]),
-          getAvailableServices().catch(() => []),
-          ownerDefaultsPromise,
-        ]);
+        const ownerDefaultsRow = await ownerDefaultsPromise;
 
         if (!alive) return;
 
@@ -434,11 +373,6 @@ export default function NewRequestScreen({ navigation, route }) {
           deliveryDistanceKm: defaults.deliveryDistanceKm,
         };
 
-        const nextBoats = Array.isArray(boatsArr) ? boatsArr : [];
-        setBoats(nextBoats);
-        if (!boatId && nextBoats.length > 0) setBoatId(nextBoats[0].id);
-
-        setCatalog(Array.isArray(servicesArr) ? servicesArr : []);
       } catch (err) {
         console.error("Init fejl:", err);
       } finally {
@@ -452,72 +386,6 @@ export default function NewRequestScreen({ navigation, route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Refresh boats når man kommer tilbage
-  useFocusEffect(
-    useCallback(() => {
-      let alive = true;
-
-      (async () => {
-        try {
-          const uid = ownerId;
-          if (!uid) return;
-
-          const boatsArr = await getBoats(uid);
-          if (!alive) return;
-
-          const nextBoats = Array.isArray(boatsArr) ? boatsArr : [];
-          setBoats(nextBoats);
-
-          if (nextBoats.length > 0) {
-            const stillExists = nextBoats.some((b) => b.id === boatId);
-            if (!boatId || !stillExists) setBoatId(nextBoats[0].id);
-          } else {
-            setBoatId("");
-          }
-        } catch (err) {
-          console.error("Fejl ved refresh af både:", err);
-        }
-      })();
-
-      return () => {
-        alive = false;
-      };
-    }, [ownerId, boatId])
-  );
-
-  // Fetch AI service suggestions when boat selection changes
-  useEffect(() => {
-    if (!boatId || boatId === suggestBoatIdRef.current) return;
-    suggestBoatIdRef.current = boatId;
-
-    let alive = true;
-    setSuggestions([]);
-    setSuggestionsLoading(true);
-
-    (async () => {
-      try {
-        const { data, error } = await supabase.functions.invoke("suggest-service-tasks", {
-          body: { boat_id: boatId },
-        });
-        if (!alive) return;
-        if (error) {
-          console.warn("[NewRequest] suggest-service-tasks error:", error?.message || error);
-          return;
-        }
-        if (data?.ok && Array.isArray(data.suggestions)) {
-          setSuggestions(data.suggestions);
-        }
-      } catch (e) {
-        console.warn("[NewRequest] suggest-service-tasks exception:", e?.message || e);
-      } finally {
-        if (alive) setSuggestionsLoading(false);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, [boatId]);
 
   // MapPicker return (brug _pickedTs så samme koordinat stadig trigger)
   const pickedLocation = route?.params?.pickedLocation;
@@ -536,58 +404,6 @@ export default function NewRequestScreen({ navigation, route }) {
     }
   }, [pickedTs, pickedLocation, navigation]);
 
-  // Leaves
-  const leaves = useMemo(() => {
-    const raw = flattenLeaves(catalog);
-    return raw.sort((a, b) => a.name.localeCompare(b.name, "da"));
-  }, [catalog]);
-
-  const filteredLeaves = useMemo(() => {
-    const q = serviceQuery.trim().toLowerCase();
-    if (!q) return leaves;
-    return leaves.filter((l) => l.name.toLowerCase().includes(q) || l.id.toLowerCase().includes(q));
-  }, [leaves, serviceQuery]);
-
-  const findLeafForSuggestion = useCallback(
-    (suggestionTitle) => {
-      const needle = String(suggestionTitle || "").toLowerCase().trim();
-      if (!needle) return null;
-      const exact = leaves.find((l) => l.name.toLowerCase() === needle);
-      if (exact) return exact;
-      const partial = leaves.find((l) => needle.includes(l.name.toLowerCase()));
-      if (partial) return partial;
-      const words = needle.split(/\s+/).filter((w) => w.length > 2);
-      return leaves.find((l) => words.some((w) => l.name.toLowerCase().includes(w))) || null;
-    },
-    [leaves]
-  );
-
-  const onPickSuggestion = useCallback(
-    (suggestion) => {
-      const leaf = findLeafForSuggestion(suggestion.title);
-      if (leaf) {
-        onPickService(leaf);
-      } else {
-        setServiceQuery(suggestion.title);
-        setServiceSearchFocused(true);
-      }
-    },
-    [findLeafForSuggestion, onPickService]
-  );
-
-  const selectedServiceIds = useMemo(
-    () => new Set(selectedServices.map((s) => String(s.id))),
-    [selectedServices]
-  );
-
-  const selectedServiceNames = useMemo(
-    () =>
-      selectedServices
-        .map((s) => String(s.name || "").trim())
-        .filter(Boolean),
-    [selectedServices]
-  );
-
   const pickedDisplayLabel = useMemo(
     () => compactAddressLabel(picked?.label || ""),
     [picked?.label]
@@ -604,15 +420,6 @@ export default function NewRequestScreen({ navigation, route }) {
       country: parts[2] || "",
     };
   }, [pickedDisplayLabel]);
-
-  const onPickService = (leaf) => {
-    const id = String(leaf.id);
-    setSelectedServices((prev) => {
-      const exists = prev.some((s) => String(s.id) === id);
-      if (exists) return prev.filter((s) => String(s.id) !== id);
-      return [...prev, { id, name: String(leaf.name || id) }];
-    });
-  };
 
   const applyAddressSuggestion = useCallback((suggestion) => {
     const lat = toFiniteOrNull(suggestion?.lat);
@@ -762,92 +569,6 @@ export default function NewRequestScreen({ navigation, route }) {
     [setDate]
   );
 
-  /* Medier: galleri */
-  const pickMediaFromLibrary = useCallback(async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til dine billeder/videoer", { type: "warning" });
-      return;
-    }
-
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
-        allowsMultipleSelection: true,
-        selectionLimit: MAX_MEDIA,
-        quality: 0.7,
-        base64: false,
-        allowsEditing: false,
-      });
-
-      if (!result.canceled) addAssets(result.assets || []);
-    } catch {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
-        quality: 0.7,
-        base64: false,
-        allowsEditing: false,
-      });
-
-      if (!result.canceled) addAssets(result.assets || []);
-    }
-  }, [addAssets]);
-
-  const takePhoto = useCallback(async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet", { type: "warning" });
-      return;
-    }
-
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.7,
-      base64: false,
-    });
-
-    if (!result.canceled) addAssets(result.assets || []);
-  }, [addAssets]);
-
-  const takeVideo = useCallback(async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      DinghyAlert.show("Tilladelse kræves", "Du skal give adgang til kameraet", { type: "warning" });
-      return;
-    }
-
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Videos,
-      base64: false,
-      videoMaxDuration: 30,
-    });
-
-    if (!result.canceled) addAssets(result.assets || []);
-  }, [addAssets]);
-
-  const openCameraMenu = useCallback(() => {
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options: ["Annuller", "Tag billede", "Tag video"], cancelButtonIndex: 0 },
-        (buttonIndex) => {
-          if (buttonIndex === 1) takePhoto();
-          if (buttonIndex === 2) takeVideo();
-        }
-      );
-    } else {
-      DinghyAlert.custom({
-        title: "Kamera",
-        message: "Vælg hvad du vil tage",
-        actions: [
-          { label: "Annuller", style: "cancel", onPress: () => {} },
-          { label: "Tag billede", style: "primary", onPress: takePhoto },
-          { label: "Tag video", style: "primary", onPress: takeVideo },
-        ],
-      });
-    }
-  }, [takePhoto, takeVideo]);
-
   /* Validation */
   const validateStep = useCallback(
     (idx) => {
@@ -940,7 +661,7 @@ export default function NewRequestScreen({ navigation, route }) {
     setSelectedOption("Fleksibel");
     setDate(startOfDay(new Date()));
     setShowDatePicker(false);
-    setMediaAssets([]);
+    clearMedia();
     setAddressSuggestions([]);
     setAddressSuggestError("");
     setAddressSuggestLoading(false);
@@ -1100,62 +821,7 @@ export default function NewRequestScreen({ navigation, route }) {
         </View>
 
         {/* Stepper */}
-        <View
-          style={styles.progressWrap}
-          onLayout={(e) => {
-            const w = e.nativeEvent.layout.width;
-            if (w && w !== stepperWidth) setStepperWidth(w);
-          }}
-        >
-          <View pointerEvents="none" style={styles.progressTrack} />
-          <View pointerEvents="none" style={[styles.progressFill, { width: fillWidth }]} />
-
-          <View style={styles.progressRow}>
-            {steps.map((title, idx) => {
-              const isSummary = step >= steps.length;
-              const done = isSummary ? true : idx < step;
-              const active = isSummary ? false : idx === step;
-              const canJump = idx < step;
-
-              return (
-                <TouchableOpacity
-                  key={title}
-                  style={styles.progressItem}
-                  activeOpacity={canJump ? 0.7 : 1}
-                  onPress={() => canJump && jumpBackTo(idx)}
-                  disabled={!canJump}
-                >
-                  <View
-                    style={[
-                      styles.progressDot,
-                      done && styles.progressDotDone,
-                      active && styles.progressDotActive,
-                    ]}
-                  >
-                    {done ? (
-                      <Ionicons name="checkmark" size={16} color={styles._stepOnDone.color} />
-                    ) : (
-                      <Text style={[styles.progressNumber, active && styles.progressNumberActive]}>
-                        {idx + 1}
-                      </Text>
-                    )}
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.progressLabel,
-                      active && styles.progressLabelActive,
-                      done && styles.progressLabelDone,
-                    ]}
-                    numberOfLines={2}
-                  >
-                    {title}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
+        <RequestStepper steps={steps} step={step} onJumpTo={jumpBackTo} />
 
         {/* STEP 0 – Service & titel */}
         {step === 0 && (
