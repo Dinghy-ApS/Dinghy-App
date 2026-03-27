@@ -4,6 +4,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_MAX_CHUNK = 100;
+const COMPLETION_EMAIL_FROM = "Dinghy <support@dinghy.dk>";
+const COMPLETION_EMAIL_REPLY_TO = "support.dinghy@gmail.com";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -244,8 +246,6 @@ serve(async (req) => {
       "";
 
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
-    const RESEND_FROM =
-      Deno.env.get("RESEND_FROM") ?? "Dinghy <support.dinghy@gmail.com>";
 
     if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !RESEND_API_KEY) {
       return json(500, {
@@ -389,10 +389,11 @@ serve(async (req) => {
         Authorization: `Bearer ${RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        from: RESEND_FROM, // ✅ VERIFIED: Dinghy <support.dinghy@gmail.com>
+        from: COMPLETION_EMAIL_FROM,
         to: [owner.email],
         subject,
         html,
+        replyTo: COMPLETION_EMAIL_REPLY_TO,
       }),
     });
 
