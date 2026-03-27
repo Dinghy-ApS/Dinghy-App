@@ -21,6 +21,19 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supabase } from "../../../../supabase";
+import { useSessionUserId } from "../../../../stores/useSessionStore";
+import {
+  DEFAULT_PROVIDER_JOBS_FEED_FILTERS,
+  useClearProviderJobsFeedFilters,
+  useProviderJobsFeedFilters,
+  useProviderJobsFeedSearchOpen,
+  useProviderJobsFeedSelectedMapJobId,
+  useProviderJobsFeedTab,
+  useSetProviderJobsFeedFilters,
+  useSetProviderJobsFeedSearchOpen,
+  useSetProviderJobsFeedSelectedMapJobId,
+  useSetProviderJobsFeedTab,
+} from "../../../../stores/useUIStore";
 
 import styles from "../../../../styles/mechanics/requests/requestsfeed/jobsFeedStyles";
 import JobCard from "../JobCard";
@@ -90,13 +103,6 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
 }
-
-const DEFAULT_FILTERS = {
-  where: "",
-  flexOnly: false,
-  deadlineYmd: "",
-  rootIds: [],
-};
 
 function applyAllFilters({ items, provider, filters }) {
   const q = String(filters?.where || "").trim().toLowerCase();
@@ -200,23 +206,18 @@ export default function JobsFeedScreen({ navigation }) {
   const bannerAnim = useRef(new Animated.Value(0)).current;
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-
-  const [uid, setUid] = useState(null);
-  const [tab, setTab] = useState("list"); // "list" | "map"
+  const uid = useSessionUserId();
+  const tab = useProviderJobsFeedTab();
+  const filters = useProviderJobsFeedFilters();
+  const searchOpen = useProviderJobsFeedSearchOpen();
+  const selectedMapJobId = useProviderJobsFeedSelectedMapJobId();
+  const setTab = useSetProviderJobsFeedTab();
+  const setFilters = useSetProviderJobsFeedFilters();
+  const clearFilters = useClearProviderJobsFeedFilters();
+  const setSearchOpen = useSetProviderJobsFeedSearchOpen();
+  const setSelectedMapJobId = useSetProviderJobsFeedSelectedMapJobId();
   const [refreshing, setRefreshing] = useState(false);
   const [stripeLoading, setStripeLoading] = useState(false);
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [selectedMapJobId, setSelectedMapJobId] = useState(null);
-
-  // Load uid fra auth ved mount
-  useEffect(() => {
-    let alive = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (alive) setUid(data?.session?.user?.id ?? null);
-    });
-    return () => { alive = false; };
-  }, []);
 
   // Henter alle ledige opgaver — delt cache med staleTime 5 min
   const { data: rawJobs, isPending: isPendingJobs, refetch: refetchJobs } = useQuery({
@@ -970,10 +971,10 @@ export default function JobsFeedScreen({ navigation }) {
           value={filters}
           onClose={() => setSearchOpen(false)}
           onApply={(next) => {
-            setFilters(next || DEFAULT_FILTERS);
+            setFilters(next || DEFAULT_PROVIDER_JOBS_FEED_FILTERS);
             setSearchOpen(false);
           }}
-          onClear={() => setFilters(DEFAULT_FILTERS)}
+          onClear={clearFilters}
           suggestedPlaces={suggestedPlaces}
           resultsCountPreview={applyAllFilters({ items, provider, filters }).length}
           rootLabels={ROOT_LABELS}

@@ -7,7 +7,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { supabase } from "../../../supabase";
+import { useSessionUserId } from "../../../stores/useSessionStore";
 import NewRequestScreen from "../requests/NewRequestScreen";
 import OwnerJobsScreen from "../requests/OwnerJobsScreen";
 import OwnerMessagesHomeScreen from "../chat/OwnerMessagesHomeScreen";
@@ -64,6 +64,7 @@ function NewRequestStack({ initialRouteName }) {
 }
 
 export default function OwnerTabs() {
+  const userId = useSessionUserId();
   const [booting, setBooting] = useState(true);
   const [initialRoute, setInitialRoute] = useState("NewRequest");
 
@@ -72,10 +73,7 @@ export default function OwnerTabs() {
 
     (async () => {
       try {
-        const { data, error } = await supabase.auth.getSession();
-        if (error) throw error;
-
-        if (!data?.session?.user?.id) {
+        if (!userId) {
           if (alive) {
             setInitialRoute("NewRequest");
             setBooting(false);
@@ -99,7 +97,7 @@ export default function OwnerTabs() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [userId]);
 
   const baseTabBarStyle = useMemo(
     () => ({

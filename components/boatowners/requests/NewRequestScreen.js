@@ -223,6 +223,7 @@ export default function NewRequestScreen({ navigation, route }) {
   const steps = ["Service & titel", "Båd", "Detaljer", "Logistik"];
   const [submitting, setSubmitting] = useState(false);
   const {
+    ownerId,
     step,
     setStep,
     loading,
@@ -411,11 +412,7 @@ export default function NewRequestScreen({ navigation, route }) {
     try {
       setSubmitting(true);
 
-      const { data: uData, error: uErr } = await supabase.auth.getUser();
-      if (uErr) throw uErr;
-
-      const uid = uData?.user?.id;
-      if (!uid) throw new Error("Ikke logget ind.");
+      if (!ownerId) throw new Error("Ikke logget ind.");
 
       const location = {
         lat: pickedLat,
@@ -455,14 +452,14 @@ export default function NewRequestScreen({ navigation, route }) {
         },
       };
 
-      const requestId = await addRequest(uid, boatId, reqPayload);
+      const requestId = await addRequest(ownerId, boatId, reqPayload);
       if (!requestId) throw new Error("Kunne ikke få requestId tilbage fra addRequest.");
 
       // Upload medier
       let uploaded = [];
       if (mediaAssets.length > 0) {
         for (const a of mediaAssets.slice(0, MAX_MEDIA)) {
-          const up = await uploadMediaToSupabase(a, uid, requestId);
+          const up = await uploadMediaToSupabase(a, ownerId, requestId);
           if (up?.path) uploaded.push(up);
         }
 

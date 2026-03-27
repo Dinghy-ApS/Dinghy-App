@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { supabase } from "../../../../supabase";
+import {
+  useDraftStore,
+  usePatchNewRequestDraft,
+} from "../../../../stores/useDraftStore";
+import {
+  SESSION_STATUS,
+  useSessionStatus,
+  useSessionUser,
+  useSessionUserId,
+} from "../../../../stores/useSessionStore";
 import useAddressPicker, {
   TRANSPORT_MECHANIC_COMES,
   TRANSPORT_OWNER_DELIVERS,
@@ -51,11 +61,14 @@ function normalizeOwnerOnboardingDefaults(raw) {
 }
 
 export default function useNewRequestForm({ navigation, route }) {
-  const [step, setStep] = useState(0);
-  const [ownerId, setOwnerId] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [requestTitle, setRequestTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const sessionStatus = useSessionStatus();
+  const user = useSessionUser();
+  const ownerId = useSessionUserId();
+  const step = useDraftStore((state) => state.newRequest.step);
+  const requestTitle = useDraftStore((state) => state.newRequest.requestTitle);
+  const description = useDraftStore((state) => state.newRequest.description);
+  const patchNewRequestDraft = usePatchNewRequestDraft();
 
   const boat = useBoatSelector(ownerId);
   const service = useServiceSelector(boat.boatId);
@@ -68,40 +81,63 @@ export default function useNewRequestForm({ navigation, route }) {
   const clearMedia = media.clearMedia;
   const resetServiceSelector = service.resetServiceSelector;
 
+  const setStep = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft((draft) => ({
+        step:
+          typeof nextValue === "function"
+            ? Number(nextValue(draft.step))
+            : Number(nextValue),
+      }));
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setRequestTitle = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        requestTitle: String(nextValue || ""),
+      });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setDescription = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        description: String(nextValue || ""),
+      });
+    },
+    [patchNewRequestDraft]
+  );
+
   useEffect(() => {
     let alive = true;
 
     (async () => {
       try {
-        const { data: userData, error: userError } = await supabase.auth.getUser();
-        if (userError) throw userError;
+        if (sessionStatus === SESSION_STATUS.INITIALIZING) return;
+        if (!ownerId) return;
 
-        const uid = userData?.user?.id ?? null;
-        if (!alive) return;
-
-        setOwnerId(uid);
-
-        const ownerDefaultsRow = uid
-          ? await supabase
-              .from("owners")
-              .select(
-                "default_location_label, default_location_lat, default_location_lng, default_transport_mode, default_delivery_distance_km"
-              )
-              .eq("profile_id", uid)
-              .maybeSingle()
-              .then(({ data, error }) => {
-                if (error) {
-                  console.warn("Kunne ikke hente owner-defaults fra DB:", error.message || error);
-                  return null;
-                }
-                return data || null;
-              })
-          : null;
+        const ownerDefaultsRow = await supabase
+          .from("owners")
+          .select(
+            "default_location_label, default_location_lat, default_location_lng, default_transport_mode, default_delivery_distance_km"
+          )
+          .eq("profile_id", ownerId)
+          .maybeSingle()
+          .then(({ data, error }) => {
+            if (error) {
+              console.warn("Kunne ikke hente owner-defaults fra DB:", error.message || error);
+              return null;
+            }
+            return data || null;
+          });
 
         if (!alive) return;
 
         const defaults = normalizeOwnerOnboardingDefaults({
-          ...(userData?.user?.user_metadata?.owner_onboarding || {}),
+          ...(user?.user_metadata?.owner_onboarding || {}),
           ...(ownerDefaultsRow || {}),
         });
 
@@ -116,17 +152,36 @@ export default function useNewRequestForm({ navigation, route }) {
     return () => {
       alive = false;
     };
-  }, [applyInitialAddressDefaults]);
+  }, [applyInitialAddressDefaults, ownerId, sessionStatus, user]);
+
+  useEffect(() => {
+    if (sessionStatus !== SESSION_STATUS.INITIALIZING && !ownerId) {
+      setLoading(false);
+    }
+  }, [ownerId, sessionStatus]);
 
   const resetForm = useCallback(() => {
     setStep(0);
     setRequestTitle("");
     setDescription("");
+    patchNewRequestDraft({
+      boatSelectorOpen: false,
+      addressInputFocused: false,
+    });
     resetServiceSelector();
     clearMedia();
     resetAddress();
     resetDeadline();
-  }, [clearMedia, resetAddress, resetDeadline, resetServiceSelector]);
+  }, [
+    clearMedia,
+    patchNewRequestDraft,
+    resetAddress,
+    resetDeadline,
+    resetServiceSelector,
+    setDescription,
+    setRequestTitle,
+    setStep,
+  ]);
 
   return {
     step,

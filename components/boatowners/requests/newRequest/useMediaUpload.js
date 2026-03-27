@@ -1,9 +1,13 @@
 // components/boatowners/requests/newRequest/useMediaUpload.js
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { Platform, ActionSheetIOS } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 
 import DinghyAlert from "../../../../services/DinghyAlert";
+import {
+  useDraftStore,
+  usePatchNewRequestDraft,
+} from "../../../../stores/useDraftStore";
 
 export const MAX_MEDIA = 10;
 
@@ -31,7 +35,19 @@ function normalizePickedAssets(assets = []) {
  * }}
  */
 export default function useMediaUpload() {
-  const [mediaAssets, setMediaAssets] = useState([]);
+  const mediaAssets = useDraftStore((state) => state.newRequest.mediaAssets);
+  const patchNewRequestDraft = usePatchNewRequestDraft();
+  const setMediaAssets = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft((draft) => ({
+        mediaAssets:
+          typeof nextValue === "function"
+            ? nextValue(draft.mediaAssets)
+            : nextValue,
+      }));
+    },
+    [patchNewRequestDraft]
+  );
 
   const addAssets = useCallback((assets) => {
     const incoming = normalizePickedAssets(assets);

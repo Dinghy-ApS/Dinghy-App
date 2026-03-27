@@ -18,7 +18,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 
-import { supabase } from "../../../../supabase";
+import { useSessionUserId } from "../../../../stores/useSessionStore";
 import styles from "../../../../styles/mechanics/requests/requestsfeed/providerJobTypesStyles";
 import {
   getAvailableServices,
@@ -104,8 +104,7 @@ function normalizeCatalogShape(data) {
 export default function ProviderJobTypesScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
-
-  const [uid, setUid] = useState(null);
+  const uid = useSessionUserId();
   const [loading, setLoading] = useState(true);
 
   const [catalog, setCatalog] = useState([]);
@@ -118,35 +117,6 @@ export default function ProviderJobTypesScreen({ navigation }) {
   const [bottomBarH, setBottomBarH] = useState(0);
   const bottomOffset = tabBarHeight || 0;
   const bottomInnerPad = bottomOffset > 0 ? 12 : (insets.bottom || 0) + 12;
-
-  // 1) Hent Supabase user id
-  useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      try {
-        const { data: sData, error: sErr } = await supabase.auth.getSession();
-        if (sErr) throw sErr;
-
-        const sessionUserId = sData?.session?.user?.id ?? null;
-        if (sessionUserId) {
-          if (alive) setUid(sessionUserId);
-          return;
-        }
-
-        const { data: uData, error: uErr } = await supabase.auth.getUser();
-        if (uErr) throw uErr;
-        if (alive) setUid(uData?.user?.id ?? null);
-      } catch (e) {
-        console.warn("ProviderJobTypesScreen: kunne ikke hente user:", e?.message || e);
-        if (alive) setUid(null);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // 2) Hent katalog + preload valgte services
   useEffect(() => {

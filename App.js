@@ -4,7 +4,7 @@ import * as Sentry from "@sentry/react-native";
 import "./sentry";
 import { navigationIntegration } from "./sentry";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import ScreenLoader from "./components/shared/ScreenLoader";
 import GlobalAlertHost from "./components/shared/GlobalAlertHost";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
@@ -29,6 +29,14 @@ import {
 } from "./services/authService";
 import { setupUserMessageLogging } from "./utils/userMessageLogger";
 import { registerAndUpsertPushToken } from "./services/notifications/push";
+import {
+  SESSION_STATUS,
+  useClearSession,
+  useSessionStatus,
+  useSessionUser,
+  useSetSessionInitializing,
+  useSetSessionUser,
+} from "./stores/useSessionStore";
 
 /* Stripe */
 import { StripeProvider } from "@stripe/stripe-react-native";
@@ -75,13 +83,17 @@ const navigationRef = createNavigationContainerRef();
 setupUserMessageLogging();
 
 function App() {
-  const [initializing, setInitializing] = useState(true);
-  const [user, setUser] = useState(null);
+  const sessionStatus = useSessionStatus();
+  const user = useSessionUser();
+  const setSessionInitializing = useSetSessionInitializing();
+  const setSessionUser = useSetSessionUser();
+  const clearSession = useClearSession();
   const requireOwnerEmailVerification = isOwnerEmailVerificationRequired();
   const requireProviderEmailVerification = isProviderEmailVerificationRequired();
 
   useEffect(() => {
     let cancelled = false;
+    setSessionInitializing();
 
     // Dette id øges hver gang vi starter en ny auth-håndtering.
     // Kun den seneste må opdatere state.
@@ -121,16 +133,13 @@ function App() {
         // Ignorér hvis der er kommet en nyere auth-event imens
         if (cancelled || myRun !== runId) return;
 
-        setUser(nextUser);
+        setSessionUser(nextUser);
       } catch (err) {
         console.error("Auth bootstrap/state fejl:", err);
 
         if (cancelled || myRun !== runId) return;
 
-        setUser(null);
-      } finally {
-        if (cancelled || myRun !== runId) return;
-        setInitializing(false);
+        clearSession();
       }
     };
 
@@ -141,8 +150,7 @@ function App() {
         await handleSession(session);
       } catch (err) {
         console.error("Auth init fejl:", err);
-        setUser(null);
-        setInitializing(false);
+        clearSession();
       }
     })();
 
@@ -155,7 +163,13 @@ function App() {
       cancelled = true;
       sub?.unsubscribe?.();
     };
-  }, [requireOwnerEmailVerification, requireProviderEmailVerification]);
+  }, [
+    clearSession,
+    requireOwnerEmailVerification,
+    requireProviderEmailVerification,
+    setSessionInitializing,
+    setSessionUser,
+  ]);
 
   // Registrer push-token globalt, så vi ikke afhænger af at brugeren åbner beskedskærmen.
   useEffect(() => {
@@ -184,7 +198,7 @@ function App() {
     };
   }, [user?.id]);
 
-  if (initializing) {
+  if (sessionStatus === SESSION_STATUS.INITIALIZING) {
     return <ScreenLoader message="Starter Dinghy\u2026" />;
   }
 

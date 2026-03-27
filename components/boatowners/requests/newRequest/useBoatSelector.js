@@ -3,6 +3,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { getBoats } from "../../../../services/boatsService";
+import {
+  useDraftStore,
+  usePatchNewRequestDraft,
+} from "../../../../stores/useDraftStore";
 
 /**
  * Manages the boat list, selected boat, and selector open/closed state.
@@ -12,8 +16,30 @@ import { getBoats } from "../../../../services/boatsService";
  */
 export default function useBoatSelector(ownerId) {
   const [boats, setBoats] = useState([]);
-  const [boatId, setBoatId] = useState("");
-  const [boatSelectorOpen, setBoatSelectorOpen] = useState(false);
+  const boatId = useDraftStore((state) => state.newRequest.boatId);
+  const boatSelectorOpen = useDraftStore(
+    (state) => state.newRequest.boatSelectorOpen
+  );
+  const patchNewRequestDraft = usePatchNewRequestDraft();
+
+  const setBoatId = useCallback(
+    (nextBoatId) => {
+      patchNewRequestDraft({ boatId: String(nextBoatId || "") });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setBoatSelectorOpen = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft((draft) => ({
+        boatSelectorOpen:
+          typeof nextValue === "function"
+            ? !!nextValue(draft.boatSelectorOpen)
+            : !!nextValue,
+      }));
+    },
+    [patchNewRequestDraft]
+  );
 
   // Initial fetch when ownerId becomes available
   useEffect(() => {
@@ -26,17 +52,20 @@ export default function useBoatSelector(ownerId) {
         if (!alive) return;
         const next = Array.isArray(boatsArr) ? boatsArr : [];
         setBoats(next);
-        setBoatId((prev) => {
-          if (prev && next.some((b) => b.id === prev)) return prev;
-          return next.length > 0 ? next[0].id : "";
-        });
+        const nextBoatId =
+          boatId && next.some((boat) => boat.id === boatId)
+            ? boatId
+            : next.length > 0
+            ? next[0].id
+            : "";
+        setBoatId(nextBoatId);
       } catch (err) {
         console.error("[useBoatSelector] initial fetch error:", err);
       }
     })();
 
     return () => { alive = false; };
-  }, [ownerId]);
+  }, [boatId, ownerId, setBoatId]);
 
   // Refresh on screen focus (e.g. after adding/editing a boat)
   useFocusEffect(
@@ -50,18 +79,20 @@ export default function useBoatSelector(ownerId) {
           if (!alive) return;
           const next = Array.isArray(boatsArr) ? boatsArr : [];
           setBoats(next);
-          setBoatId((prev) => {
-            if (next.length === 0) return "";
-            if (prev && next.some((b) => b.id === prev)) return prev;
-            return next[0].id;
-          });
+          const nextBoatId =
+            next.length === 0
+              ? ""
+              : boatId && next.some((boat) => boat.id === boatId)
+              ? boatId
+              : next[0].id;
+          setBoatId(nextBoatId);
         } catch (err) {
           console.error("[useBoatSelector] focus refresh error:", err);
         }
       })();
 
       return () => { alive = false; };
-    }, [ownerId])
+    }, [boatId, ownerId, setBoatId])
   );
 
   return { boats, boatId, setBoatId, boatSelectorOpen, setBoatSelectorOpen };

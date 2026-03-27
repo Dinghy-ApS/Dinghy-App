@@ -1,5 +1,5 @@
 // components/mechanics/navigation/ProviderTabs.js
-import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { ActivityIndicator, View, Text } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -7,8 +7,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
 
-import { supabase } from "../../../supabase";
 import { getProviderProfile } from "../../../services/providersService";
+import { useSessionUserId } from "../../../stores/useSessionStore";
 
 // Requests
 import JobsFeedScreen from "../requests/requestsfeed/JobsFeedScreen";
@@ -95,42 +95,15 @@ function ProviderMessagesStack() {
   );
 }
 
-export default function ProviderTabs({ user }) {
-  const [uid, setUid] = useState(user?.id ?? null);
+export default function ProviderTabs() {
+  const uid = useSessionUserId();
   const [booting, setBooting] = useState(true);
   const [profile, setProfile] = useState(null);
-
-  const uidRef = useRef(uid);
-  useEffect(() => {
-    uidRef.current = uid;
-  }, [uid]);
 
   const loadProfile = useCallback(async (id) => {
     const p = await getProviderProfile(id).catch(() => ({}));
     return p || {};
   }, []);
-
-  useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      if (uid) return;
-
-      try {
-        const { data, error } = await supabase.auth.getUser();
-        if (error) throw error;
-        const nextId = data?.user?.id ?? null;
-        if (alive) setUid(nextId);
-      } catch (e) {
-        console.warn("ProviderTabs: kunne ikke hente current user:", e?.message || e);
-        if (alive) setUid(null);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, [uid]);
 
   useEffect(() => {
     let alive = true;
@@ -155,36 +128,10 @@ export default function ProviderTabs({ user }) {
 
     bootstrap();
 
-    const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      const nextId = session?.user?.id ?? null;
-      const prevId = uidRef.current;
-      const idChanged = nextId !== prevId;
-
-      if (alive) setUid(nextId);
-
-      if (!idChanged) return;
-      if (!alive) return;
-
-      setBooting(true);
-      try {
-        if (!nextId) {
-          setProfile(null);
-          return;
-        }
-        const p = await loadProfile(nextId);
-        if (alive) setProfile(p);
-      } catch {
-        if (alive) setProfile({});
-      } finally {
-        if (alive) setBooting(false);
-      }
-    });
-
     return () => {
       alive = false;
-      data?.subscription?.unsubscribe?.();
     };
-  }, [uid, loadProfile]);
+  }, [loadProfile, uid]);
 
   const initialJobsRoute = useMemo(() => {
     return isProfileReady(profile) ? "JobsFeed" : "StartTakingJobs";

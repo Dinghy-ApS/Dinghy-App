@@ -19,7 +19,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 
-import { supabase } from "../../../../supabase";
+import { useSessionUserId } from "../../../../stores/useSessionStore";
 import styles, { sliderColors } from "../../../../styles/mechanics/requests/requestsfeed/providerLocationRadiusStyles";
 import { getProviderProfile, saveProviderProfile } from "../../../../services/providersService";
 import { searchAddressSuggestions } from "../../../../services/maps/addressAutocomplete";
@@ -37,8 +37,7 @@ function toFiniteOrNull(v) {
 export default function ProviderLocationRadiusScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
-
-  const [uid, setUid] = useState(null);
+  const uid = useSessionUserId();
   const [km, setKm] = useState(30);
   const [address, setAddress] = useState("");
   const [saving, setSaving] = useState(false);
@@ -55,35 +54,6 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
   const addressInputRef = useRef(null);
 
   const kmLabel = useMemo(() => `${Math.round(km)} km`, [km]);
-
-  // auth -> uid
-  useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      try {
-        const { data: sData, error: sErr } = await supabase.auth.getSession();
-        if (sErr) throw sErr;
-
-        const sessionUserId = sData?.session?.user?.id ?? null;
-        if (sessionUserId) {
-          if (alive) setUid(sessionUserId);
-          return;
-        }
-
-        const { data: uData, error: uErr } = await supabase.auth.getUser();
-        if (uErr) throw uErr;
-        if (alive) setUid(uData?.user?.id ?? null);
-      } catch (e) {
-        console.warn("ProviderLocationRadius: kunne ikke hente user:", e?.message || e);
-        if (alive) setUid(null);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // preload provider
   useEffect(() => {

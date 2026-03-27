@@ -4,6 +4,10 @@ import * as Location from "expo-location";
 
 import { searchAddressSuggestions } from "../../../../services/maps/addressAutocomplete";
 import DinghyAlert from "../../../../services/DinghyAlert";
+import {
+  useDraftStore,
+  usePatchNewRequestDraft,
+} from "../../../../stores/useDraftStore";
 
 export const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
 export const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
@@ -47,16 +51,22 @@ function compactAddressLabel(value) {
  * @param {{ navigation: any, route: any }} param0
  */
 export default function useAddressPicker({ navigation, route }) {
-  const [picked, setPicked] = useState(null);
-  const [address, setAddress] = useState("");
-  const [addressInputFocused, setAddressInputFocused] = useState(false);
   const [addressSuggestions, setAddressSuggestions] = useState([]);
   const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
   const [addressSuggestError, setAddressSuggestError] = useState("");
   const [resolvingAddress, setResolvingAddress] = useState(false);
-  const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
-  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
-
+  const picked = useDraftStore((state) => state.newRequest.picked);
+  const address = useDraftStore((state) => state.newRequest.address);
+  const addressInputFocused = useDraftStore(
+    (state) => state.newRequest.addressInputFocused
+  );
+  const transportMode = useDraftStore(
+    (state) => state.newRequest.transportMode
+  );
+  const deliveryDistanceKm = useDraftStore(
+    (state) => state.newRequest.deliveryDistanceKm
+  );
+  const patchNewRequestDraft = usePatchNewRequestDraft();
   const addressInputRef = useRef(null);
   const suppressAddressSuggestRef = useRef(false);
   const addressSuggestReqRef = useRef(0);
@@ -66,6 +76,54 @@ export default function useAddressPicker({ navigation, route }) {
     transportMode: TRANSPORT_MECHANIC_COMES,
     deliveryDistanceKm: 30,
   });
+
+  const setPicked = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft((draft) => ({
+        picked:
+          typeof nextValue === "function"
+            ? nextValue(draft.picked)
+            : nextValue,
+      }));
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setAddress = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        address: String(nextValue || ""),
+      });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setAddressInputFocused = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        addressInputFocused: !!nextValue,
+      });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setTransportMode = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        transportMode: String(nextValue || TRANSPORT_MECHANIC_COMES),
+      });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setDeliveryDistanceKm = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        deliveryDistanceKm: Number(nextValue || 0),
+      });
+    },
+    [patchNewRequestDraft]
+  );
 
   // Apply initial defaults from owner profile (called from the init effect)
   const applyInitialDefaults = useCallback((defaults) => {

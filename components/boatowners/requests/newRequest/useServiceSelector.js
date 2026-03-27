@@ -3,6 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { supabase } from "../../../../supabase";
 import { getAvailableServices } from "../../../../services/providersService";
+import {
+  useDraftStore,
+  usePatchNewRequestDraft,
+} from "../../../../stores/useDraftStore";
 
 function flattenLeaves(nodes, acc = []) {
   if (!Array.isArray(nodes)) return acc;
@@ -35,12 +39,45 @@ function flattenLeaves(nodes, acc = []) {
  */
 export default function useServiceSelector(boatId) {
   const [catalog, setCatalog] = useState([]);
-  const [serviceQuery, setServiceQuery] = useState("");
-  const [serviceSearchFocused, setServiceSearchFocused] = useState(false);
-  const [selectedServices, setSelectedServices] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const suggestBoatIdRef = useRef(null);
+  const serviceQuery = useDraftStore((state) => state.newRequest.serviceQuery);
+  const serviceSearchFocused = useDraftStore(
+    (state) => state.newRequest.serviceSearchFocused
+  );
+  const selectedServices = useDraftStore(
+    (state) => state.newRequest.selectedServices
+  );
+  const patchNewRequestDraft = usePatchNewRequestDraft();
+
+  const setServiceQuery = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({ serviceQuery: String(nextValue || "") });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setServiceSearchFocused = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        serviceSearchFocused: !!nextValue,
+      });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setSelectedServices = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft((draft) => ({
+        selectedServices:
+          typeof nextValue === "function"
+            ? nextValue(draft.selectedServices)
+            : nextValue,
+      }));
+    },
+    [patchNewRequestDraft]
+  );
 
   // Load catalog once on mount
   useEffect(() => {

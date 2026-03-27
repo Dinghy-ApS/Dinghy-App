@@ -12,7 +12,7 @@ import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { supabase } from "../../../supabase";
+import { useSessionUserId } from "../../../stores/useSessionStore";
 import styles, { COLORS } from "../../../styles/boatowners/requests/ownerJobsStyles";
 
 import { listenOwnerRequestsSafe, getRequestsByOwnerPage } from "../../../services/requestsService";
@@ -193,8 +193,7 @@ function getLocationLabel(job) {
 export default function OwnerJobsScreen() {
   const navigation = useNavigation();
   const queryClient = useQueryClient();
-
-  const [ownerId, setOwnerId] = useState(null);
+  const ownerId = useSessionUserId();
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState("open"); // "open" | "active"
 
@@ -225,35 +224,6 @@ export default function OwnerJobsScreen() {
         .filter((r) => normalizeStatus(r?.status) !== "deleted") ?? null,
     [paginatedData]
   );
-
-  // 1) load ownerId (+ mere robust via session + auth change)
-  useEffect(() => {
-    let alive = true;
-
-    const boot = async () => {
-      try {
-        const { data, error } = await supabase.auth.getSession();
-        if (error) throw error;
-        if (!alive) return;
-        setOwnerId(data?.session?.user?.id ?? null);
-      } catch {
-        if (!alive) return;
-        setOwnerId(null);
-      }
-    };
-
-    boot();
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!alive) return;
-      setOwnerId(session?.user?.id ?? null);
-    });
-
-    return () => {
-      alive = false;
-      sub?.subscription?.unsubscribe?.();
-    };
-  }, []);
 
   // 2) realtime listener — invalider alle sider ved ændring (setQueryData virker ikke på infinite query)
   useEffect(() => {

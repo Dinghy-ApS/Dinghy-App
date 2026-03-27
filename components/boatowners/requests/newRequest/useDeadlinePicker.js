@@ -1,7 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { Platform } from "react-native";
 
 import DinghyAlert from "../../../../services/DinghyAlert";
+import {
+  useDraftStore,
+  usePatchNewRequestDraft,
+} from "../../../../stores/useDraftStore";
 
 export function startOfDay(value) {
   const next = new Date(value);
@@ -14,9 +18,40 @@ export function isPastDay(value) {
 }
 
 export default function useDeadlinePicker() {
-  const [selectedOption, setSelectedOption] = useState("Fleksibel");
-  const [date, setDate] = useState(() => startOfDay(new Date()));
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const selectedOption = useDraftStore((state) => state.newRequest.selectedOption);
+  const date = useDraftStore((state) => state.newRequest.date);
+  const showDatePicker = useDraftStore((state) => state.newRequest.showDatePicker);
+  const patchNewRequestDraft = usePatchNewRequestDraft();
+
+  const setSelectedOption = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        selectedOption: String(nextValue || "Fleksibel"),
+      });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setDate = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({
+        date: startOfDay(nextValue || new Date()),
+      });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setShowDatePicker = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft((draft) => ({
+        showDatePicker:
+          typeof nextValue === "function"
+            ? !!nextValue(draft.showDatePicker)
+            : !!nextValue,
+      }));
+    },
+    [patchNewRequestDraft]
+  );
 
   const todayStartTs = startOfDay(new Date()).getTime();
   const minDate = useMemo(() => new Date(todayStartTs), [todayStartTs]);
