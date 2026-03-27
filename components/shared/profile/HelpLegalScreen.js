@@ -11,7 +11,7 @@ const DEFAULTS = {
   PRIVACY_URL: "https://www.dinghy.dk/privacy.html",
   TERMS_URL: "https://www.dinghy.dk/terms.html",
   LEGAL_URL: "https://www.dinghy.dk/juridisk.html",
-  SUPPORT_EMAIL: "support@dinghy.dk",
+  SUPPORT_EMAIL: "support.dinghy@gmail.com",
 };
 
 export default function HelpLegalScreen({ route }) {

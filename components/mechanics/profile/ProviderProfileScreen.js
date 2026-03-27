@@ -40,7 +40,7 @@ const SUPPORT_URL = "https://www.dinghy.dk/kontakt.html";
 const PRIVACY_URL = "https://www.dinghy.dk/privacy.html";
 const TERMS_URL = "https://www.dinghy.dk/terms.html";
 const LEGAL_URL = "https://www.dinghy.dk/juridisk.html";
-const SUPPORT_EMAIL = "support@dinghy.dk";
+const SUPPORT_EMAIL = "support.dinghy@gmail.com";
 
 /* Helpers */
 const DKK = (n) =>
