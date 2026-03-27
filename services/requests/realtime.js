@@ -4,7 +4,6 @@ import { T } from "./tables";
 import { safeArray } from "./helpers";
 import { getOpenRequests, getRequestsByOwner } from "./crud";
 import { getBids } from "./bids";
-import { getProviderPublicSummary } from "../providers/publicSummary";
 
 function debounce(fn, ms = 150) {
   let timer;
@@ -204,30 +203,55 @@ export function listenBidsCount(jobId, callback, errorCallback) {
 
 export function listenBidsEnriched(jobId, callback, errorCallback) {
   if (!jobId) return () => {};
-  const cache = new Map();
 
   return listenBids(
     jobId,
     async (raw) => {
       try {
-        const enriched = await Promise.all(
-          safeArray(raw).map(async (b) => {
-            const pid = b.provider_id;
-            let sum = pid ? cache.get(pid) : null;
-            if (!sum && pid) {
-              sum = await getProviderPublicSummary(pid).catch(() => null);
-              if (sum) cache.set(pid, sum);
+        const bids = safeArray(raw);
+
+        // Batch-løsning: i stedet for 2×N queries (én getProviderPublicSummary per bud),
+        // hentes alle providers i 2 queries og merges i hukommelsen.
+        const providerIds = [...new Set(bids.map((b) => b.provider_id).filter(Boolean))];
+
+        const [{ data: profiles }, { data: providers }] = await Promise.all([
+          supabase.from("profiles").select("id,email,full_name").in("id", providerIds),
+          supabase.from("providers").select("profile_id,company_name,rating,rating_sum,rating_count,review_count").in("profile_id", providerIds),
+        ]);
+
+        const profileMap = Object.fromEntries((profiles ?? []).map((p) => [p.id, p]));
+        const providerMap = Object.fromEntries((providers ?? []).map((p) => [p.profile_id, p]));
+
+        const enriched = bids.map((b) => {
+          const pid = b.provider_id;
+          const prof = profileMap[pid];
+          const prov = providerMap[pid];
+
+          // Rating-beregning matcher logikken i publicSummary.js
+          let avgRating = 0;
+          let reviewCount = 0;
+          if (prov) {
+            const direct = prov.rating != null ? Number(prov.rating) : null;
+            const cnt = Number(prov.rating_count ?? prov.review_count ?? 0);
+            if (direct != null) {
+              avgRating = direct;
+              reviewCount = cnt;
+            } else {
+              reviewCount = cnt;
+              avgRating = cnt > 0 ? Number(prov.rating_sum ?? 0) / cnt : 0;
             }
-            return {
-              ...b,
-              provider: {
-                name: sum?.companyName || sum?.displayName || sum?.email || "Ukendt udbyder",
-                avgRating: sum?.avgRating ?? 0,
-                reviewCount: sum?.reviewCount ?? 0,
-              },
-            };
-          })
-        );
+          }
+
+          return {
+            ...b,
+            provider: {
+              name: prov?.company_name || prof?.full_name || prof?.email || "Ukendt udbyder",
+              avgRating,
+              reviewCount,
+            },
+          };
+        });
+
         callback?.(enriched);
       } catch {
         callback?.(raw);
