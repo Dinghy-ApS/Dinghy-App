@@ -199,7 +199,22 @@ export async function getBids(jobId) {
     .order("created_at", { ascending: false });
 
   throwIfError(error, "Kunne ikke hente bud");
-  return safeArray(data).map((b) => ({ ...b, accepted: !!b.accepted }));
+  const bids = safeArray(data).map((b) => ({ ...b, accepted: !!b.accepted }));
+
+  if (!bids.length) return bids;
+
+  const bidIds = bids.map((b) => b.id).filter(Boolean);
+  const { data: commentData } = await supabase
+    .from("bid_comments")
+    .select("bid_id")
+    .in("bid_id", bidIds);
+
+  const countMap = {};
+  for (const row of commentData || []) {
+    countMap[row.bid_id] = (countMap[row.bid_id] || 0) + 1;
+  }
+
+  return bids.map((b) => ({ ...b, comment_count: countMap[b.id] || 0 }));
 }
 
 async function getBid(jobId, bidId) {

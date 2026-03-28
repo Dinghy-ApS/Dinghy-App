@@ -99,6 +99,7 @@ export default function JobDetailScreen() {
   const [transportCost, setTransportCost] = useState("");
   const [materialsCost, setMaterialsCost] = useState("");
   const [message, setMessage] = useState("");
+  const didInitBidFormRef = useRef(false);
   const [descExpanded, setDescExpanded] = useState(false);
 
   const [flash, setFlash] = useState("");
@@ -238,6 +239,19 @@ export default function JobDetailScreen() {
   }, [bids, uid]);
 
   const bidsCount = useMemo(() => (Array.isArray(bids) ? bids.length : 0), [bids]);
+
+  useEffect(() => {
+    if (!myBidRow?.id || didInitBidFormRef.current) return;
+    didInitBidFormRef.current = true;
+    const pt = myBidRow.price_type === "hourly" ? "hourly" : "fixed";
+    setPriceType(pt);
+    setFixedPrice(pt === "fixed" ? String(myBidRow.price ?? "") : "");
+    setHourlyRate(pt === "hourly" ? String(myBidRow.hourly_rate ?? "") : "");
+    setEstimatedHours(pt === "hourly" ? String(myBidRow.estimated_hours ?? "") : "");
+    setTransportCost(myBidRow.transport_cost > 0 ? String(myBidRow.transport_cost) : "");
+    setMaterialsCost(myBidRow.materials_cost > 0 ? String(myBidRow.materials_cost) : "");
+    setMessage(myBidRow.message ?? "");
+  }, [myBidRow]);
 
   const ownerDeliversBoat = useMemo(
     () => Boolean(job?.owner_delivers_boat ?? job?.ownerDeliversBoat),
@@ -621,13 +635,7 @@ export default function JobDetailScreen() {
         navigation.setParams({ flash: "Bud sendt" });
       }
 
-      setPriceType("fixed");
-      setFixedPrice("");
-      setHourlyRate("");
-      setEstimatedHours("");
-      setTransportCost("");
-      setMaterialsCost("");
-      setMessage("");
+      didInitBidFormRef.current = false;
       await reload();
     } catch (e) {
       DinghyAlert.show("Fejl", e?.message || "Kunne ikke afgive bud.", { type: "danger" });
@@ -1002,6 +1010,7 @@ const onPrimaryPress = useCallback(() => {
       onPrimaryPress={onPrimaryPress}
       primaryCta={primaryCta}
       myBid={myBidRow ? DKK(myBidRow.price) : null}
+      myBidData={myBidRow ?? null}
       bids={bidsWithMetrics}
       bidSortMode={bidSortMode}
       onChangeBidSort={setBidSortMode}

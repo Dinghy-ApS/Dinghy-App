@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import RequestMediaCarousel from "../RequestMediaCarousel";
 import ProfileAvatar from "../ProfileAvatar";
 import FlowStatusCard from "../../FlowStatusCard";
+import BidCommentThread from "../../BidCommentThread";
 import styles from "../../../../styles/shared/requests/jobDetailStyles";
 import ScreenLoader from "../../ScreenLoader";
 
@@ -382,6 +383,7 @@ export default function JobDetailView({
   onProposeTime,
   onConfirmTime,
   onReproposeTime,
+  myBidData,
 }) {
   const bidsYRef = useRef(0);
   const bidSectionYRef = useRef(0);
@@ -389,6 +391,7 @@ export default function JobDetailView({
   const bidMessageInputYRef = useRef(0);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [focusedBidInput, setFocusedBidInput] = useState(null);
+  const [expandedCommentBidId, setExpandedCommentBidId] = useState(null);
 
   const bidList = useMemo(() => (Array.isArray(bids) ? bids : []), [bids]);
   const hasBids = bidList.length > 0;
@@ -599,11 +602,38 @@ export default function JobDetailView({
     );
   }
 
+  const bidCommentToggleStyle = {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    marginTop: -2,
+  };
+  const bidCommentToggleLabelStyle = {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#6B7280",
+  };
+  const bidCommentToggleLabelActiveStyle = { color: "#0a84ff" };
+  const bidCommentThreadWrapStyle = {
+    borderWidth: 1,
+    borderColor: "#e6eef4",
+    borderRadius: 16,
+    backgroundColor: "#F8FBFF",
+    padding: 12,
+    marginTop: 2,
+    marginBottom: 6,
+  };
+
   const renderBidCard = (b) => {
     const id = String(b?.id || "");
     const status = String(b?.status || "active").toLowerCase();
     const isAccepted = status === "accepted";
     const isRejected = status === "rejected";
+    const commentCount = Number(b?.comment_count ?? 0);
+    const isCommentExpanded = expandedCommentBidId === id;
     const bidDistanceLabel = formatDistanceLabel(b?.distance_km_from_job);
     const hasBidDistance = !!bidDistanceLabel;
 
@@ -624,109 +654,152 @@ export default function JobDetailView({
     const delivery = bidDeliveryInfo(b);
 
     return (
-      <TouchableOpacity
-        key={id}
-        activeOpacity={0.92}
-        onPress={() => onPressBid?.(b)}
-        disabled={!onPressBid || saving}
-        style={[
-          styles.bidCard,
-          isAccepted && styles.bidCardAccepted,
-          isRejected && styles.bidCardRejected,
-        ]}
-      >
-        <View style={styles.bidTopRow}>
-          <ProfileAvatar
-            value={avatar}
-            name={providerName}
-            containerStyle={styles.bidAvatar}
-            imageStyle={styles.bidAvatarImage}
-            textStyle={styles.bidAvatarText}
-          />
+      <View key={id}>
+        <TouchableOpacity
+          activeOpacity={0.92}
+          onPress={() => onPressBid?.(b)}
+          disabled={!onPressBid || saving}
+          style={[
+            styles.bidCard,
+            isAccepted && styles.bidCardAccepted,
+            isRejected && styles.bidCardRejected,
+          ]}
+        >
+          <View style={styles.bidTopRow}>
+            <ProfileAvatar
+              value={avatar}
+              name={providerName}
+              containerStyle={styles.bidAvatar}
+              imageStyle={styles.bidAvatarImage}
+              textStyle={styles.bidAvatarText}
+            />
 
-          <View style={styles.bidMain}>
-            <Text style={styles.bidName} numberOfLines={1}>
-              {providerName}
-            </Text>
-            <View style={styles.bidMetaRow}>
-              <View style={styles.bidRatingRow}>
-                <StarsInline rating={rating} />
-                {!!reviewCount ? (
-                  <Text style={styles.bidReviews} numberOfLines={1}>
-                    {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+            <View style={styles.bidMain}>
+              <Text style={styles.bidName} numberOfLines={1}>
+                {providerName}
+              </Text>
+              <View style={styles.bidMetaRow}>
+                <View style={styles.bidRatingRow}>
+                  <StarsInline rating={rating} />
+                  {!!reviewCount ? (
+                    <Text style={styles.bidReviews} numberOfLines={1}>
+                      {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+                    </Text>
+                  ) : null}
+                </View>
+                {hasBidDistance ? (
+                  <Text style={styles.bidDistanceMeta} numberOfLines={1}>
+                    {bidDistanceLabel}
                   </Text>
                 ) : null}
               </View>
-              {hasBidDistance ? (
-                <Text style={styles.bidDistanceMeta} numberOfLines={1}>
-                  {bidDistanceLabel}
-                </Text>
-              ) : null}
+            </View>
+
+            <View style={styles.bidRight}>
+              <Text
+                style={[
+                  styles.bidPrice,
+                  isAccepted && styles.bidPriceAccepted,
+                  isRejected && styles.bidPriceRejected,
+                ]}
+              >
+                {bidPrice}
+              </Text>
             </View>
           </View>
 
-          <View style={styles.bidRight}>
-            <Text
+          <View style={styles.bidBadgesRow}>
+            <View
               style={[
-                styles.bidPrice,
-                isAccepted && styles.bidPriceAccepted,
-                isRejected && styles.bidPriceRejected,
-              ]}
-            >
-              {bidPrice}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.bidBadgesRow}>
-          <View
-            style={[
-              styles.bidBadge,
-              isAccepted
-                ? styles.bidBadgeAccepted
-                : isRejected
-                ? styles.bidBadgeRejected
-                : styles.bidBadgeActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.bidBadgeText,
+                styles.bidBadge,
                 isAccepted
-                  ? styles.bidBadgeTextAccepted
+                  ? styles.bidBadgeAccepted
                   : isRejected
-                  ? styles.bidBadgeTextRejected
-                  : styles.bidBadgeTextActive,
+                  ? styles.bidBadgeRejected
+                  : styles.bidBadgeActive,
               ]}
             >
-              {bidStatusLabel(status)}
-            </Text>
-          </View>
-        </View>
-
-        {!!b?.message ? (
-          <View style={styles.bidMessageBox}>
-            <Text style={styles.bidMessage} numberOfLines={2}>
-              {b.message}
-            </Text>
-          </View>
-        ) : null}
-
-        {ownerDeliversBoat && isAccepted && (delivery.label || delivery.hasCoords) ? (
-          <View style={[styles.bidMessageBox, styles.bidDeliveryBox]}>
-            <View style={styles.bidDeliveryHeader}>
-              <Ionicons name="location-outline" size={14} color={styles._iconPrimary.color} />
-              <Text style={styles.bidDeliveryTitle}>Afleveringssted</Text>
-              {Number.isFinite(delivery.distanceKm) ? (
-                <Text style={styles.bidDeliveryDistance}>{delivery.distanceKm.toFixed(1)} km</Text>
-              ) : null}
+              <Text
+                style={[
+                  styles.bidBadgeText,
+                  isAccepted
+                    ? styles.bidBadgeTextAccepted
+                    : isRejected
+                    ? styles.bidBadgeTextRejected
+                    : styles.bidBadgeTextActive,
+                ]}
+              >
+                {bidStatusLabel(status)}
+              </Text>
             </View>
-            <Text style={styles.bidMessage} numberOfLines={2}>
-              {delivery.label || "Lokation valgt i kort"}
-            </Text>
           </View>
-        ) : null}
-      </TouchableOpacity>
+
+          {!!b?.message ? (
+            <View style={styles.bidMessageBox}>
+              <Text style={styles.bidMessage} numberOfLines={2}>
+                {b.message}
+              </Text>
+            </View>
+          ) : null}
+
+          {ownerDeliversBoat && isAccepted && (delivery.label || delivery.hasCoords) ? (
+            <View style={[styles.bidMessageBox, styles.bidDeliveryBox]}>
+              <View style={styles.bidDeliveryHeader}>
+                <Ionicons name="location-outline" size={14} color={styles._iconPrimary.color} />
+                <Text style={styles.bidDeliveryTitle}>Afleveringssted</Text>
+                {Number.isFinite(delivery.distanceKm) ? (
+                  <Text style={styles.bidDeliveryDistance}>{delivery.distanceKm.toFixed(1)} km</Text>
+                ) : null}
+              </View>
+              <Text style={styles.bidMessage} numberOfLines={2}>
+                {delivery.label || "Lokation valgt i kort"}
+              </Text>
+            </View>
+          ) : null}
+        </TouchableOpacity>
+
+        {/* Comment toggle */}
+        {!isRejected && (
+          <TouchableOpacity
+            style={bidCommentToggleStyle}
+            onPress={() => setExpandedCommentBidId(isCommentExpanded ? null : id)}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name={isCommentExpanded ? "chatbubble" : "chatbubble-outline"}
+              size={13}
+              color={commentCount > 0 ? "#0a84ff" : "#6B7280"}
+            />
+            <Text style={[bidCommentToggleLabelStyle, commentCount > 0 && bidCommentToggleLabelActiveStyle]}>
+              {commentCount > 0
+                ? `${commentCount} ${commentCount === 1 ? "spørgsmål" : "spørgsmål"}`
+                : isOwner
+                ? "Skriv til mekaniker"
+                : "Se samtale"}
+            </Text>
+            <Ionicons
+              name={isCommentExpanded ? "chevron-up" : "chevron-down"}
+              size={12}
+              color="#6B7280"
+            />
+          </TouchableOpacity>
+        )}
+
+        {/* Comment thread — shown when expanded */}
+        {isCommentExpanded && (
+          <View style={bidCommentThreadWrapStyle}>
+            <BidCommentThread
+              bidId={id}
+              requestId={job?.id}
+              bidMessage={b?.message || ""}
+              providerName={providerName}
+              providerAvatar={avatar}
+              isOwner={isOwner}
+              isAccepted={isAccepted}
+            />
+          </View>
+        )}
+      </View>
     );
   };
 
@@ -1037,6 +1110,27 @@ export default function JobDetailView({
               </View>
             </>
           )}
+
+          {/* Samtale på eget bud — kun mekaniker */}
+          {!isOwner && myBidData?.id ? (
+            <>
+              <View style={styles.divider} />
+              <View style={{ paddingHorizontal: 18, paddingVertical: 14, gap: 10 }}>
+                <Text style={{ fontSize: 15, fontWeight: "900", color: "#0f1f2a" }}>
+                  Samtale om dit bud
+                </Text>
+                <BidCommentThread
+                  bidId={myBidData.id}
+                  requestId={job?.id}
+                  bidMessage={myBidData.message || ""}
+                  providerName={myBidData.providerName || "Dig"}
+                  providerAvatar={myBidData.providerAvatar || null}
+                  isOwner={false}
+                  isAccepted={String(myBidData.status || "").toLowerCase() === "accepted"}
+                />
+              </View>
+            </>
+          ) : null}
 
           {/* Bud sektion */}
           {canSeeBids ? (
