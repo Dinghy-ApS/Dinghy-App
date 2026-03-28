@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DinghyAlert from "../../../../services/DinghyAlert";
 import { useRoute, useNavigation, useFocusEffect } from "@react-navigation/native";
+import { supabase } from "../../../../supabase";
 import * as Location from "expo-location";
 
 import JobDetailView from "./JobDetailView";
@@ -861,6 +862,19 @@ const onPrimaryPress = useCallback(() => {
     navigation.navigate("EditRequest", { jobId });
   }, [navigation, jobId]);
 
+  const onFlowStepUpdate = useCallback(async (requestId, targetStep) => {
+    if (!requestId || !targetStep) return;
+    const { error } = await supabase
+      .from("service_requests")
+      .update({ flow_step: targetStep })
+      .eq("id", requestId);
+    if (error) throw error;
+    await reload({ silent: true });
+    setFlash("Status opdateret");
+    const t = setTimeout(() => setFlash(""), 4000);
+    return () => clearTimeout(t);
+  }, [reload]);
+
   return (
     <JobDetailView
       loading={loading}
@@ -927,6 +941,10 @@ const onPrimaryPress = useCallback(() => {
       onSelectBidDeliverySuggestion={applyBidDeliverySuggestion}
       onUseBidDeliveryAddress={useTypedBidDeliveryAddress}
       onOpenBidDeliveryMap={openBidDeliveryMap}
+      flowStep={job?.flow_step ?? null}
+      transportMode={job?.transport_mode ?? null}
+      isOwner={role === "owner"}
+      onFlowStepUpdate={onFlowStepUpdate}
     />
   );
 }

@@ -16,6 +16,7 @@ import MapView, { Marker } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
 import RequestMediaCarousel from "../RequestMediaCarousel";
 import ProfileAvatar from "../ProfileAvatar";
+import FlowStatusCard from "../../FlowStatusCard";
 import styles from "../../../../styles/shared/requests/jobDetailStyles";
 import ScreenLoader from "../../ScreenLoader";
 
@@ -368,6 +369,12 @@ export default function JobDetailView({
   onSelectBidDeliverySuggestion,
   onUseBidDeliveryAddress,
   onOpenBidDeliveryMap,
+
+  // ✅ Flow status
+  flowStep,
+  transportMode,
+  isOwner,
+  onFlowStepUpdate,
 }) {
   const bidsYRef = useRef(0);
   const bidSectionYRef = useRef(0);
@@ -833,6 +840,16 @@ export default function JobDetailView({
               </View>
               <Text style={styles.flashText}>{flash}</Text>
             </View>
+          )}
+
+          {!!flowStep && (P?.status === "assigned" || P?.status === "in_progress") && (
+            <FlowStatusCard
+              requestId={job?.id}
+              transportMode={transportMode}
+              flowStep={flowStep}
+              isOwner={isOwner}
+              onStepComplete={onFlowStepUpdate}
+            />
           )}
 
           <View style={styles.sheetHeader}>
