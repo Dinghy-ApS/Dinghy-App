@@ -68,6 +68,21 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/send-service-request-completed-email/index.ts"
 
+[functions.send-new-bid-email]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-new-bid-email/index.ts"
+
+[functions.send-bid-accepted-email]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-bid-accepted-email/index.ts"
+
+[functions.send-job-cancelled-email]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-job-cancelled-email/index.ts"
+
 [functions.auth-provider-signup]
 enabled = true
 verify_jwt = false
