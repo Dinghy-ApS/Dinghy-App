@@ -268,6 +268,10 @@ Deno.serve(async (req) => {
               payerId,
               payeeId,
             },
+            flow_step: "completed",
+            documentation_locked: false,
+            documentation_released_at: paidAt,
+            payment_completed_at: paidAt,
             updated_at: paidAt,
           })
           .eq("id", srId);

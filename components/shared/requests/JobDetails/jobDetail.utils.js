@@ -61,6 +61,9 @@ export function computeViewerRole(job, uid) {
   return "otherProvider";
 }
 
+// flow_steps where cancellation is blocked (mirrors DB trigger)
+const PROTECTED_FLOW_STEPS = new Set(["in_progress", "awaiting_payment", "completed"]);
+
 export function derivePermissions(job, role, uid, { reviewedFlag = false } = {}) {
   const statusRaw = String(job?.status || "open");
   const status = deriveStatusSlug(job, { reviewedFlag });
@@ -77,6 +80,13 @@ export function derivePermissions(job, role, uid, { reviewedFlag = false } = {})
   const isCompleted = ["completed", "paid", "reviewed"].includes(status);
   const isPaid = ["paid", "reviewed"].includes(status);
   const isReviewed = status === "reviewed";
+
+  // Anti-cheat: block cancellation once job has reached a protected flow step
+  const flowStep = String(job?.flow_step ?? "").trim();
+  const cancelBlocked = PROTECTED_FLOW_STEPS.has(flowStep);
+  const cancelBlockedReason = cancelBlocked
+    ? "Opgaven er i gang eller afventer betaling. Kontakt support@dinghy.dk hvis du har brug for hjælp."
+    : null;
 
   // Chat er OK til og med "paid" (hvis du vil), men IKKE efter anmeldt.
   const canOpenChatAsProvider = isAssignedProvider && (isAssigned || isInProgress || isCompleted);
@@ -110,18 +120,22 @@ export function derivePermissions(job, role, uid, { reviewedFlag = false } = {})
     // start/complete
     canStart: isAssignedProvider && isAssigned && !isInProgress,
     canComplete: isAssignedProvider && isInProgress,
-    canCancelAsProvider: isAssignedProvider && (isAssigned || isInProgress),
+    canCancelAsProvider: isAssignedProvider && (isAssigned || isInProgress) && !cancelBlocked,
 
     // Owner actions
     canViewBids: isOwner,
     canChooseBid: isOwner && isOpen,
-    canDeleteRequest: isOwner && isOpen,
+    canDeleteRequest: isOwner && isOpen && !cancelBlocked,
 
     canEditRequest,
 
     // Shared
     canOpenChat,
     canOpenStatus,
+
+    // Anti-cheat
+    cancelBlocked,
+    cancelBlockedReason,
   };
 }
 

@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
     // Load service request
     const { data: sr, error: srErr } = await supabase
       .from("service_requests")
-      .select("id, owner_id, accepted_provider_id, accepted_price, status")
+      .select("id, owner_id, accepted_provider_id, accepted_price, status, flow_step")
       .eq("id", service_request_id)
       .maybeSingle();
 
@@ -79,8 +79,12 @@ Deno.serve(async (req) => {
       return json({ error: "Forbidden (not owner of this service request)" }, 403);
     }
 
-    if (sr.status !== "completed") {
-      return json({ error: `Payment allowed only when status is 'completed'. Current: ${sr.status}` }, 400);
+    const paymentAllowed =
+      sr.status === "completed" ||
+      sr.flow_step === "awaiting_payment";
+
+    if (!paymentAllowed) {
+      return json({ error: `Payment allowed only when status is 'completed' or flow_step is 'awaiting_payment'. Current: status=${sr.status}, flow_step=${sr.flow_step}` }, 400);
     }
 
     if (!sr.accepted_provider_id) return json({ error: "No accepted provider" }, 400);

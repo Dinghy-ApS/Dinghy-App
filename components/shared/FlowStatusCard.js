@@ -30,6 +30,18 @@ const BG_CARD   = "#F8FBFF";
 const TRACK_BG  = "#DBEAFE";
 const FILL_CLR  = PRIMARY;
 
+const GREEN = "#16A34A";
+
+const DKK = (n) =>
+  Number.isFinite(Number(n))
+    ? new Intl.NumberFormat("da-DK", {
+        style: "currency",
+        currency: "DKK",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(Math.round(Number(n)))
+    : "—";
+
 /**
  * Props:
  *  requestId     {string}   — ID of the service_request
@@ -37,6 +49,8 @@ const FILL_CLR  = PRIMARY;
  *  flowStep      {string}   — current flow_step value from DB
  *  isOwner       {boolean}  — true = boat owner view, false = mechanic view
  *  onStepComplete{function} — async (requestId, targetStep) => void
+ *  onPayNow      {function} — () => void  — called when owner taps "Betal"
+ *  acceptedPrice {number}   — agreed price in DKK major units
  */
 export default function FlowStatusCard({
   requestId,
@@ -52,6 +66,8 @@ export default function FlowStatusCard({
   onConfirm,
   onRepropose,
   actionsDisabled = false,
+  onPayNow,
+  acceptedPrice,
 }) {
   const [advancing, setAdvancing] = useState(false);
 
@@ -118,6 +134,27 @@ export default function FlowStatusCard({
           onRepropose={onRepropose}
           disabled={actionsDisabled}
         />
+      )}
+
+      {/* Owner payment UI — når opgaven afventer betaling */}
+      {isOwner && step === FLOW_STEPS.AWAITING_PAYMENT && (
+        <View style={s.paymentBox}>
+          <Text style={s.paymentTitle}>Opgaven er færdig — betal for at afslutte</Text>
+          {Number.isFinite(Number(acceptedPrice)) && Number(acceptedPrice) > 0 && (
+            <Text style={s.paymentAmount}>{DKK(acceptedPrice)}</Text>
+          )}
+          <Text style={s.paymentSub}>Betaling frigiver dokumentation fra mekanikeren</Text>
+          <TouchableOpacity
+            style={[s.payBtn, actionsDisabled && s.ctaBtnDisabled]}
+            onPress={onPayNow}
+            disabled={actionsDisabled}
+            activeOpacity={0.88}
+          >
+            <Text style={s.payBtnText}>
+              Betal {Number.isFinite(Number(acceptedPrice)) && Number(acceptedPrice) > 0 ? DKK(acceptedPrice) : ""}
+            </Text>
+          </TouchableOpacity>
+        </View>
       )}
 
       {/* Mechanic CTA button */}
@@ -223,5 +260,44 @@ const s = StyleSheet.create({
     color: "#fff",
     fontWeight: "900",
     fontSize: 14,
+  },
+
+  // Payment box (owner awaiting_payment)
+  paymentBox: {
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    backgroundColor: "#F0FDF4",
+    borderRadius: 12,
+    padding: 14,
+    gap: 6,
+  },
+  paymentTitle: {
+    fontWeight: "900",
+    fontSize: 15,
+    color: "#14532D",
+  },
+  paymentAmount: {
+    fontWeight: "900",
+    fontSize: 24,
+    color: "#15803D",
+  },
+  paymentSub: {
+    fontSize: 12,
+    color: "#166534",
+    fontWeight: "600",
+  },
+  payBtn: {
+    backgroundColor: GREEN,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  payBtnText: {
+    color: "#fff",
+    fontWeight: "900",
+    fontSize: 15,
   },
 });

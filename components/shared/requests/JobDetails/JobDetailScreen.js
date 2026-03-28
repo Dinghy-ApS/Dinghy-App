@@ -750,6 +750,11 @@ export default function JobDetailScreen() {
   const onCancelProvider = useCallback(() => {
     if (!uid || !jobId) return;
 
+    if (P.cancelBlocked) {
+      DinghyAlert.show("Kan ikke annulleres", P.cancelBlockedReason, { type: "warning" });
+      return;
+    }
+
     DinghyAlert.confirm("Annullér opgaven?", "Det vil frigive opgaven igen til andre mekanikere.", {
       danger: true,
       confirmLabel: "Annullér",
@@ -765,10 +770,15 @@ export default function JobDetailScreen() {
         }
       },
     });
-  }, [uid, jobId, reload, setSaving, job]);
+  }, [uid, jobId, reload, setSaving, job, P]);
 
   const onDeleteRequest = useCallback(() => {
     if (!jobId || role !== "owner") return;
+
+    if (P.cancelBlocked) {
+      DinghyAlert.show("Kan ikke annulleres", P.cancelBlockedReason, { type: "warning" });
+      return;
+    }
 
     DinghyAlert.confirm("Slet opgave?", "Opgaven fjernes fra din oversigt.", {
       danger: true,
@@ -785,7 +795,7 @@ export default function JobDetailScreen() {
         }
       },
     });
-  }, [jobId, role, navigation, setSaving]);
+  }, [jobId, role, navigation, setSaving, P]);
 
   const openRoute = useCallback(async () => {
     const loc = job?.locationParsed;
@@ -960,6 +970,18 @@ const onPrimaryPress = useCallback(() => {
     showFlashMessage("Status opdateret");
   }, [reload, invalidateRequestQueries, showFlashMessage]);
 
+  const onPayNow = useCallback(() => {
+    const providerId = job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
+    const ownerId = job?.owner_id ?? null;
+    if (!job?.id || !providerId || !ownerId) return;
+    navigateInChain("OwnerCheckout", {
+      jobId: job.id,
+      providerId,
+      ownerId,
+      amount: Number(job?.accepted_price ?? job?.acceptedPrice ?? 0) || undefined,
+    });
+  }, [job, navigateInChain]);
+
   return (
     <JobDetailView
       loading={loading}
@@ -1038,6 +1060,9 @@ const onPrimaryPress = useCallback(() => {
       onProposeTime={onProposeTime}
       onConfirmTime={onConfirmTime}
       onReproposeTime={onReproposeTime}
+      myBidData={myBidRow ?? null}
+      onPayNow={onPayNow}
+      acceptedPrice={job?.accepted_price ?? job?.acceptedPrice ?? null}
     />
   );
 }

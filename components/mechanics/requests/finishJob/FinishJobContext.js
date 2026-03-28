@@ -462,7 +462,19 @@ export function FinishJobProvider({ jobId, children }) {
         throw new Error(friendlyError(error, "Kunne ikke afslutte jobbet — prøv igen eller kontakt support."));
       }
 
-      // Best-effort notifikation til owner: opgaven er afsluttet/dokumenteret.
+      // Sæt betalings- og dokumentations-kolonner.
+      const now = new Date().toISOString();
+      await supabase
+        .from("service_requests")
+        .update({
+          marked_complete_at: now,
+          marked_complete_by: uid,
+          flow_step: "awaiting_payment",
+          documentation_locked: true,
+        })
+        .eq("id", jobId);
+
+      // Best-effort notifikation til owner: opgaven er færdig, betal nu.
       try {
         const { data: notifyData, error: notifyErr } = await supabase.functions.invoke(
           "notify-owner-job-completed",

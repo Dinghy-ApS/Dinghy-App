@@ -128,8 +128,8 @@ serve(async (req) => {
     const providerName = String(providerProfile?.full_name || "").trim() || "Mekanikeren";
     const requestTitle = String(job.service_name || job.title || "din opgave").trim();
 
-    const notifTitle = "Din opgave er afsluttet";
-    const notifBody = `${providerName} har afsluttet og dokumenteret "${requestTitle}".`;
+    const notifTitle = "Din opgave er færdig!";
+    const notifBody = "Betal nu for at se dokumentation og afslutte opgaven";
 
     const { data: notifRow, error: notifErr } = await admin
       .from("notifications")

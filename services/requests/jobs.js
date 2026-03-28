@@ -552,7 +552,7 @@ export async function getServiceCatalogMap({ force = false } = {}) {
 
 /** ---------- queries ---------- */
 const BASE_SELECT =
-  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at, accepted_price, accepted_at, started_at, completed_at, bids_count";
+  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at, accepted_price, accepted_at, started_at, completed_at, paid_at, payment, bids_count, marked_complete_at, marked_complete_by, payment_completed_at, documentation_locked, documentation_released_at, payment_reminder_count, last_reminder_sent_at";
 
 const BOAT_SELECT = "boat:boats (id, owner_id, name, model, type, year, length, width, draft)";
 

@@ -384,6 +384,8 @@ export default function JobDetailView({
   onConfirmTime,
   onReproposeTime,
   myBidData,
+  onPayNow,
+  acceptedPrice,
 }) {
   const bidsYRef = useRef(0);
   const bidSectionYRef = useRef(0);
@@ -922,7 +924,8 @@ export default function JobDetailView({
             </View>
           )}
 
-          {(P?.status === "assigned" || P?.status === "in_progress") && (
+          {(P?.status === "assigned" || P?.status === "in_progress" ||
+            (isOwner && flowStep === "awaiting_payment")) && (
             <FlowStatusCard
               requestId={job?.id}
               transportMode={transportMode}
@@ -937,6 +940,8 @@ export default function JobDetailView({
               onConfirm={onConfirmTime}
               onRepropose={onReproposeTime}
               actionsDisabled={saving}
+              onPayNow={onPayNow}
+              acceptedPrice={acceptedPrice}
             />
           )}
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StatusBar } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, StatusBar, StyleSheet } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -159,6 +159,11 @@ export default function JobStatusScreen() {
   const isPaid = useMemo(() => ["paid", "reviewed"].includes(statusSlug), [statusSlug]);
   const isReviewed = useMemo(() => statusSlug === "reviewed", [statusSlug]);
   const isCompleted = useMemo(() => ["completed", "paid", "reviewed"].includes(statusSlug), [statusSlug]);
+
+  const documentationLocked = useMemo(
+    () => Boolean(jobRaw?.documentation_locked ?? true),
+    [jobRaw?.documentation_locked]
+  );
 
   const title = job?.service_name || job?.title || "Opgave";
   const createdLabel = formatRelativeTimeDa(jobRaw?.created_at ?? job?.created_at);
@@ -373,11 +378,14 @@ export default function JobStatusScreen() {
       {
         key: "completed",
         title: "Afsluttet & dokumenteret",
-        subtitle: "Opgaven er afsluttet. Dokumentation bliver gemt i din digitale servicebog.",
+        subtitle: isCompleted && documentationLocked
+          ? "Betaling frigiver dokumentation og servicebogen."
+          : "Opgaven er afsluttet. Dokumentation bliver gemt i din digitale servicebog.",
         ts: completedTs,
         state: isCompleted ? (statusSlug === "completed" ? "current" : "done") : "locked",
         icon: "checkmark-done-outline",
-        action: isCompleted ? { label: "Åbn digital servicebog", onPress: goToServiceBook, visible: true } : { visible: false },
+        action: isCompleted && !documentationLocked ? { label: "Åbn digital servicebog", onPress: goToServiceBook, visible: true } : { visible: false },
+        docLocked: isCompleted && documentationLocked,
       },
       {
         key: "payment",
@@ -426,6 +434,7 @@ export default function JobStatusScreen() {
     isPaid,
     isReviewed,
     isCompleted,
+    documentationLocked,
     amountToPay,
     viewAs,
     canChat,
@@ -551,6 +560,13 @@ export default function JobStatusScreen() {
                       <Ionicons name="chevron-forward" size={16} color={styles._iconOnPrimary.color} />
                     </TouchableOpacity>
                   ) : null}
+
+                  {s.docLocked ? (
+                    <View style={docLockStyles.box}>
+                      <Ionicons name="lock-closed-outline" size={18} color="#64748B" />
+                      <Text style={docLockStyles.text}>Dokumentation frigives efter betaling</Text>
+                    </View>
+                  ) : null}
                 </View>
               </View>
             );
@@ -569,3 +585,21 @@ export default function JobStatusScreen() {
     </View>
   );
 }
+
+const docLockStyles = StyleSheet.create({
+  box: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    backgroundColor: "#F1F5F9",
+    borderRadius: 8,
+    padding: 16,
+    marginTop: 10,
+  },
+  text: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#475569",
+  },
+});

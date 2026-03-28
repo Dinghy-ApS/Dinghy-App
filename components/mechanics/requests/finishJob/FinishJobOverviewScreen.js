@@ -8,6 +8,26 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
 import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
+import { StyleSheet } from "react-native";
+
+const overviewLocalStyles = StyleSheet.create({
+  paymentWarning: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "flex-start",
+    backgroundColor: "#FEF9C3",
+    borderRadius: 8,
+    padding: 12,
+    marginTop: 12,
+  },
+  paymentWarningText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#854D0E",
+    lineHeight: 18,
+  },
+});
 import { useFinishJob } from "./FinishJobContext";
 import ScreenLoader from "../../../shared/ScreenLoader";
 
@@ -140,6 +160,14 @@ export default function FinishJobOverviewScreen() {
 
             <Text style={styles.progressText}>
               {progress.done}/{progress.total} trin færdige
+            </Text>
+          </View>
+
+          {/* Betalings-advarsel */}
+          <View style={overviewLocalStyles.paymentWarning}>
+            <Ionicons name="warning-outline" size={16} color="#854D0E" style={{ marginTop: 1, flexShrink: 0 }} />
+            <Text style={overviewLocalStyles.paymentWarningText}>
+              Husk at uploade dokumentation — betaling holdes indtil det er gjort
             </Text>
           </View>
 
