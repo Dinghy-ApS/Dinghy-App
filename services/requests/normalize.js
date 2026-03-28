@@ -1,5 +1,6 @@
 // services/requests/normalize.js
 import { toIntOrNull, toIsoOrNull } from "./helpers";
+import { normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
 
 function toBool(v) {
   if (typeof v === "boolean") return v;
@@ -22,7 +23,12 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
   const payloadWithoutSpecificTime = { ...extraPayload };
   delete payloadWithoutSpecificTime.specific_time;
   delete payloadWithoutSpecificTime.specificTime;
-  const ownerDeliversBoat = toBool(
+  const transportMode = normalizeTransportMode(
+    data?.transport_mode ??
+      data?.payload?.transport_mode ??
+      data?.payload?.transportMode
+  );
+  const ownerDeliversBoat = ownerTransports(transportMode) || toBool(
     data?.owner_delivers_boat ??
       data?.ownerDeliversBoat ??
       data?.payload?.owner_delivers_boat ??
@@ -50,6 +56,7 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
     deadline_at: deadlineAt,
     image_url: imageUrl,
     location,
+    transport_mode: transportMode,
     owner_delivers_boat: ownerDeliversBoat,
     owner_delivery_distance_km: ownerDeliveryDistanceKm,
   };
@@ -82,9 +89,12 @@ export function normalizeRequestRowForUI(r) {
     deadlineType: r.deadline_type ?? r.deadlineType ?? null,
     deadline: r.deadline_type === "Fleksibel" || !r.deadline_at ? "flexible" : r.deadline_at,
     imageUrl: r.image_url ?? r.imageUrl ?? null,
-    ownerDeliversBoat: toBool(
-      r.owner_delivers_boat ?? r.ownerDeliversBoat ?? r.payload?.owner_delivers_boat ?? false
+    transportMode: normalizeTransportMode(
+      r.transport_mode ?? r.payload?.transport_mode ?? r.payload?.transportMode
     ),
+    ownerDeliversBoat: ownerTransports(
+      normalizeTransportMode(r.transport_mode ?? r.payload?.transport_mode ?? r.payload?.transportMode)
+    ) || toBool(r.owner_delivers_boat ?? r.ownerDeliversBoat ?? r.payload?.owner_delivers_boat ?? false),
     ownerDeliveryDistanceKm:
       toIntOrNull(
         r.owner_delivery_distance_km ??

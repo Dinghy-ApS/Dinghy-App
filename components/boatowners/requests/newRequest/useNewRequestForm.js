@@ -11,10 +11,8 @@ import {
   useSessionUser,
   useSessionUserId,
 } from "../../../../stores/useSessionStore";
-import useAddressPicker, {
-  TRANSPORT_MECHANIC_COMES,
-  TRANSPORT_OWNER_DELIVERS,
-} from "./useAddressPicker";
+import useAddressPicker from "./useAddressPicker";
+import { normalizeTransportMode, ownerTransports, TRANSPORT_MODES } from "../../../../constants/transportModes";
 import useBoatSelector from "./useBoatSelector";
 import useDeadlinePicker from "./useDeadlinePicker";
 import useMediaUpload from "./useMediaUpload";
@@ -45,10 +43,7 @@ function normalizeOwnerOnboardingDefaults(raw) {
   }
 
   const location = lat != null && lng != null ? { lat, lng, label } : null;
-  const defaultTransportMode =
-    String(source.default_transport_mode || "").trim().toLowerCase() === TRANSPORT_OWNER_DELIVERS
-      ? TRANSPORT_OWNER_DELIVERS
-      : TRANSPORT_MECHANIC_COMES;
+  const defaultTransportMode = normalizeTransportMode(source.default_transport_mode);
   const distanceRaw = toPositiveIntOrNull(
     source.default_delivery_distance_km ?? source.distance_km
   );

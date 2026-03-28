@@ -1,19 +1,11 @@
 import { supabase } from "../../supabase";
-
-const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
-const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
+import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
 
 function asNumOrNull(v) {
   if (v == null) return null;
   if (typeof v === "string" && v.trim() === "") return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
-}
-
-function normalizeTransportMode(v) {
-  return String(v || "").trim().toLowerCase() === TRANSPORT_OWNER_DELIVERS
-    ? TRANSPORT_OWNER_DELIVERS
-    : TRANSPORT_MECHANIC_COMES;
 }
 
 function normalizeOwnerOnboarding(raw) {
@@ -37,10 +29,10 @@ function normalizeOwnerOnboarding(raw) {
   const legacyDistance = asNumOrNull(src.distance_km);
   const defaultDistanceRaw = asNumOrNull(src.default_delivery_distance_km ?? legacyDistance);
   const default_transport_mode = normalizeTransportMode(
-    src.default_transport_mode || (defaultDistanceRaw && defaultDistanceRaw > 0 ? TRANSPORT_OWNER_DELIVERS : null)
+    src.default_transport_mode || (defaultDistanceRaw && defaultDistanceRaw > 0 ? TRANSPORT_MODES.DROPOFF : null)
   );
   const default_delivery_distance_km =
-    default_transport_mode === TRANSPORT_OWNER_DELIVERS && defaultDistanceRaw && defaultDistanceRaw > 0
+    ownerTransports(default_transport_mode) && defaultDistanceRaw && defaultDistanceRaw > 0
       ? Math.round(defaultDistanceRaw)
       : null;
 

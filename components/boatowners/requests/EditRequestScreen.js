@@ -30,6 +30,7 @@ import RequestImage from "../../shared/requests/RequestImage";
 import AppAlert from "../../shared/AppAlert";
 import useAppAlert from "../../../hooks/useAppAlert";
 import DinghyAlert from "../../../services/DinghyAlert";
+import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../../constants/transportModes";
 import styles, { colors } from "../../../styles/boatowners/requests/editRequestStyles";
 
 /* -----------------------------
@@ -65,8 +66,6 @@ function flattenLeaves(nodes, acc = []) {
 const REQUESTS_BUCKET = "requests";
 const MAX_MEDIA = 10;
 const DISTANCE_PRESETS = [10, 30, 50, 100];
-const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
-const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
 const ADDRESS_SUGGEST_MIN_QUERY = 3;
 const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
 
@@ -151,12 +150,6 @@ function mapDeadlineTypeToUi(deadlineType) {
   return "På Dato";
 }
 
-function normalizeTransportMode(v) {
-  return String(v || "").trim().toLowerCase() === TRANSPORT_OWNER_DELIVERS
-    ? TRANSPORT_OWNER_DELIVERS
-    : TRANSPORT_MECHANIC_COMES;
-}
-
 function buildTransportStateFromRequest(request) {
   const payload = request?.payload && typeof request.payload === "object" ? request.payload : {};
   const distanceRaw = toPositiveIntOrNull(
@@ -175,9 +168,10 @@ function buildTransportStateFromRequest(request) {
 
   return {
     transportMode: normalizeTransportMode(
-      payload?.transport_mode ??
+      request?.transport_mode ??
+        payload?.transport_mode ??
         payload?.transportMode ??
-        (ownerDeliversBoat ? TRANSPORT_OWNER_DELIVERS : TRANSPORT_MECHANIC_COMES)
+        (ownerDeliversBoat ? TRANSPORT_MODES.DROPOFF : TRANSPORT_MODES.PICKUP)
     ),
     deliveryDistanceKm: distanceRaw ?? 30,
   };
@@ -338,7 +332,7 @@ export default function EditRequestScreen({ navigation, route }) {
   const [addressSuggestError, setAddressSuggestError] = useState("");
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const addressInputRef = useRef(null);
-  const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
+  const [transportMode, setTransportMode] = useState(TRANSPORT_MODES.PICKUP);
   const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
 
   // media (mix af eksisterende + lokale)
@@ -793,7 +787,7 @@ export default function EditRequestScreen({ navigation, route }) {
       return;
     }
 
-    if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
+    if (ownerTransports(transportMode) && !deliveryDistanceValue) {
       showAlert("Manglende info", "Angiv hvor langt du maksimalt vil aflevere båden.", { type: "warning" });
       return;
     }
@@ -813,7 +807,7 @@ export default function EditRequestScreen({ navigation, route }) {
       const primaryService = selectedServices[0] || null;
       const mergedServiceName = selectedServiceNames.join(", ");
       const currentPayload = job?.payload && typeof job.payload === "object" ? job.payload : {};
-      const ownerDeliversBoat = transportMode === TRANSPORT_OWNER_DELIVERS;
+      const ownerDeliversBoat = ownerTransports(transportMode);
       const ownerDeliveryDistanceKm = ownerDeliversBoat ? deliveryDistanceValue : null;
 
       const location = {
@@ -921,7 +915,7 @@ export default function EditRequestScreen({ navigation, route }) {
   const locLabel = picked?.label ? compactAddressLabel(picked.label) : "—";
   const serviceLabel = selectedServiceNames.join(", ") || "—";
   const transportLabel =
-    transportMode === TRANSPORT_OWNER_DELIVERS
+    ownerTransports(transportMode)
       ? `Jeg afleverer båden${deliveryDistanceValue ? ` (${deliveryDistanceValue} km)` : ""}`
       : "Mekaniker kommer til båden";
   const bottomSummary = requestTitle?.trim() || `${boatName} • ${serviceLabel}`;
@@ -1078,9 +1072,9 @@ export default function EditRequestScreen({ navigation, route }) {
                 <TouchableOpacity
                   style={[
                     styles.transportModeCard,
-                    transportMode === TRANSPORT_MECHANIC_COMES && styles.transportModeCardOn,
+                    !ownerTransports(transportMode) && styles.transportModeCardOn,
                   ]}
-                  onPress={() => setTransportMode(TRANSPORT_MECHANIC_COMES)}
+                  onPress={() => setTransportMode(TRANSPORT_MODES.PICKUP)}
                   activeOpacity={0.9}
                 >
                   <View style={styles.transportModeIconWrap}>
@@ -1088,7 +1082,7 @@ export default function EditRequestScreen({ navigation, route }) {
                       name="home-outline"
                       size={18}
                       color={
-                        transportMode === TRANSPORT_MECHANIC_COMES
+                        !ownerTransports(transportMode)
                           ? styles._iconPrimary.color
                           : styles._iconMuted.color
                       }
@@ -1099,7 +1093,7 @@ export default function EditRequestScreen({ navigation, route }) {
                     <Text
                       style={[
                         styles.transportModeTitle,
-                        transportMode === TRANSPORT_MECHANIC_COMES && styles.transportModeTitleOn,
+                        !ownerTransports(transportMode) && styles.transportModeTitleOn,
                       ]}
                     >
                       Mekaniker kommer
@@ -1108,10 +1102,10 @@ export default function EditRequestScreen({ navigation, route }) {
                   </View>
 
                   <Ionicons
-                    name={transportMode === TRANSPORT_MECHANIC_COMES ? "checkmark-circle" : "ellipse-outline"}
+                    name={!ownerTransports(transportMode) ? "checkmark-circle" : "ellipse-outline"}
                     size={20}
                     color={
-                      transportMode === TRANSPORT_MECHANIC_COMES ? styles._iconPrimary.color : styles._iconMuted.color
+                      !ownerTransports(transportMode) ? styles._iconPrimary.color : styles._iconMuted.color
                     }
                   />
                 </TouchableOpacity>
@@ -1119,9 +1113,9 @@ export default function EditRequestScreen({ navigation, route }) {
                 <TouchableOpacity
                   style={[
                     styles.transportModeCard,
-                    transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportModeCardOn,
+                    ownerTransports(transportMode) && styles.transportModeCardOn,
                   ]}
-                  onPress={() => setTransportMode(TRANSPORT_OWNER_DELIVERS)}
+                  onPress={() => setTransportMode(TRANSPORT_MODES.DROPOFF)}
                   activeOpacity={0.9}
                 >
                   <View style={styles.transportModeIconWrap}>
@@ -1129,7 +1123,7 @@ export default function EditRequestScreen({ navigation, route }) {
                       name="car-outline"
                       size={18}
                       color={
-                        transportMode === TRANSPORT_OWNER_DELIVERS
+                        ownerTransports(transportMode)
                           ? styles._iconPrimary.color
                           : styles._iconMuted.color
                       }
@@ -1140,7 +1134,7 @@ export default function EditRequestScreen({ navigation, route }) {
                     <Text
                       style={[
                         styles.transportModeTitle,
-                        transportMode === TRANSPORT_OWNER_DELIVERS && styles.transportModeTitleOn,
+                        ownerTransports(transportMode) && styles.transportModeTitleOn,
                       ]}
                     >
                       Jeg afleverer båden
@@ -1149,16 +1143,16 @@ export default function EditRequestScreen({ navigation, route }) {
                   </View>
 
                   <Ionicons
-                    name={transportMode === TRANSPORT_OWNER_DELIVERS ? "checkmark-circle" : "ellipse-outline"}
+                    name={ownerTransports(transportMode) ? "checkmark-circle" : "ellipse-outline"}
                     size={20}
                     color={
-                      transportMode === TRANSPORT_OWNER_DELIVERS ? styles._iconPrimary.color : styles._iconMuted.color
+                      ownerTransports(transportMode) ? styles._iconPrimary.color : styles._iconMuted.color
                     }
                   />
                 </TouchableOpacity>
               </View>
 
-              {transportMode === TRANSPORT_OWNER_DELIVERS ? (
+              {ownerTransports(transportMode) ? (
                 <View style={styles.transportDistanceCard}>
                   <View style={styles.transportDistanceHeader}>
                     <View style={styles.transportDistanceHeaderTextWrap}>

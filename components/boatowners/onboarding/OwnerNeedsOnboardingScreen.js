@@ -22,11 +22,10 @@ import {
   saveOwnerOnboardingPatch,
 } from "../../../services/profile/ownerOnboardingService";
 import DinghyAlert from "../../../services/DinghyAlert";
+import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../../constants/transportModes";
 
 const TOTAL_STEPS = 3;
 const DISTANCE_PRESETS = [10, 30, 50, 100];
-const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
-const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
 
 function toFiniteOrNull(v) {
   if (v == null) return null;
@@ -42,7 +41,7 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
   const [picked, setPicked] = useState(null); // {lat,lng,label}
   const [inlineError, setInlineError] = useState("");
   const [loadingPrefill, setLoadingPrefill] = useState(true);
-  const [transportMode, setTransportMode] = useState(TRANSPORT_MECHANIC_COMES);
+  const [transportMode, setTransportMode] = useState(TRANSPORT_MODES.PICKUP);
   const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
 
   const deliveryLabel = useMemo(() => `${Math.round(deliveryDistanceKm)} km`, [deliveryDistanceKm]);
@@ -65,9 +64,7 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
         }
 
         const mode =
-          String(state?.default_transport_mode || "").trim().toLowerCase() === TRANSPORT_OWNER_DELIVERS
-            ? TRANSPORT_OWNER_DELIVERS
-            : TRANSPORT_MECHANIC_COMES;
+          normalizeTransportMode(state?.default_transport_mode);
         setTransportMode(mode);
 
         const savedDistance = toFiniteOrNull(state?.default_delivery_distance_km ?? state?.distance_km);
@@ -181,7 +178,7 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
         default_location_lng: base.lng,
         default_transport_mode: transportMode,
         default_delivery_distance_km:
-          transportMode === TRANSPORT_OWNER_DELIVERS ? Math.round(deliveryDistanceKm) : null,
+          ownerTransports(transportMode) ? Math.round(deliveryDistanceKm) : null,
       });
 
       navigation.navigate("OwnerOnboardingReady");
@@ -286,7 +283,7 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
           <View style={styles.card}>
             <View style={styles.rowBetween}>
               <Text style={styles.sectionTitle}>Standard transportvalg</Text>
-              {transportMode === TRANSPORT_OWNER_DELIVERS ? (
+              {ownerTransports(transportMode) ? (
                 <View style={styles.kmPill}>
                   <Text style={styles.kmPillText}>{deliveryLabel}</Text>
                 </View>
@@ -297,12 +294,12 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
             <View style={transportS.modeGrid}>
               <TouchableOpacity
                 onPress={() => {
-                  setTransportMode(TRANSPORT_MECHANIC_COMES);
+                  setTransportMode(TRANSPORT_MODES.PICKUP);
                   if (inlineError) setInlineError("");
                 }}
                 style={[
                   transportS.modeCard,
-                  transportMode === TRANSPORT_MECHANIC_COMES && transportS.modeCardOn,
+                  !ownerTransports(transportMode) && transportS.modeCardOn,
                 ]}
                 disabled={saving}
                 activeOpacity={0.85}
@@ -311,28 +308,28 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
                   <Ionicons
                     name="home-outline"
                     size={18}
-                    color={transportMode === TRANSPORT_MECHANIC_COMES ? "#0A84FF" : "#64748B"}
+                    color={!ownerTransports(transportMode) ? "#0A84FF" : "#64748B"}
                   />
                 </View>
                 <View style={transportS.modeTextWrap}>
-                  <Text style={[transportS.modeTitle, transportMode === TRANSPORT_MECHANIC_COMES && transportS.modeTitleOn]}>
+                  <Text style={[transportS.modeTitle, !ownerTransports(transportMode) && transportS.modeTitleOn]}>
                     Mekaniker kommer
                   </Text>
                   <Text style={transportS.modeSub}>Mekanikeren kommer til bådens lokation.</Text>
                 </View>
-                {transportMode === TRANSPORT_MECHANIC_COMES ? (
+                {!ownerTransports(transportMode) ? (
                   <Ionicons name="checkmark-circle" size={20} color="#0A84FF" />
                 ) : null}
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={() => {
-                  setTransportMode(TRANSPORT_OWNER_DELIVERS);
+                  setTransportMode(TRANSPORT_MODES.DROPOFF);
                   if (inlineError) setInlineError("");
                 }}
                 style={[
                   transportS.modeCard,
-                  transportMode === TRANSPORT_OWNER_DELIVERS && transportS.modeCardOn,
+                  ownerTransports(transportMode) && transportS.modeCardOn,
                 ]}
                 disabled={saving}
                 activeOpacity={0.85}
@@ -341,22 +338,22 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
                   <Ionicons
                     name="car-outline"
                     size={18}
-                    color={transportMode === TRANSPORT_OWNER_DELIVERS ? "#0A84FF" : "#64748B"}
+                    color={ownerTransports(transportMode) ? "#0A84FF" : "#64748B"}
                   />
                 </View>
                 <View style={transportS.modeTextWrap}>
-                  <Text style={[transportS.modeTitle, transportMode === TRANSPORT_OWNER_DELIVERS && transportS.modeTitleOn]}>
+                  <Text style={[transportS.modeTitle, ownerTransports(transportMode) && transportS.modeTitleOn]}>
                     Jeg afleverer båden
                   </Text>
                   <Text style={transportS.modeSub}>Du kører båden til værksted efter behov.</Text>
                 </View>
-                {transportMode === TRANSPORT_OWNER_DELIVERS ? (
+                {ownerTransports(transportMode) ? (
                   <Ionicons name="checkmark-circle" size={20} color="#0A84FF" />
                 ) : null}
               </TouchableOpacity>
             </View>
 
-            {transportMode === TRANSPORT_OWNER_DELIVERS && (
+            {ownerTransports(transportMode) && (
               <>
                 <Text style={[styles.sectionSub, { marginTop: 12 }]}>Hvor langt vil du typisk aflevere båden?</Text>
 

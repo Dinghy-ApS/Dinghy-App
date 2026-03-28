@@ -6,12 +6,27 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Platform,
+  StyleSheet,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import Slider from "@react-native-community/slider";
 import { Ionicons } from "@expo/vector-icons";
 
 import styles, { colors } from "../../../../../styles/boatowners/requests/newRequestStyles";
+import {
+  TRANSPORT_MODES,
+  TRANSPORT_MODE_LABELS,
+  TRANSPORT_MODE_DESCRIPTIONS,
+  TRANSPORT_MODE_ICONS,
+  ownerTransports,
+} from "../../../../../constants/transportModes";
+
+const TRANSPORT_CARD_ORDER = [
+  TRANSPORT_MODES.PICKUP,
+  TRANSPORT_MODES.ONSITE,
+  TRANSPORT_MODES.DROPOFF,
+  TRANSPORT_MODES.SAILING,
+];
 
 export default function LogisticsStep({
   SectionHeader,
@@ -28,8 +43,6 @@ export default function LogisticsStep({
   openMap,
   transportMode,
   setTransportMode,
-  transportMechanicComes,
-  transportOwnerDelivers,
   deliveryDistanceKm,
   setDeliveryDistanceKm,
   deliveryDistanceValue,
@@ -127,63 +140,33 @@ export default function LogisticsStep({
       <View style={styles.card}>
         <SectionHeader icon="swap-horizontal-outline" title="Transport" />
 
-        <View style={styles.transportCompactRow}>
-          <TouchableOpacity
-            style={[
-              styles.transportCompactBtn,
-              transportMode === transportMechanicComes && styles.transportCompactBtnOn,
-            ]}
-            onPress={() => setTransportMode(transportMechanicComes)}
-            activeOpacity={0.9}
-          >
-            <Ionicons
-              name="home-outline"
-              size={15}
-              color={
-                transportMode === transportMechanicComes
-                  ? styles._iconPrimary.color
-                  : styles._iconMuted.color
-              }
-            />
-            <Text
-              style={[
-                styles.transportCompactText,
-                transportMode === transportMechanicComes && styles.transportCompactTextOn,
-              ]}
-            >
-              Mekaniker kommer
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.transportCompactBtn,
-              transportMode === transportOwnerDelivers && styles.transportCompactBtnOn,
-            ]}
-            onPress={() => setTransportMode(transportOwnerDelivers)}
-            activeOpacity={0.9}
-          >
-            <Ionicons
-              name="car-outline"
-              size={15}
-              color={
-                transportMode === transportOwnerDelivers
-                  ? styles._iconPrimary.color
-                  : styles._iconMuted.color
-              }
-            />
-            <Text
-              style={[
-                styles.transportCompactText,
-                transportMode === transportOwnerDelivers && styles.transportCompactTextOn,
-              ]}
-            >
-              Jeg afleverer
-            </Text>
-          </TouchableOpacity>
+        <View style={transportStyles.grid}>
+          {TRANSPORT_CARD_ORDER.map((mode) => {
+            const active = transportMode === mode;
+            return (
+              <TouchableOpacity
+                key={mode}
+                style={[transportStyles.card, active && transportStyles.cardActive]}
+                onPress={() => setTransportMode(mode)}
+                activeOpacity={0.85}
+              >
+                <Ionicons
+                  name={TRANSPORT_MODE_ICONS[mode]}
+                  size={28}
+                  color={active ? "#1E6FD9" : colors.muted}
+                />
+                <Text style={[transportStyles.label, active && transportStyles.labelActive]}>
+                  {TRANSPORT_MODE_LABELS[mode]}
+                </Text>
+                <Text style={transportStyles.description}>
+                  {TRANSPORT_MODE_DESCRIPTIONS[mode]}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
-        {transportMode === transportOwnerDelivers && (
+        {ownerTransports(transportMode) && (
           <View style={styles.transportDistanceCard}>
             <View style={styles.transportDistanceHeader}>
               <View style={styles.transportDistanceHeaderTextWrap}>
@@ -217,7 +200,6 @@ export default function LogisticsStep({
             <View style={styles.transportPresetRow}>
               {distancePresets.map((km) => {
                 const active = deliveryDistanceValue === km;
-
                 return (
                   <TouchableOpacity
                     key={km}
@@ -327,3 +309,40 @@ export default function LogisticsStep({
     </>
   );
 }
+
+const transportStyles = StyleSheet.create({
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 4,
+  },
+  card: {
+    width: "48%",
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    padding: 14,
+    gap: 6,
+  },
+  cardActive: {
+    borderColor: "#1E6FD9",
+    backgroundColor: "#EFF6FF",
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: "#0F172A",
+    lineHeight: 18,
+  },
+  labelActive: {
+    color: "#1E6FD9",
+  },
+  description: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: "#64748B",
+    lineHeight: 16,
+  },
+});

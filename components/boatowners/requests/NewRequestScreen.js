@@ -28,6 +28,7 @@ import useNewRequestForm from "./newRequest/useNewRequestForm";
 import { startOfDay, isPastDay } from "./newRequest/useDeadlinePicker";
 import { compressImage, compressVideo } from "../../../services/media/compress";
 import DinghyAlert from "../../../services/DinghyAlert";
+import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../../constants/transportModes";
 
 /* -----------------------------
    Navigation helper
@@ -48,8 +49,6 @@ function findNavigatorWithRoute(nav, routeName) {
 ------------------------------ */
 const REQUESTS_BUCKET = "requests";
 const DISTANCE_PRESETS = [10, 30, 50, 100];
-const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
-const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
 const ADDRESS_SUGGEST_MIN_QUERY = 3;
 const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
 
@@ -139,10 +138,7 @@ function normalizeOwnerOnboardingDefaults(raw) {
 
   const location = hasCoords ? { lat, lng, label } : null;
 
-  const defaultTransportMode =
-    String(src.default_transport_mode || "").trim().toLowerCase() === TRANSPORT_OWNER_DELIVERS
-      ? TRANSPORT_OWNER_DELIVERS
-      : TRANSPORT_MECHANIC_COMES;
+  const defaultTransportMode = normalizeTransportMode(src.default_transport_mode);
 
   const distanceRaw = toPositiveIntOrNull(src.default_delivery_distance_km ?? src.distance_km);
 
@@ -323,7 +319,7 @@ export default function NewRequestScreen({ navigation, route }) {
       if (idx === 3) {
         const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
         if (!hasCoords) return false;
-        if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) return false;
+        if (ownerTransports(transportMode) && !deliveryDistanceValue) return false;
         if (selectedOption !== "Fleksibel") {
           if (!date) return false;
           if (isPastDay(date)) return false;
@@ -370,7 +366,7 @@ export default function NewRequestScreen({ navigation, route }) {
     if (step === 3) {
       const hasCoords = toFiniteOrNull(picked?.lat) != null && toFiniteOrNull(picked?.lng) != null;
       if (!hasCoords) return DinghyAlert.show("Tjek trin 4", "Vælg en placering (adresse eller kort).", { type: "info" });
-      if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
+      if (ownerTransports(transportMode) && !deliveryDistanceValue) {
         return DinghyAlert.show("Tjek trin 4", "Angiv hvor langt du maksimalt afleverer båden (km).", { type: "info" });
       }
       if (selectedOption !== "Fleksibel" && isPastDay(date)) {
@@ -398,7 +394,7 @@ export default function NewRequestScreen({ navigation, route }) {
     if (pickedLat == null || pickedLng == null) {
       return DinghyAlert.show("Vælg placering", "Vælg en placering (adresse eller kort).", { type: "info" });
     }
-    if (transportMode === TRANSPORT_OWNER_DELIVERS && !deliveryDistanceValue) {
+    if (ownerTransports(transportMode) && !deliveryDistanceValue) {
       return DinghyAlert.show("Fejl", "Angiv hvor langt du maksimalt afleverer båden (km).", { type: "danger" });
     }
 
@@ -426,7 +422,7 @@ export default function NewRequestScreen({ navigation, route }) {
         selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
       const primaryService = selectedServices[0] || null;
       const mergedServiceName = selectedServiceNames.join(", ");
-      const ownerDeliversBoat = transportMode === TRANSPORT_OWNER_DELIVERS;
+      const ownerDeliversBoat = ownerTransports(transportMode);
       const ownerDeliveryDistanceKm = ownerDeliversBoat ? deliveryDistanceValue : null;
 
       const reqPayload = {
@@ -601,8 +597,6 @@ export default function NewRequestScreen({ navigation, route }) {
             openMap={openMap}
             transportMode={transportMode}
             setTransportMode={setTransportMode}
-            transportMechanicComes={TRANSPORT_MECHANIC_COMES}
-            transportOwnerDelivers={TRANSPORT_OWNER_DELIVERS}
             deliveryDistanceKm={deliveryDistanceKm}
             setDeliveryDistanceKm={setDeliveryDistanceKm}
             deliveryDistanceValue={deliveryDistanceValue}
@@ -664,7 +658,7 @@ export default function NewRequestScreen({ navigation, route }) {
               <View style={[styles.summaryPageRow, styles.summaryPageRowBorder]}>
                 <Ionicons name="swap-horizontal-outline" size={15} color={styles._iconPrimary.color} />
                 <Text style={styles.summaryPageValue}>
-                  {transportMode === TRANSPORT_OWNER_DELIVERS
+                  {ownerTransports(transportMode)
                     ? `Jeg afleverer (max ${deliveryDistanceValue || "-"} km)`
                     : "Mekaniker kommer til båden"}
                 </Text>

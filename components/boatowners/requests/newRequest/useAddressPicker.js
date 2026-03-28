@@ -8,9 +8,7 @@ import {
   useDraftStore,
   usePatchNewRequestDraft,
 } from "../../../../stores/useDraftStore";
-
-export const TRANSPORT_MECHANIC_COMES = "mechanic_comes";
-export const TRANSPORT_OWNER_DELIVERS = "owner_delivers";
+import { TRANSPORT_MODES } from "../../../../constants/transportModes";
 
 const ADDRESS_SUGGEST_MIN_QUERY = 3;
 const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
@@ -73,7 +71,7 @@ export default function useAddressPicker({ navigation, route }) {
   const defaultsRef = useRef({
     picked: null,
     address: "",
-    transportMode: TRANSPORT_MECHANIC_COMES,
+    transportMode: TRANSPORT_MODES.PICKUP,
     deliveryDistanceKm: 30,
   });
 
@@ -110,7 +108,7 @@ export default function useAddressPicker({ navigation, route }) {
   const setTransportMode = useCallback(
     (nextValue) => {
       patchNewRequestDraft({
-        transportMode: String(nextValue || TRANSPORT_MECHANIC_COMES),
+        transportMode: String(nextValue || TRANSPORT_MODES.PICKUP),
       });
     },
     [patchNewRequestDraft]
@@ -152,7 +150,7 @@ export default function useAddressPicker({ navigation, route }) {
     suppressAddressSuggestRef.current = true;
     setPicked(d.picked ? { ...d.picked } : null);
     setAddress(d.address || "");
-    setTransportMode(d.transportMode || TRANSPORT_MECHANIC_COMES);
+    setTransportMode(d.transportMode || TRANSPORT_MODES.PICKUP);
     setDeliveryDistanceKm(d.deliveryDistanceKm || 30);
     setAddressSuggestions([]);
     setAddressSuggestError("");

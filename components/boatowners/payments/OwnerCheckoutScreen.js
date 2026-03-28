@@ -18,6 +18,7 @@ import { supabase } from "../../../supabase";
 import { createPaymentIntentForServiceRequest } from "../../../services/paymentsService";
 import styles, { C } from "../../../styles/boatowners/payments/ownerCheckoutStyles";
 import DinghyAlert from "../../../services/DinghyAlert";
+import { normalizeTransportMode, ownerTransports } from "../../../constants/transportModes";
 
 const FEE_RATE = 0.01;
 
@@ -141,7 +142,7 @@ export default function OwnerCheckoutScreen() {
       .from("service_requests")
       .select(`
         accepted_price, service_name, title, status,
-        accepted_provider_id, owner_id, accepted_bid_id, owner_delivers_boat,
+        accepted_provider_id, owner_id, accepted_bid_id, transport_mode, owner_delivers_boat,
         accepted_bid:bids!service_requests_accepted_bid_fk(
           price_type, hourly_rate, estimated_hours,
           transport_cost, materials_cost, price
@@ -159,7 +160,10 @@ export default function OwnerCheckoutScreen() {
     const v = Number(data.accepted_price);
     const bid = data.accepted_bid || null;
     if (bid) setBidBreakdown(bid);
-    setOwnerDeliversBoat(Boolean(data.owner_delivers_boat));
+    setOwnerDeliversBoat(
+      ownerTransports(normalizeTransportMode(data.transport_mode)) ||
+      Boolean(data.owner_delivers_boat)
+    );
     return { amountMajor: Number.isFinite(v) && v > 0 ? v : null, title };
   }, [jobId, ownerId, providerId]);
 

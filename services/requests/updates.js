@@ -2,6 +2,7 @@
 import { supabase } from "../../supabase";
 import { T } from "./tables";
 import { throwIfError } from "./helpers";
+import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
 
 /**
  * Normaliser patch keys (camelCase -> snake_case) + rydder undefined.
@@ -122,13 +123,15 @@ export async function updateServiceRequestAsOwner({ jobId, ownerId, patch }) {
       incomingPayload.owner_delivery_distance_km ??
       incomingPayload.ownerDeliveryDistanceKm,
     transport_mode:
-      incomingPayload.transport_mode ??
-      incomingPayload.transportMode ??
-      (safePatch.owner_delivers_boat === true
-        ? "owner_delivers"
-        : safePatch.owner_delivers_boat === false
-          ? "mechanic_comes"
-          : undefined),
+      normalizeTransportMode(
+        incomingPayload.transport_mode ??
+        incomingPayload.transportMode ??
+        (safePatch.owner_delivers_boat === true
+          ? TRANSPORT_MODES.DROPOFF
+          : safePatch.owner_delivers_boat === false
+            ? TRANSPORT_MODES.PICKUP
+            : undefined)
+      ) || undefined,
   };
 
   Object.keys(payloadCompat).forEach((key) => payloadCompat[key] === undefined && delete payloadCompat[key]);

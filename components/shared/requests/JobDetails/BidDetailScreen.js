@@ -17,6 +17,7 @@ import { listProviderPortfolioPreview } from "../../../../services/providersServ
 import { notifyProvidersBidRejected } from "../../../../services/requestsService";
 import s from "../../../../styles/shared/requests/bidDetailStyles";
 import ScreenLoader from "../../ScreenLoader";
+import { normalizeTransportMode, ownerTransports } from "../../../../constants/transportModes";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -346,7 +347,7 @@ export default function BidDetailScreen() {
           supabase
             .from("service_requests")
             .select(
-              "id,status,accepted_bid_id,accepted_provider_id,accepted_price,accepted_at,owner_delivers_boat,owner_delivery_distance_km"
+              "id,status,accepted_bid_id,accepted_provider_id,accepted_price,accepted_at,transport_mode,owner_delivers_boat,owner_delivery_distance_km"
             )
             .eq("id", jobId)
             .maybeSingle(),
@@ -586,7 +587,9 @@ export default function BidDetailScreen() {
       ? `(${provider.reviewCount} anmeldelser)`
       : "";
   const delivery = bidDeliveryInfo(bid);
-  const ownerDeliversBoat = Boolean(job?.owner_delivers_boat ?? job?.ownerDeliversBoat);
+  const ownerDeliversBoat = ownerTransports(
+    normalizeTransportMode(job?.transport_mode)
+  ) || Boolean(job?.owner_delivers_boat ?? job?.ownerDeliversBoat);
   const isBidAccepted = !!(job?.accepted_provider_id && bid?.provider_id && job.accepted_provider_id === bid.provider_id);
 
   return (
