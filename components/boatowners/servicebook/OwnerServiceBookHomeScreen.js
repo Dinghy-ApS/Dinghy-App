@@ -11,7 +11,7 @@ import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBo
 const FEATURE_ITEMS = [
   { icon: "time-outline",       text: "Komplet servicehistorik" },
   { icon: "notifications-outline", text: "Service-påmindelser" },
-  { icon: "shield-checkmark-outline", text: "HarborHub-verificeret" },
+  { icon: "shield-checkmark-outline", text: "Dinghy-verificeret" },
   { icon: "analytics-outline",  text: "AI-forslag til næste service" },
 ];
 

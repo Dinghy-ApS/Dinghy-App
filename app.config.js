@@ -4,7 +4,7 @@ require("dotenv").config();
 module.exports = {
   name: "Dinghy",
   slug: "dinghy",
-  scheme: "harborhub",
+  scheme: "dinghy",
   owner: "dinghy-aps",
   version: "1.0.0",
   orientation: "portrait",

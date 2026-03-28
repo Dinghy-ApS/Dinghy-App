@@ -271,3 +271,83 @@ export async function resendSignupVerification(email) {
 export function isEmailVerified(user) {
   return !!user?.email_confirmed_at;
 }
+
+// ─── Email OTP ────────────────────────────────────────────────────────────────
+
+/**
+ * Send OTP-kode til email.
+ */
+export async function sendOtp(email) {
+  const clean = cleanStr(email);
+  if (!clean) throw new Error("Email mangler.");
+
+  const { data, error } = await supabase.auth.signInWithOtp({
+    email: clean,
+    options: { shouldCreateUser: true },
+  });
+  throwIfError(error);
+  return data;
+}
+
+/**
+ * Verificér email OTP-kode.
+ * Returns { user, session }
+ */
+export async function verifyOtp(email, token) {
+  const clean = cleanStr(email);
+  if (!clean) throw new Error("Email mangler.");
+  if (!token) throw new Error("Manglende kode.");
+
+  const { data, error } = await supabase.auth.verifyOtp({
+    email: clean,
+    token: cleanStr(token),
+    type:  "email",
+  });
+  throwIfError(error);
+
+  const u = data?.user;
+  if (u?.id) {
+    const meta = u.user_metadata || {};
+    ensureProfileRow(u.id, {
+      fullName: meta.full_name || meta.fullName || null,
+      role:     meta.role || null,
+      phone:    meta.phone || null,
+      email:    clean,
+    }).catch((e) => console.warn("[auth] ensureProfileRow after OTP verify:", e?.message || e));
+  }
+
+  return data;
+}
+
+// ─── Google OAuth ─────────────────────────────────────────────────────────────
+
+/**
+ * Start Google OAuth-flow via browser redirect.
+ * Returnerer { url } som skal åbnes med Linking.openURL() eller WebBrowser.
+ */
+export async function getGoogleOAuthUrl() {
+  const redirectTo = getRedirectTo("auth/callback");
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo,
+      skipBrowserRedirect: true,
+    },
+  });
+
+  throwIfError(error);
+  if (!data?.url) throw new Error("Kunne ikke starte Google-login.");
+  return data.url;
+}
+
+/**
+ * Afgør om brugeren er ny (første login) baseret på created_at vs last_sign_in_at.
+ */
+export function isNewUser(user) {
+  if (!user) return false;
+  const created = new Date(user.created_at).getTime();
+  const lastSignIn = new Date(user.last_sign_in_at).getTime();
+  // Tillad 10 sekunders tolerance (provider round-trips)
+  return Math.abs(created - lastSignIn) < 10_000;
+}

@@ -513,7 +513,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
           </View>
           <Text style={styles.emptyTitle}>Ingen entries endnu</Text>
           <Text style={styles.emptySub}>
-            {q ? "Ingen resultater matcher din søgning." : "Tryk + for at logge en reparation, eller vent til en opgave afsluttes via HarborHub."}
+            {q ? "Ingen resultater matcher din søgning." : "Tryk + for at logge en reparation, eller vent til en opgave afsluttes via Dinghy."}
           </Text>
         </View>
       ) : (

@@ -1,11 +1,10 @@
 // services/auth/helpers.js
 import * as Linking from "expo-linking";
 
-const APP_SCHEME = "harborhub"; // hold den 100% stabil til Supabase callbacks
-
 export function getRedirectTo(path = "auth/callback") {
-  // Tving stabilt format: harborhub://auth/...
-  return Linking.createURL(path, { scheme: APP_SCHEME });
+  // Bruger automatisk det scheme der er registreret i den kørende binary
+  // (undgår mismatch mellem hardkodet scheme og det faktisk registrerede)
+  return Linking.createURL(path);
 }
 
 export function throwIfError(error) {

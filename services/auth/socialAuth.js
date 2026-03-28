@@ -23,6 +23,14 @@ try {
   AppleAuthentication = null;
 }
 
+// expo-web-browser bruges til Google OAuth redirect
+let WebBrowser = null;
+try {
+  WebBrowser = require("expo-web-browser");
+} catch (_) {
+  WebBrowser = null;
+}
+
 // Uint8Array -> hex string (0-9a-f)
 function toHex(bytes) {
   return Array.from(bytes)
@@ -88,6 +96,67 @@ async function applyPostAuthProfilePatch({ fullName, role, phone } = {}) {
     phone: patch.phone ?? null,
     email: u.email ?? null,
   });
+}
+
+/**
+ * ✅ Google OAuth via expo-web-browser
+ * Åbner browser med Supabase OAuth URL, venter på callback deep-link,
+ * og exchange koden for en Supabase-session.
+ * Returnerer true ved succes, false hvis bruger annullerede.
+ */
+export async function signInWithGoogle() {
+  if (!WebBrowser) {
+    throw new Error("expo-web-browser er ikke installeret. Kør: expo install expo-web-browser");
+  }
+
+  const { getGoogleOAuthUrl } = require("./api");
+  const { getRedirectTo } = require("./helpers");
+
+  const url = await getGoogleOAuthUrl();
+  const redirectUrl = getRedirectTo("auth/callback");
+
+  const result = await WebBrowser.openAuthSessionAsync(url, redirectUrl);
+
+  if (result.type !== "success") return false;
+
+  // Udtræk authorization code fra callback-URL og exchange for session
+  const callbackUrl = result.url;
+  if (!callbackUrl) return false;
+
+  const parsed = new URL(callbackUrl);
+
+  // PKCE flow: URL indeholder ?code=...
+  const code = parsed.searchParams.get("code");
+  if (code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) throw new Error(error.message);
+  } else {
+    // Implicit flow: URL indeholder #access_token=...&refresh_token=...
+    const hash = parsed.hash.slice(1);
+    const params = new URLSearchParams(hash);
+    const access_token  = params.get("access_token");
+    const refresh_token = params.get("refresh_token");
+    if (access_token && refresh_token) {
+      const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+      if (error) throw new Error(error.message);
+    } else {
+      return false;
+    }
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const u = sessionData?.session?.user;
+  if (!u?.id) return false;
+
+  const meta = u.user_metadata || {};
+  await ensureProfileRow(u.id, {
+    fullName: meta.full_name || meta.name || null,
+    role:     meta.role || null,
+    phone:    meta.phone || null,
+    email:    u.email || null,
+  }).catch((e) => console.warn("[GoogleAuth] ensureProfileRow:", e?.message || e));
+
+  return true;
 }
 
 /**

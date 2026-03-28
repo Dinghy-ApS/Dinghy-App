@@ -47,15 +47,13 @@ import { CriiptoVerifyProvider } from "@criipto/verify-expo";
 /* Linking config */
 import { linking as linkingConfig } from "./navigation/linking";
 
-/* Shared (auth) */
-import LoginScreen from "./components/shared/profile/LoginScreen";
-import SignUpScreen from "./components/shared/profile/SignUpScreen";
-import VerifyEmailScreen from "./components/shared/profile/VerifyEmailScreen";
-import PasswordResetScreen from "./components/shared/profile/PasswordResetScreen";
-import NewPasswordScreen from "./components/shared/profile/NewPasswordScreen";
-
-/* ✅ NEW: Complete profile (efter Apple signup når role/phone mangler) */
+/* Shared (auth) — nyt OTP-flow */
+import AuthLandingScreen from "./components/shared/profile/AuthLandingScreen";
+import AuthOTPScreen from "./components/shared/profile/AuthOTPScreen";
 import CompleteProfileScreen from "./components/shared/profile/CompleteProfileScreen";
+
+/* Legacy screens (beholdes til deep-link password reset) */
+import NewPasswordScreen from "./components/shared/profile/NewPasswordScreen";
 
 /* Owner payments */
 import PaymentPendingScreen from "./components/boatowners/payments/PaymentPendingScreen";
@@ -592,23 +590,13 @@ function App() {
               ) : (
                 <>
                   <Stack.Screen
-                    name="LoginScreen"
-                    component={LoginScreen}
+                    name="AuthLanding"
+                    component={AuthLandingScreen}
                     options={{ headerShown: false }}
                   />
                   <Stack.Screen
-                    name="SignUp"
-                    component={SignUpScreen}
-                    options={{ headerShown: false }}
-                  />
-                  <Stack.Screen
-                    name="VerifyEmail"
-                    component={VerifyEmailScreen}
-                    options={{ headerShown: false }}
-                  />
-                  <Stack.Screen
-                    name="PasswordReset"
-                    component={PasswordResetScreen}
+                    name="AuthOTP"
+                    component={AuthOTPScreen}
                     options={{ headerShown: false }}
                   />
                   <Stack.Screen
