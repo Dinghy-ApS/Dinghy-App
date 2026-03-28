@@ -28,7 +28,7 @@ async function fetchDMAVesselInfo(
   try {
     const url = `https://www.dma.dk/SikkerhedTilSoes/Sejladssikkerhed/Skibsregistre/Pages/SkibsregisteretSoegning.aspx?Sogeord=${encodeURIComponent(query)}`;
     const resp = await fetch(url, {
-      headers: { "User-Agent": "HarborHub/1.0 (boat-service-assistant)" },
+      headers: { "User-Agent": "Dinghy/1.0 (boat-service-assistant)" },
       signal: AbortSignal.timeout(5000),
     });
     if (!resp.ok) return null;

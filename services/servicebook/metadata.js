@@ -141,12 +141,12 @@ export function getServiceBookSourceMeta(entry) {
     .trim()
     .toLowerCase();
 
-  if (sourceType === "harborhub_verified" || sourceType === "harborhub") {
+  if (sourceType === "dinghy_verified" || sourceType === "dinghy") {
     return {
-      key: "harborhub_verified",
-      label: "HarborHub Verified",
+      key: "dinghy_verified",
+      label: "Dinghy Verified",
       tone: "verified",
-      sublabel: "Betaling og opgaveflow er bekræftet via HarborHub.",
+      sublabel: "Betaling og opgaveflow er bekræftet via Dinghy.",
     };
   }
 
@@ -197,4 +197,3 @@ export function hasServiceBookReminderDue(entry, { now = new Date() } = {}) {
   if (Number.isNaN(due.getTime()) || Number.isNaN(today.getTime())) return false;
   return due.getTime() <= today.getTime();
 }
-

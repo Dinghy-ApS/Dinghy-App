@@ -66,19 +66,9 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
     };
   }, []);
 
-  const resetToLogin = useCallback(() => {
-    // ✅ Reset helst på parent/root navigator for at undgå "mellemskærm"
-    const parent = navigation.getParent?.();
-    if (parent?.reset) {
-      parent.reset({ index: 0, routes: [{ name: "LoginScreen" }] });
-      return;
-    }
-    navigation.reset({ index: 0, routes: [{ name: "LoginScreen" }] });
-  }, [navigation]);
-
   const handleDeleted = useCallback(() => {
-    resetToLogin();
-  }, [resetToLogin]);
+    setLoggingOut(true);
+  }, []);
 
   const doLogout = useCallback(async () => {
     // Vis overlay NU (så UI ikke "hænger" i pressed state)
@@ -89,12 +79,11 @@ export default function ProviderAccountSettingsScreen({ navigation }) {
 
     try {
       await logout();
-      resetToLogin();
     } catch (e) {
       setLoggingOut(false);
       DinghyAlert.show("Fejl", e?.message || "Kunne ikke logge ud.", { type: "danger" });
     }
-  }, [resetToLogin]);
+  }, []);
 
   const handleLogout = useCallback(() => {
     if (loggingOut) return;

@@ -28,7 +28,7 @@ export function onAuthStateChange(callback) {
 
 /**
  * Bruges når brugeren klikker på verification-linket i emailen,
- * og appen åbnes via deep link (fx harborhub://auth/callback?...).
+ * og appen åbnes via deep link (fx dinghy://auth/callback?...).
  *
  * Supabase exchange'r auth code i URL til en rigtig session.
  */

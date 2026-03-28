@@ -206,7 +206,7 @@ function App() {
       <CriiptoVerifyProvider domain={CRIIPTO_DOMAIN} clientID={CRIIPTO_CLIENT_ID}>
         <StripeProvider
           publishableKey={STRIPE_PUBLISHABLE_KEY}
-          merchantIdentifier="merchant.com.harborhub.test"
+          merchantIdentifier="merchant.com.dinghy.test"
         >
           <NavigationContainer
             ref={navigationRef}

@@ -34,7 +34,7 @@ async function fetchDMAHtml(query: string): Promise<string | null> {
     try {
       const resp = await fetch(url, {
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; HarborHub/1.0; vessel lookup)",
+          "User-Agent": "Mozilla/5.0 (compatible; Dinghy/1.0; vessel lookup)",
           "Accept": "text/html,application/xhtml+xml",
           "Accept-Language": "da,en;q=0.9",
         },

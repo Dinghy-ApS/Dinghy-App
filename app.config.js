@@ -97,7 +97,7 @@ module.exports = {
 
     EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
     EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-    AUTH_WEB_BASE: "https://www.dinghy.dk",
+    AUTH_WEB_BASE: "https://dinghy.dk",
 
     eas: {
       projectId: "34750e06-4f99-4623-a5ed-c7743b954ece",

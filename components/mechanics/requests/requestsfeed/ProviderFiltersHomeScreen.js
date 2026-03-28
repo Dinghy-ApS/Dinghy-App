@@ -14,7 +14,6 @@ export default function ProviderFiltersHomeScreen({ navigation }) {
       try {
         if (!userId) {
           DinghyAlert.show("Ikke logget ind", "Log ind igen.", { type: "danger" });
-          navigation.reset({ index: 0, routes: [{ name: "LoginScreen" }] });
           return;
         }
 

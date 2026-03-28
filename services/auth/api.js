@@ -333,6 +333,9 @@ export async function getGoogleOAuthUrl() {
     options: {
       redirectTo,
       skipBrowserRedirect: true,
+      queryParams: {
+        prompt: "select_account",
+      },
     },
   });
 

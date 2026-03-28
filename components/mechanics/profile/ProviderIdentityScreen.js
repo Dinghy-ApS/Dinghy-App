@@ -79,7 +79,7 @@ export default function ProviderIdentityScreen() {
     }
     try {
       const redirectUri =
-        Constants.appOwnership === "expo" ? Linking.createURL("auth/callback") : "harborhub://auth/callback";
+        Constants.appOwnership === "expo" ? Linking.createURL("auth/callback") : "dinghy://auth/callback";
       const acr = "urn:grn:authn:dk:mitid:substantial";
 
       const result = await mitIdLogin(acr, redirectUri);
@@ -104,7 +104,7 @@ export default function ProviderIdentityScreen() {
       DinghyAlert.show(
         "MitID fejl",
         `${msg}\n\nTjek at denne URL er i Criipto "Callback URLs":\n${
-          Constants.appOwnership === "expo" ? Linking.createURL("auth/callback") : "harborhub://auth/callback"
+          Constants.appOwnership === "expo" ? Linking.createURL("auth/callback") : "dinghy://auth/callback"
         }`,
         { type: "danger" }
       );

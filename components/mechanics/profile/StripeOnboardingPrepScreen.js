@@ -154,7 +154,7 @@ export default function StripeOnboardingPrepScreen() {
             bg="#F5F3FF"
             border="#DDD6FE"
             title="Krypteret & GDPR-sikret"
-            subtitle="Dine oplysninger opbevares aldrig hos HarborHub"
+            subtitle="Dine oplysninger opbevares aldrig hos Dinghy"
           />
         </View>
 

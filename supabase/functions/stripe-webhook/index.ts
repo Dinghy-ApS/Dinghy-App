@@ -289,7 +289,7 @@ Deno.serve(async (req) => {
             const { error: serviceEntryErr } = await supabase
               .from("service_entries")
               .update({
-                verified_level: "harborhub_verified",
+                verified_level: "dinghy_verified",
                 verified_at: paidAt,
                 entry_state: "paid",
                 updated_at: paidAt,

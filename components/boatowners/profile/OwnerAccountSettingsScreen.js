@@ -50,30 +50,20 @@ export default function OwnerAccountSettingsScreen({ navigation }) {
     return () => { alive = false; };
   }, []);
 
-  const resetToLogin = useCallback(() => {
-    const parent = navigation.getParent?.();
-    if (parent?.reset) {
-      parent.reset({ index: 0, routes: [{ name: "LoginScreen" }] });
-      return;
-    }
-    navigation.reset({ index: 0, routes: [{ name: "LoginScreen" }] });
-  }, [navigation]);
-
   const handleDeleted = useCallback(() => {
-    resetToLogin();
-  }, [resetToLogin]);
+    setLoggingOut(true);
+  }, []);
 
   const doLogout = useCallback(async () => {
     setLoggingOut(true);
     await new Promise((r) => requestAnimationFrame(r));
     try {
       await logout();
-      resetToLogin();
     } catch (e) {
       setLoggingOut(false);
       DinghyAlert.show("Fejl", e?.message || "Kunne ikke logge ud.", { type: "danger" });
     }
-  }, [resetToLogin]);
+  }, []);
 
   const handleLogout = useCallback(() => {
     if (loggingOut) return;

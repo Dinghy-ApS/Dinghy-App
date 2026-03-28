@@ -328,8 +328,8 @@ serve(async (req) => {
         description: trimOrNull(existingEntry.description) || trimOrNull(job.description),
         milestones,
         verified_level:
-          String(existingEntry.verified_level || "").trim().toLowerCase() === "harborhub_verified"
-            ? "harborhub_verified"
+          String(existingEntry.verified_level || "").trim().toLowerCase() === "dinghy_verified"
+            ? "dinghy_verified"
             : "mechanic_registered",
         updated_at: new Date().toISOString(),
       };
@@ -435,4 +435,3 @@ serve(async (req) => {
     });
   }
 });
-
