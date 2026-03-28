@@ -269,19 +269,37 @@ export async function confirmTime(requestId) {
 
   throwIfError(readError, "Kunne ikke hente tidspunktet");
 
-  const proposedTime = toIsoOrNull(current?.proposed_time);
+  const rawProposedTime = current?.proposed_time ?? null;
+  const proposedTime = toIsoOrNull(rawProposedTime);
   if (!current?.id) throw new Error("Opgaven blev ikke fundet.");
   if (!proposedTime) throw new Error("Der er endnu ikke foreslået et tidspunkt.");
 
-  return updateTimeProposal(
-    requestId,
-    {
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .update({
       confirmed_time: proposedTime,
       time_confirmed_at: new Date().toISOString(),
       flow_step: FLOW_STEPS.TIME_CONFIRMED,
-    },
-    { notifyAction: "confirmed" }
-  );
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", requestId)
+    .eq("proposed_time", rawProposedTime)
+    .select("id, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at")
+    .maybeSingle();
+
+  throwIfError(error, "Kunne ikke bekræfte tidspunktet");
+
+  if (!data?.id) {
+    throw new Error("Tidspunktet blev ændret undervejs. Opdater opgaven og prøv igen.");
+  }
+
+  notifyTimeProposal({ requestId: data.id, action: "confirmed" }).catch((notifyError) => {
+    console.warn("[confirmTime] notifikation fejlede:", notifyError?.message || notifyError, {
+      requestId: data.id,
+    });
+  });
+
+  return data;
 }
 
 export async function reproposeTime(requestId, newTime, proposedBy) {

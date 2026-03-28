@@ -222,24 +222,45 @@ export async function acceptBid(jobId, bidId) {
   const bid = await getBid(jobId, bidId);
   if (!bid) throw new Error("Bud findes ikke.");
 
+  const { data: currentRequest, error: requestReadErr } = await supabase
+    .from(T.serviceRequests)
+    .select("id, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at")
+    .eq("id", jobId)
+    .maybeSingle();
+
+  throwIfError(requestReadErr, "Kunne ikke hente opgaven");
+  if (!currentRequest?.id) throw new Error("Opgaven findes ikke.");
+
   const providerId = bid.provider_id || null;
   const price = Number.isFinite(Number(bid.price)) ? Number(bid.price) : 0;
+  const hasExistingTimeState = Boolean(
+    currentRequest?.flow_step ||
+    currentRequest?.proposed_time ||
+    currentRequest?.proposed_by ||
+    currentRequest?.confirmed_time ||
+    currentRequest?.time_confirmed_at
+  );
+  const requestPatch = {
+    status: "assigned",
+    accepted_bid_id: bidId,
+    accepted_provider_id: providerId,
+    accepted_price: price,
+    accepted_at: new Date().toISOString(),
+    provider_id: providerId,
+    ...(!hasExistingTimeState
+      ? {
+          flow_step: FLOW_STEPS.AWAITING_TIME,
+          proposed_time: null,
+          proposed_by: null,
+          confirmed_time: null,
+          time_confirmed_at: null,
+        }
+      : {}),
+  };
 
   const { error: reqErr } = await supabase
     .from(T.serviceRequests)
-    .update({
-      status: "assigned",
-      accepted_bid_id: bidId,
-      accepted_provider_id: providerId,
-      accepted_price: price,
-      accepted_at: new Date().toISOString(),
-      provider_id: providerId,
-      flow_step: FLOW_STEPS.AWAITING_TIME,
-      proposed_time: null,
-      proposed_by: null,
-      confirmed_time: null,
-      time_confirmed_at: null,
-    })
+    .update(requestPatch)
     .eq("id", jobId);
 
   throwIfError(reqErr, "Kunne ikke tildele opgaven");

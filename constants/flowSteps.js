@@ -73,7 +73,7 @@ export const FLOW_STEP_LABELS = {
 // null = no action required, just informational.
 export const OWNER_NEXT_ACTION = {
   [FLOW_STEPS.AWAITING_TIME]:     'Bekræft eller foreslå et tidspunkt for opgaven.',
-  [FLOW_STEPS.TIME_CONFIRMED]:    'Mekanikeren er klar. Vent på ankomst.',
+  [FLOW_STEPS.TIME_CONFIRMED]:    'Tidspunktet er aftalt. Følg næste trin herunder.',
   [FLOW_STEPS.MECHANIC_EN_ROUTE]: 'Mekanikeren er på vej til din båd.',
   [FLOW_STEPS.MECHANIC_ARRIVED]:  'Mekanikeren er ankommet og går snart i gang.',
   [FLOW_STEPS.AWAITING_DROPOFF]:  'Aflever din båd til mekanikeren på det aftalte sted.',
@@ -87,7 +87,7 @@ export const OWNER_NEXT_ACTION = {
 // null = no action required from mechanic (sticky bar handles it).
 export const MECHANIC_NEXT_ACTION = {
   [FLOW_STEPS.AWAITING_TIME]:     'Foreslå et tidspunkt som bådejeren kan godkende.',
-  [FLOW_STEPS.TIME_CONFIRMED]:    'Forbered dig og marker når du er på vej.',
+  [FLOW_STEPS.TIME_CONFIRMED]:    'Tidspunktet er aftalt. Gå videre til næste trin når tiden er inde.',
   [FLOW_STEPS.MECHANIC_EN_ROUTE]: 'Du er på vej. Marker ankomst når du er fremme.',
   [FLOW_STEPS.MECHANIC_ARRIVED]:  'Du er ankommet. Start opgaven nedenfor.',
   [FLOW_STEPS.AWAITING_DROPOFF]:  'Vent på at bådejeren afleverer båden.',
