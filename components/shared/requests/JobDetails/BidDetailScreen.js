@@ -18,6 +18,7 @@ import { notifyProvidersBidRejected } from "../../../../services/requestsService
 import s from "../../../../styles/shared/requests/bidDetailStyles";
 import ScreenLoader from "../../ScreenLoader";
 import { normalizeTransportMode, ownerTransports } from "../../../../constants/transportModes";
+import { FLOW_STEPS } from "../../../../constants/flowSteps";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -196,6 +197,24 @@ function bidDeliveryInfo(bid) {
 }
 
 /** ✅ Safeguards: accept kun hvis bid er ACTIVE */
+async function seedAcceptedJobFlowState(jobId) {
+  const seededAtIso = new Date().toISOString();
+
+  const { error } = await supabase
+    .from("service_requests")
+    .update({
+      flow_step: FLOW_STEPS.AWAITING_TIME,
+      proposed_time: null,
+      proposed_by: null,
+      confirmed_time: null,
+      time_confirmed_at: null,
+      updated_at: seededAtIso,
+    })
+    .eq("id", jobId);
+
+  if (error) throw error;
+}
+
 async function acceptBidSafe(jobId, bidId) {
   // Først: hent bid og check status (blokkerer også RPC hvis den er "for løs")
   const { data: bid, error: bErr } = await supabase
@@ -215,7 +234,10 @@ async function acceptBidSafe(jobId, bidId) {
 
   // 1) RPC først (hvis den findes)
   const { data, error } = await supabase.rpc("accept_bid", { p_bid_id: bidId });
-  if (!error) return data;
+  if (!error) {
+    await seedAcceptedJobFlowState(jobId);
+    return data;
+  }
 
   // 2) fallback (client-side)
   const providerId = bid.provider_id || null;
@@ -235,6 +257,11 @@ async function acceptBidSafe(jobId, bidId) {
       accepted_provider_id: providerId,
       accepted_price: price,
       accepted_at: acceptedAtIso,
+      flow_step: FLOW_STEPS.AWAITING_TIME,
+      proposed_time: null,
+      proposed_by: null,
+      confirmed_time: null,
+      time_confirmed_at: null,
       updated_at: acceptedAtIso,
     })
     .eq("id", jobId);
