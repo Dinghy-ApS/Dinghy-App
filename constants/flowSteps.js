@@ -100,7 +100,7 @@ export const MECHANIC_NEXT_ACTION = {
 // CTA button label for MECHANIC to advance the flow step.
 // null = no CTA from FlowStatusCard (sticky bar already handles it).
 export const MECHANIC_CTA_LABEL = {
-  [FLOW_STEPS.AWAITING_TIME]:     'Tidspunkt aftalt',
+  [FLOW_STEPS.AWAITING_TIME]:     null, // handled by TimeProposalCard — only confirmTime() may advance this
   [FLOW_STEPS.TIME_CONFIRMED]:    null, // resolved per transport mode — use getMechanicCtaForStep()
   [FLOW_STEPS.MECHANIC_EN_ROUTE]: 'Jeg er ankommet',
   [FLOW_STEPS.MECHANIC_ARRIVED]:  null, // sticky: "Start"

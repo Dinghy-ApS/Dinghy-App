@@ -47,6 +47,7 @@ export default function FlowStatusCard({
   proposedTime,
   proposedBy,
   confirmedTime,
+  deadlineAt,
   onPropose,
   onConfirm,
   onRepropose,
@@ -66,9 +67,7 @@ export default function FlowStatusCard({
     ? OWNER_NEXT_ACTION[step]
     : MECHANIC_NEXT_ACTION[step];
 
-  const mechanicCta = !isOwner && step !== FLOW_STEPS.AWAITING_TIME
-    ? getMechanicCtaForStep(mode, step)
-    : null;
+  const mechanicCta = !isOwner ? getMechanicCtaForStep(mode, step) : null;
 
   const handleAdvance = async () => {
     if (!mechanicCta || !onStepComplete || advancing || actionsDisabled) return;
@@ -112,6 +111,8 @@ export default function FlowStatusCard({
           proposedBy={proposedBy}
           confirmedTime={confirmedTime}
           isOwner={isOwner}
+          transportMode={mode}
+          deadlineAt={deadlineAt}
           onPropose={onPropose}
           onConfirm={onConfirm}
           onRepropose={onRepropose}

@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
+import { ownerTransports } from "../../constants/transportModes";
 
 const PRIMARY = "#0a84ff";
 const TEXT = "#0f1f2a";
@@ -44,12 +45,20 @@ function toSafeDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function getDefaultProposalDate(value) {
+function getDefaultProposalDate(value, deadlineAt) {
   const existing = toSafeDate(value);
   if (existing) return existing;
 
+  const deadline = toSafeDate(deadlineAt);
+  if (deadline && deadline > new Date()) {
+    const d = new Date(deadline);
+    d.setHours(10, 0, 0, 0);
+    return d;
+  }
+
+  // Fleksibel eller overskredet deadline → 1 måned frem
   const next = new Date();
-  next.setDate(next.getDate() + 1);
+  next.setMonth(next.getMonth() + 1);
   next.setHours(10, 0, 0, 0);
   return next;
 }
@@ -141,6 +150,8 @@ export default function TimeProposalCard({
   proposedBy,
   confirmedTime,
   isOwner,
+  transportMode,
+  deadlineAt,
   onPropose,
   onConfirm,
   onRepropose,
@@ -148,24 +159,26 @@ export default function TimeProposalCard({
 }) {
   const myRole = isOwner ? "owner" : "mechanic";
   const iProposed = proposedBy === myRole;
+  // Bådejeren initierer ved dropoff/sailing (de afleverer), mekanikeren ved pickup/onsite
+  const initiatorRole = ownerTransports(transportMode) ? "owner" : "mechanic";
   const formattedProposedTime = useMemo(() => formatProposalDateTime(proposedTime), [proposedTime]);
-  const [draftTime, setDraftTime] = useState(() => getDefaultProposalDate(proposedTime || confirmedTime));
+  const [draftTime, setDraftTime] = useState(() => getDefaultProposalDate(proposedTime || confirmedTime, deadlineAt));
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [iosPickerVisible, setIosPickerVisible] = useState(false);
   const [androidStep, setAndroidStep] = useState(null);
 
   useEffect(() => {
-    setDraftTime(getDefaultProposalDate(proposedTime || confirmedTime));
+    setDraftTime(getDefaultProposalDate(proposedTime || confirmedTime, deadlineAt));
     setEditing(false);
     setIosPickerVisible(false);
     setAndroidStep(null);
-  }, [proposedTime, confirmedTime]);
+  }, [proposedTime, confirmedTime, deadlineAt]);
 
   const isBusy = disabled || submitting;
 
   const startEditing = (value) => {
-    setDraftTime(getDefaultProposalDate(value || proposedTime));
+    setDraftTime(getDefaultProposalDate(value || proposedTime, deadlineAt));
     setEditing(true);
     setIosPickerVisible(Platform.OS === "ios");
     setAndroidStep(null);
@@ -175,7 +188,7 @@ export default function TimeProposalCard({
     setEditing(false);
     setIosPickerVisible(false);
     setAndroidStep(null);
-    setDraftTime(getDefaultProposalDate(proposedTime || confirmedTime));
+    setDraftTime(getDefaultProposalDate(proposedTime || confirmedTime, deadlineAt));
   };
 
   const runAction = async (fn) => {
@@ -240,13 +253,16 @@ export default function TimeProposalCard({
   }
 
   if (!proposedTime) {
-    if (isOwner) {
+    const iInitiate = myRole === initiatorRole;
+    const otherLabel = initiatorRole === "mechanic" ? "mekanikeren" : "bådejeren";
+
+    if (!iInitiate) {
       return (
         <View style={s.stack}>
-          <Text style={s.caption}>Afventer tidspunkt fra mekanikeren</Text>
+          <Text style={s.caption}>Afventer tidspunkt fra {otherLabel}</Text>
           <View style={s.infoBox}>
             <Ionicons name="time-outline" size={16} color={MUTED} />
-            <Text style={s.infoText}>Mekanikeren vælger først et tidspunkt, som du derefter kan bekræfte eller ændre.</Text>
+            <Text style={s.infoText}>{otherLabel.charAt(0).toUpperCase() + otherLabel.slice(1)} vælger først et tidspunkt, som du derefter kan bekræfte eller ændre.</Text>
           </View>
         </View>
       );

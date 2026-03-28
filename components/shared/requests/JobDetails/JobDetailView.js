@@ -378,6 +378,7 @@ export default function JobDetailView({
   proposedTime,
   proposedBy,
   confirmedTime,
+  deadlineAt,
   onProposeTime,
   onConfirmTime,
   onReproposeTime,
@@ -848,16 +849,17 @@ export default function JobDetailView({
             </View>
           )}
 
-          {!!flowStep && (P?.status === "assigned" || P?.status === "in_progress") && (
+          {(P?.status === "assigned" || P?.status === "in_progress") && (
             <FlowStatusCard
               requestId={job?.id}
               transportMode={transportMode}
-              flowStep={flowStep}
+              flowStep={flowStep || "awaiting_time"}
               isOwner={isOwner}
               onStepComplete={onFlowStepUpdate}
               proposedTime={proposedTime}
               proposedBy={proposedBy}
               confirmedTime={confirmedTime}
+              deadlineAt={deadlineAt}
               onPropose={onProposeTime}
               onConfirm={onConfirmTime}
               onRepropose={onReproposeTime}

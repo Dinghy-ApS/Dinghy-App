@@ -1025,6 +1025,7 @@ const onPrimaryPress = useCallback(() => {
       proposedTime={job?.proposedTime ?? job?.proposed_time ?? null}
       proposedBy={job?.proposedBy ?? job?.proposed_by ?? null}
       confirmedTime={job?.confirmedTime ?? job?.confirmed_time ?? null}
+      deadlineAt={job?.deadline_at ?? null}
       onProposeTime={onProposeTime}
       onConfirmTime={onConfirmTime}
       onReproposeTime={onReproposeTime}
