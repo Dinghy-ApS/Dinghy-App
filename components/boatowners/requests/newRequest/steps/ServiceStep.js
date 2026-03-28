@@ -1,5 +1,14 @@
 import React, { useMemo } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import styles, { colors } from "../../../../../styles/boatowners/requests/newRequestStyles";
@@ -27,84 +36,124 @@ export default function ServiceStep({
     [filteredLeaves, leaves, serviceQuery]
   );
 
+  const hasNoResults = serviceQuery.trim().length > 0 && visibleLeaves.length === 0;
+  const dropdownHasContent = visibleLeaves.length > 0 || hasNoResults;
+  const showDropdown =
+    (serviceSearchFocused || selectedServices.length === 0) && dropdownHasContent;
+
+  const closeDropdown = () => setServiceSearchFocused(false);
+
   return (
     <View style={styles.card}>
       <SectionHeader icon="construct-outline" title="Service & titel" />
 
-      <View style={styles.inputWrapper}>
-        <View style={styles.inputRow}>
-          <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
-          <TextInput
-            placeholder="Søg fx 'motor', 'polering'…"
-            value={serviceQuery}
-            onChangeText={setServiceQuery}
-            style={styles.input}
-            returnKeyType="search"
-            onFocus={() => setServiceSearchFocused(true)}
-            onBlur={() => setTimeout(() => setServiceSearchFocused(false), 150)}
-          />
-          {serviceQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setServiceQuery("")} activeOpacity={0.7}>
-              <Ionicons name="close-circle" size={18} color={styles._iconMuted.color} />
-            </TouchableOpacity>
-          )}
+      {/* Problem 1: Transparent backdrop — closes dropdown on tap outside */}
+      {showDropdown && (
+        <Pressable
+          style={[StyleSheet.absoluteFillObject, localStyles.backdrop]}
+          onPress={closeDropdown}
+        />
+      )}
+
+      {/* Problem 2: Search field — always at top, above backdrop */}
+      <View style={localStyles.searchLayer}>
+        <View style={styles.inputWrapper}>
+          <View style={styles.inputRow}>
+            <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
+            <TextInput
+              placeholder="Søg fx 'motor', 'polering'…"
+              value={serviceQuery}
+              onChangeText={setServiceQuery}
+              style={styles.input}
+              returnKeyType="search"
+              onFocus={() => setServiceSearchFocused(true)}
+              onBlur={() => setTimeout(() => setServiceSearchFocused(false), 150)}
+            />
+            {serviceQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setServiceQuery("")} activeOpacity={0.7}>
+                <Ionicons name="close-circle" size={18} color={styles._iconMuted.color} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       </View>
 
-      {serviceSearchFocused && visibleLeaves.length > 0 && (
-        <View style={styles.serviceList}>
+      {/* Problem 2+3+4: Dropdown directly under search field */}
+      {showDropdown && (
+        <View style={[styles.serviceList, localStyles.dropdownLayer]}>
           <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
-            {visibleLeaves.map((leaf, idx) => {
-              const active = selectedServiceIds.has(String(leaf.id));
-              const isLast = idx === visibleLeaves.length - 1;
+            {/* Problem 4: Empty state */}
+            {hasNoResults ? (
+              <View style={styles.serviceListEmpty}>
+                <Text style={styles.serviceListEmptyText}>
+                  Ingen resultater for '{serviceQuery.trim()}' — prøv et andet ord
+                </Text>
+              </View>
+            ) : (
+              visibleLeaves.map((leaf, idx) => {
+                const active = selectedServiceIds.has(String(leaf.id));
+                const isLast = idx === visibleLeaves.length - 1;
+                const isEven = idx % 2 === 0;
 
-              return (
-                <TouchableOpacity
-                  key={leaf.id}
-                  style={[
-                    styles.serviceListRow,
-                    active && styles.serviceListRowSelected,
-                    isLast && styles.serviceListRowLast,
-                  ]}
-                  onPress={() => onPickService(leaf)}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons
-                    name={active ? "checkmark-circle" : "ellipse-outline"}
-                    size={18}
-                    color={active ? styles._iconPrimary.color : styles._iconMuted.color}
-                  />
-                  <Text style={[styles.serviceListName, active && styles.serviceListNameSelected]} numberOfLines={1}>
-                    {leaf.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                return (
+                  <TouchableOpacity
+                    key={leaf.id}
+                    style={[
+                      styles.serviceListRow,
+                      /* Problem 3: Alternating row background */
+                      isEven ? styles.serviceListRowEven : styles.serviceListRowOdd,
+                      active && styles.serviceListRowSelected,
+                      isLast && styles.serviceListRowLast,
+                    ]}
+                    onPress={() => onPickService(leaf)}
+                    activeOpacity={0.85}
+                  >
+                    {/* Problem 3: Blue checkmark / gray circle */}
+                    <Ionicons
+                      name={active ? "checkmark-circle" : "ellipse-outline"}
+                      size={20}
+                      color={active ? colors.primary : "#C2CDD6"}
+                    />
+                    <Text
+                      style={[styles.serviceListName, active && styles.serviceListNameSelected]}
+                      numberOfLines={1}
+                    >
+                      {leaf.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })
+            )}
           </ScrollView>
         </View>
       )}
 
+      {/* Problem 2: Selected services chips with label */}
       {selectedServices.length > 0 && (
-        <View style={styles.serviceChipsRow}>
-          {selectedServices.map((service) => (
-            <TouchableOpacity
-              key={service.id}
-              style={styles.serviceChip}
-              onPress={() => onPickService(service)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.serviceChipText}>{service.name}</Text>
-              <Ionicons
-                name="close-circle"
-                size={14}
-                color={styles._iconPrimary.color}
-                style={styles.serviceChipRemove}
-              />
-            </TouchableOpacity>
-          ))}
+        <View style={styles.selectedServicesSection}>
+          <Text style={styles.selectedServicesLabel}>Valgte services:</Text>
+          <View style={styles.serviceChipsRow}>
+            {selectedServices.map((service) => (
+              <TouchableOpacity
+                key={service.id}
+                style={styles.serviceChip}
+                onPress={() => onPickService(service)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.serviceChipText}>{service.name}</Text>
+                <Ionicons
+                  name="close-circle"
+                  size={14}
+                  color={styles._iconPrimary.color}
+                  style={styles.serviceChipRemove}
+                />
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
       )}
 
+      {/* AI suggestions */}
       {(suggestionsLoading || suggestions.length > 0) && (
         <View style={{ marginTop: 14 }}>
           <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
@@ -159,12 +208,15 @@ export default function ServiceStep({
         </View>
       )}
 
-      <View style={[styles.inputWrapper, { marginTop: 14 }]}>
+      {/* Problem 2: Title field with separator and label */}
+      <View style={styles.titleSectionSeparator} />
+      <Text style={styles.titleSectionLabel}>Titel på opgave</Text>
+      <View style={styles.inputWrapper}>
         <View style={styles.inputRow}>
           <Ionicons name="create-outline" size={18} color={styles._iconMuted.color} />
           <TextInput
             style={styles.input}
-            placeholder="Titel – fx Klargøring til sæsonstart"
+            placeholder="Fx Klargøring til sæsonstart"
             value={requestTitle}
             onChangeText={setRequestTitle}
             returnKeyType="done"
@@ -174,3 +226,15 @@ export default function ServiceStep({
     </View>
   );
 }
+
+const localStyles = StyleSheet.create({
+  backdrop: {
+    zIndex: 5,
+  },
+  searchLayer: {
+    zIndex: 20,
+  },
+  dropdownLayer: {
+    zIndex: 10,
+  },
+});

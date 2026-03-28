@@ -781,19 +781,35 @@ export default StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.white,
     overflow: "hidden",
-    maxHeight: 220,
+    maxHeight: 260,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 8,
+      },
+      android: { elevation: 4 },
+      default: {},
+    }),
   },
   serviceListRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "#E8EEF5",
+  },
+  serviceListRowEven: {
+    backgroundColor: colors.white,
+  },
+  serviceListRowOdd: {
+    backgroundColor: "#F8FAFC",
   },
   serviceListRowLast: {
     borderBottomWidth: 0,
@@ -809,6 +825,48 @@ export default StyleSheet.create({
   },
   serviceListNameSelected: {
     color: colors.primary,
+  },
+  serviceListEmpty: {
+    paddingVertical: 22,
+    paddingHorizontal: 16,
+    alignItems: "center",
+  },
+  serviceListEmptyText: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: "center",
+    fontStyle: "italic",
+    fontWeight: "600",
+  },
+
+  /* Selected services section */
+  selectedServicesSection: {
+    marginTop: 12,
+  },
+  selectedServicesLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.muted,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    marginBottom: 7,
+  },
+
+  /* Title section */
+  titleSectionSeparator: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginTop: 16,
+    marginBottom: 14,
+    marginHorizontal: -16,
+  },
+  titleSectionLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.muted,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    marginBottom: 8,
   },
 
   /* Service chips */
