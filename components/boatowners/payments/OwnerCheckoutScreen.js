@@ -77,6 +77,7 @@ export default function OwnerCheckoutScreen() {
   const [amounts, setAmounts]           = useState(() => calcAmounts(amountMajorFromParams));
   const [today]                         = useState(formatDate());
   const [bidBreakdown, setBidBreakdown] = useState(null);
+  const [ownerDeliversBoat, setOwnerDeliversBoat] = useState(false);
 
   // Animations
   const revealAnim = useRef(new Animated.Value(0)).current;  // 0→1, receipt opacity
@@ -140,7 +141,7 @@ export default function OwnerCheckoutScreen() {
       .from("service_requests")
       .select(`
         accepted_price, service_name, title, status,
-        accepted_provider_id, owner_id, accepted_bid_id,
+        accepted_provider_id, owner_id, accepted_bid_id, owner_delivers_boat,
         accepted_bid:bids!service_requests_accepted_bid_fk(
           price_type, hourly_rate, estimated_hours,
           transport_cost, materials_cost, price
@@ -158,6 +159,7 @@ export default function OwnerCheckoutScreen() {
     const v = Number(data.accepted_price);
     const bid = data.accepted_bid || null;
     if (bid) setBidBreakdown(bid);
+    setOwnerDeliversBoat(Boolean(data.owner_delivers_boat));
     return { amountMajor: Number.isFinite(v) && v > 0 ? v : null, title };
   }, [jobId, ownerId, providerId]);
 
@@ -264,7 +266,7 @@ export default function OwnerCheckoutScreen() {
                       <Text style={styles.lineLabelMuted}>× {Number(bidBreakdown.estimated_hours)} timer</Text>
                       <Text style={styles.lineValueMuted}>{DKK(Math.round(Number(bidBreakdown.hourly_rate) * Number(bidBreakdown.estimated_hours)))}</Text>
                     </View>
-                    {Number(bidBreakdown.transport_cost) > 0 && (
+                    {Number(bidBreakdown.transport_cost) > 0 && !ownerDeliversBoat && (
                       <View style={[styles.lineRow, { marginTop: 8 }]}>
                         <Text style={styles.lineLabelMuted}>Transport</Text>
                         <Text style={styles.lineValueMuted}>{DKK(bidBreakdown.transport_cost)}</Text>

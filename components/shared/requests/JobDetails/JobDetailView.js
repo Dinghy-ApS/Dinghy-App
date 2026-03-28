@@ -698,7 +698,7 @@ export default function JobDetailView({
           </View>
         ) : null}
 
-        {ownerDeliversBoat && (delivery.label || delivery.hasCoords) ? (
+        {ownerDeliversBoat && isAccepted && (delivery.label || delivery.hasCoords) ? (
           <View style={[styles.bidMessageBox, styles.bidDeliveryBox]}>
             <View style={styles.bidDeliveryHeader}>
               <Ionicons name="location-outline" size={14} color={styles._iconPrimary.color} />

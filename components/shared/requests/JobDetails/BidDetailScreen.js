@@ -587,6 +587,7 @@ export default function BidDetailScreen() {
       : "";
   const delivery = bidDeliveryInfo(bid);
   const ownerDeliversBoat = Boolean(job?.owner_delivers_boat ?? job?.ownerDeliversBoat);
+  const isBidAccepted = !!(job?.accepted_provider_id && bid?.provider_id && job.accepted_provider_id === bid.provider_id);
 
   return (
     <View style={s.screen}>
@@ -671,7 +672,7 @@ export default function BidDetailScreen() {
                   </Text>
                 </View>
               )}
-              {bid.transport_cost > 0 && (
+              {bid.transport_cost > 0 && !ownerDeliversBoat && (
                 <View style={s.priceBreakdownRow}>
                   <Text style={s.priceBreakdownLabel}>Transport</Text>
                   <Text style={s.priceBreakdownValue}>+ {DKK(bid.transport_cost)}</Text>
@@ -697,7 +698,7 @@ export default function BidDetailScreen() {
             <Text style={s.messageText}>{bid.message ? bid.message : "Ingen besked"}</Text>
           </View>
 
-          {ownerDeliversBoat && (delivery.label || delivery.hasCoords) ? (
+          {ownerDeliversBoat && isBidAccepted && (delivery.label || delivery.hasCoords) ? (
             <View style={s.messageBox}>
               <Text style={s.messageTitle}>Afleveringslokation</Text>
               <Text style={s.messageText}>{delivery.label || "Lokation valgt i kort"}</Text>
