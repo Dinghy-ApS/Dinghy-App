@@ -2,6 +2,7 @@
 import { supabase } from "../../supabase";
 import { T } from "./tables";
 import { safeArray, throwIfError } from "./helpers";
+import { FLOW_STEPS } from "../../constants/flowSteps";
 
 /** -------------------- helpers -------------------- */
 
@@ -233,6 +234,11 @@ export async function acceptBid(jobId, bidId) {
       accepted_price: price,
       accepted_at: new Date().toISOString(),
       provider_id: providerId,
+      flow_step: FLOW_STEPS.AWAITING_TIME,
+      proposed_time: null,
+      proposed_by: null,
+      confirmed_time: null,
+      time_confirmed_at: null,
     })
     .eq("id", jobId);
 

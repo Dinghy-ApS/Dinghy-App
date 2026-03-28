@@ -14,11 +14,13 @@ import { Ionicons } from "@expo/vector-icons";
 
 import {
   FLOW_STEP_LABELS,
+  FLOW_STEPS,
   OWNER_NEXT_ACTION,
   MECHANIC_NEXT_ACTION,
   getMechanicCtaForStep,
   getStepProgress,
 } from "../../constants/flowSteps";
+import TimeProposalCard from "./TimeProposalCard";
 
 const PRIMARY   = "#0a84ff";
 const TEXT      = "#0f1f2a";
@@ -42,11 +44,21 @@ export default function FlowStatusCard({
   flowStep,
   isOwner,
   onStepComplete,
+  proposedTime,
+  proposedBy,
+  confirmedTime,
+  onPropose,
+  onConfirm,
+  onRepropose,
+  actionsDisabled = false,
 }) {
   const [advancing, setAdvancing] = useState(false);
 
   const mode = transportMode || "pickup";
   const step = flowStep || "awaiting_time";
+  const showsTimeProposalCard =
+    step === FLOW_STEPS.AWAITING_TIME ||
+    (step === FLOW_STEPS.TIME_CONFIRMED && !!confirmedTime);
 
   const { current, total, percent } = getStepProgress(mode, step);
   const stepLabel  = FLOW_STEP_LABELS[step]  ?? step;
@@ -54,10 +66,12 @@ export default function FlowStatusCard({
     ? OWNER_NEXT_ACTION[step]
     : MECHANIC_NEXT_ACTION[step];
 
-  const mechanicCta = !isOwner ? getMechanicCtaForStep(mode, step) : null;
+  const mechanicCta = !isOwner && step !== FLOW_STEPS.AWAITING_TIME
+    ? getMechanicCtaForStep(mode, step)
+    : null;
 
   const handleAdvance = async () => {
-    if (!mechanicCta || !onStepComplete || advancing) return;
+    if (!mechanicCta || !onStepComplete || advancing || actionsDisabled) return;
     setAdvancing(true);
     try {
       await onStepComplete(requestId, mechanicCta.targetStep);
@@ -92,12 +106,25 @@ export default function FlowStatusCard({
         </View>
       )}
 
+      {showsTimeProposalCard && (
+        <TimeProposalCard
+          proposedTime={proposedTime}
+          proposedBy={proposedBy}
+          confirmedTime={confirmedTime}
+          isOwner={isOwner}
+          onPropose={onPropose}
+          onConfirm={onConfirm}
+          onRepropose={onRepropose}
+          disabled={actionsDisabled}
+        />
+      )}
+
       {/* Mechanic CTA button */}
       {!!mechanicCta && (
         <TouchableOpacity
-          style={[s.ctaBtn, advancing && s.ctaBtnDisabled]}
+          style={[s.ctaBtn, (advancing || actionsDisabled) && s.ctaBtnDisabled]}
           onPress={handleAdvance}
-          disabled={advancing}
+          disabled={advancing || actionsDisabled}
           activeOpacity={0.88}
         >
           {advancing ? (

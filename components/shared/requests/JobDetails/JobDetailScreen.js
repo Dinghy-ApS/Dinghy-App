@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DinghyAlert from "../../../../services/DinghyAlert";
 import { useRoute, useNavigation, useFocusEffect } from "@react-navigation/native";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../../../supabase";
 import * as Location from "expo-location";
 
@@ -21,6 +22,9 @@ import {
   updateJobStatus,
   cancelAssignedJob,
   moneyOrNull,
+  proposeTime,
+  confirmTime,
+  reproposeTime,
   softDeleteServiceRequest,
 } from "../../../../services/requestsService";
 
@@ -77,6 +81,7 @@ function normalizePickedLocation(value) {
 export default function JobDetailScreen() {
   const route = useRoute();
   const navigation = useNavigation();
+  const queryClient = useQueryClient();
 
   const jobId = route?.params?.jobId;
   const navViewAs = route?.params?.viewAs;
@@ -85,6 +90,7 @@ export default function JobDetailScreen() {
 
   const scrollRef = useRef(null);
   const priceRef = useRef(null);
+  const flashTimeoutRef = useRef(null);
 
   const [priceType, setPriceType] = useState("fixed");
   const [fixedPrice, setFixedPrice] = useState("");
@@ -142,6 +148,18 @@ export default function JobDetailScreen() {
     [navigation]
   );
 
+  const showFlashMessage = useCallback((message, duration = 4000) => {
+    if (flashTimeoutRef.current) clearTimeout(flashTimeoutRef.current);
+    setFlash(String(message || ""));
+    flashTimeoutRef.current = setTimeout(() => setFlash(""), duration);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimeoutRef.current) clearTimeout(flashTimeoutRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
@@ -162,14 +180,10 @@ export default function JobDetailScreen() {
   useEffect(() => {
     if (!flashParam) return;
 
-    setFlash(String(flashParam));
-    const t = setTimeout(() => setFlash(""), 6000);
-
+    showFlashMessage(String(flashParam), 6000);
     // clear param
     navigation.setParams({ flash: undefined });
-
-    return () => clearTimeout(t);
-  }, [flashParam, navigation]);
+  }, [flashParam, navigation, showFlashMessage]);
 
   const { uid, catalogMap, jobRaw, boat, bids, reviewed, loading, saving, setSaving, reload } =
     useJobDetailData(jobId);
@@ -193,6 +207,23 @@ export default function JobDetailScreen() {
   );
 
   const P = useMemo(() => derivePermissions(job, role, uid, { reviewedFlag: reviewed }), [job, role, uid, reviewed]);
+
+  const invalidateRequestQueries = useCallback(async () => {
+    const ownerId = String(job?.owner_id ?? jobRaw?.owner_id ?? "").trim();
+    const providerId = String(getProviderId(job) ?? getProviderId(jobRaw) ?? "").trim();
+    const invalidations = [];
+
+    if (ownerId) {
+      invalidations.push(queryClient.invalidateQueries({ queryKey: ["ownerRequestsPages", ownerId] }));
+      invalidations.push(queryClient.invalidateQueries({ queryKey: ["ownerRequests", ownerId] }));
+    }
+
+    if (providerId) {
+      invalidations.push(queryClient.invalidateQueries({ queryKey: ["assignedJobs", providerId] }));
+    }
+
+    await Promise.all(invalidations);
+  }, [job, jobRaw, queryClient]);
 
   const myBidRow = useMemo(() => {
     if (!uid) return null;
@@ -862,6 +893,54 @@ const onPrimaryPress = useCallback(() => {
     navigation.navigate("EditRequest", { jobId });
   }, [navigation, jobId]);
 
+  const onProposeTime = useCallback(async (time, proposedBy) => {
+    const requestId = job?.id ?? jobId;
+    if (!requestId) return;
+
+    setSaving(true);
+    try {
+      await proposeTime(requestId, time, proposedBy);
+      await Promise.all([reload({ silent: true }), invalidateRequestQueries()]);
+      showFlashMessage("Tidspunkt foreslået");
+    } catch (e) {
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke foreslå tidspunktet.", { type: "danger" });
+    } finally {
+      setSaving(false);
+    }
+  }, [job?.id, jobId, reload, invalidateRequestQueries, setSaving, showFlashMessage]);
+
+  const onConfirmTime = useCallback(async () => {
+    const requestId = job?.id ?? jobId;
+    if (!requestId) return;
+
+    setSaving(true);
+    try {
+      await confirmTime(requestId);
+      await Promise.all([reload({ silent: true }), invalidateRequestQueries()]);
+      showFlashMessage("Tidspunkt bekræftet");
+    } catch (e) {
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke bekræfte tidspunktet.", { type: "danger" });
+    } finally {
+      setSaving(false);
+    }
+  }, [job?.id, jobId, reload, invalidateRequestQueries, setSaving, showFlashMessage]);
+
+  const onReproposeTime = useCallback(async (time, proposedBy) => {
+    const requestId = job?.id ?? jobId;
+    if (!requestId) return;
+
+    setSaving(true);
+    try {
+      await reproposeTime(requestId, time, proposedBy);
+      await Promise.all([reload({ silent: true }), invalidateRequestQueries()]);
+      showFlashMessage("Nyt tidspunkt sendt");
+    } catch (e) {
+      DinghyAlert.show("Fejl", e?.message || "Kunne ikke sende et nyt tidspunkt.", { type: "danger" });
+    } finally {
+      setSaving(false);
+    }
+  }, [job?.id, jobId, reload, invalidateRequestQueries, setSaving, showFlashMessage]);
+
   const onFlowStepUpdate = useCallback(async (requestId, targetStep) => {
     if (!requestId || !targetStep) return;
     const { error } = await supabase
@@ -869,11 +948,9 @@ const onPrimaryPress = useCallback(() => {
       .update({ flow_step: targetStep })
       .eq("id", requestId);
     if (error) throw error;
-    await reload({ silent: true });
-    setFlash("Status opdateret");
-    const t = setTimeout(() => setFlash(""), 4000);
-    return () => clearTimeout(t);
-  }, [reload]);
+    await Promise.all([reload({ silent: true }), invalidateRequestQueries()]);
+    showFlashMessage("Status opdateret");
+  }, [reload, invalidateRequestQueries, showFlashMessage]);
 
   return (
     <JobDetailView
@@ -945,6 +1022,12 @@ const onPrimaryPress = useCallback(() => {
       transportMode={job?.transport_mode ?? null}
       isOwner={role === "owner"}
       onFlowStepUpdate={onFlowStepUpdate}
+      proposedTime={job?.proposedTime ?? job?.proposed_time ?? null}
+      proposedBy={job?.proposedBy ?? job?.proposed_by ?? null}
+      confirmedTime={job?.confirmedTime ?? job?.confirmed_time ?? null}
+      onProposeTime={onProposeTime}
+      onConfirmTime={onConfirmTime}
+      onReproposeTime={onReproposeTime}
     />
   );
 }

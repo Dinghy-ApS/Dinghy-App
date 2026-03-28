@@ -64,3 +64,41 @@ export async function notifyProvidersBidRejected({ bidIds, reason } = {}) {
     return { ok: false, error };
   }
 }
+
+export async function notifyTimeProposal({ requestId, action } = {}) {
+  const id = String(requestId || "").trim();
+  const normalizedAction = String(action || "").trim().toLowerCase();
+
+  if (!id) {
+    return { ok: true, skipped: true, reason: "missing_request_id" };
+  }
+
+  if (!["proposed", "confirmed"].includes(normalizedAction)) {
+    return { ok: true, skipped: true, reason: "invalid_action" };
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke("notify-time-proposal", {
+      body: {
+        request_id: id,
+        action: normalizedAction,
+      },
+    });
+
+    if (error) {
+      console.warn("[notifyTimeProposal] edge function fejl:", error.message || error, {
+        requestId: id,
+        action: normalizedAction,
+      });
+      return { ok: false, error };
+    }
+
+    return data ?? { ok: true, request_id: id, action: normalizedAction };
+  } catch (error) {
+    console.warn("[notifyTimeProposal] exception:", error?.message || error, {
+      requestId: id,
+      action: normalizedAction,
+    });
+    return { ok: false, error };
+  }
+}

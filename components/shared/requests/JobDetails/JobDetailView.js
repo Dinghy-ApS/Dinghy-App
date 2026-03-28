@@ -375,6 +375,12 @@ export default function JobDetailView({
   transportMode,
   isOwner,
   onFlowStepUpdate,
+  proposedTime,
+  proposedBy,
+  confirmedTime,
+  onProposeTime,
+  onConfirmTime,
+  onReproposeTime,
 }) {
   const bidsYRef = useRef(0);
   const bidSectionYRef = useRef(0);
@@ -849,6 +855,13 @@ export default function JobDetailView({
               flowStep={flowStep}
               isOwner={isOwner}
               onStepComplete={onFlowStepUpdate}
+              proposedTime={proposedTime}
+              proposedBy={proposedBy}
+              confirmedTime={confirmedTime}
+              onPropose={onProposeTime}
+              onConfirm={onConfirmTime}
+              onRepropose={onReproposeTime}
+              actionsDisabled={saving}
             />
           )}
 

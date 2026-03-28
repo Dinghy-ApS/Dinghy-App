@@ -437,6 +437,31 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
     ? toFiniteOrNull(ownerDeliveryDistanceRaw)
     : null;
 
+  const flowStep =
+    pickDefined(sr, ["flow_step", "flowStep"]) !== undefined
+      ? pickDefined(sr, ["flow_step", "flowStep"])
+      : pickDefined(payload, ["flow_step", "flowStep"]) ?? null;
+
+  const proposedTime =
+    pickDefined(sr, ["proposed_time", "proposedTime"]) !== undefined
+      ? pickDefined(sr, ["proposed_time", "proposedTime"])
+      : pickDefined(payload, ["proposed_time", "proposedTime"]) ?? null;
+
+  const proposedBy =
+    pickDefined(sr, ["proposed_by", "proposedBy"]) !== undefined
+      ? pickDefined(sr, ["proposed_by", "proposedBy"])
+      : pickDefined(payload, ["proposed_by", "proposedBy"]) ?? null;
+
+  const confirmedTime =
+    pickDefined(sr, ["confirmed_time", "confirmedTime"]) !== undefined
+      ? pickDefined(sr, ["confirmed_time", "confirmedTime"])
+      : pickDefined(payload, ["confirmed_time", "confirmedTime"]) ?? null;
+
+  const timeConfirmedAt =
+    pickDefined(sr, ["time_confirmed_at", "timeConfirmedAt"]) !== undefined
+      ? pickDefined(sr, ["time_confirmed_at", "timeConfirmedAt"])
+      : pickDefined(payload, ["time_confirmed_at", "timeConfirmedAt"]) ?? null;
+
   return {
     ...sr,
     payload,
@@ -451,11 +476,21 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
     accepted_price,
     owner_delivers_boat,
     owner_delivery_distance_km,
+    flow_step: flowStep,
+    proposed_time: proposedTime,
+    proposed_by: proposedBy,
+    confirmed_time: confirmedTime,
+    time_confirmed_at: timeConfirmedAt,
 
     acceptedProviderId,
     acceptedBidId,
     ownerDeliversBoat: owner_delivers_boat,
     ownerDeliveryDistanceKm: owner_delivery_distance_km,
+    flowStep,
+    proposedTime,
+    proposedBy,
+    confirmedTime,
+    timeConfirmedAt,
 
     deadlineLabel: formatDeadline({ ...sr, payload }),
     locationParsed: extractLocation({ ...sr, payload }),
@@ -517,7 +552,7 @@ export async function getServiceCatalogMap({ force = false } = {}) {
 
 /** ---------- queries ---------- */
 const BASE_SELECT =
-  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, accepted_price, accepted_at, started_at, completed_at, bids_count";
+  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at, accepted_price, accepted_at, started_at, completed_at, bids_count";
 
 const BOAT_SELECT = "boat:boats (id, owner_id, name, model, type, year, length, width, draft)";
 

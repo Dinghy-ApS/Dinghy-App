@@ -1,658 +1,519 @@
-// components/shared/TimeProposalCard.js
-// Handles the time-proposal flow: propose → accept/reject → confirmed.
-// Embedded inside FlowStatusCard when flow_step = 'awaiting_time'.
-
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  TouchableOpacity,
   ActivityIndicator,
   Platform,
   StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 
 const PRIMARY = "#0a84ff";
-const TEXT    = "#0f1f2a";
-const MUTED   = "#6B7280";
-const GREEN   = "#16A34A";
-const GREEN_BG  = "#ECFDF5";
-const GREEN_BORDER = "#BBF7D0";
-const BORDER  = "#e6eef4";
+const TEXT = "#0f1f2a";
+const MUTED = "#6B7280";
+const BORDER = "#e6eef4";
+const SURFACE = "#F8FBFF";
+const SUBTLE = "#F9FAFB";
+const SUCCESS = "#16A34A";
+const SUCCESS_BG = "#ECFDF5";
+const SUCCESS_BORDER = "#BBF7D0";
+const DANGER = "#DC2626";
+const DANGER_BG = "#FEF2F2";
 
-const DAYS    = ["søndag","mandag","tirsdag","onsdag","torsdag","fredag","lørdag"];
-const MONTHS  = ["januar","februar","marts","april","maj","juni","juli","august",
-                 "september","oktober","november","december"];
+const DAY_NAMES = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
+const MONTH_NAMES = [
+  "januar",
+  "februar",
+  "marts",
+  "april",
+  "maj",
+  "juni",
+  "juli",
+  "august",
+  "september",
+  "oktober",
+  "november",
+  "december",
+];
 
-function formatDanishDateTime(value) {
-  if (!value) return "—";
-  const d = value instanceof Date ? value : new Date(value);
-  if (isNaN(d.getTime())) return "—";
-  const day = DAYS[d.getDay()];
-  const mo  = MONTHS[d.getMonth()];
-  const h   = String(d.getHours()).padStart(2, "0");
-  const m   = String(d.getMinutes()).padStart(2, "0");
-  return `${day.charAt(0).toUpperCase()}${day.slice(1)} d. ${d.getDate()}. ${mo} kl. ${h}:${m}`;
+function toSafeDate(value) {
+  if (!value) return null;
+  const date = value instanceof Date ? new Date(value) : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function defaultPickerDate() {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  d.setHours(10, 0, 0, 0);
-  return d;
+function getDefaultProposalDate(value) {
+  const existing = toSafeDate(value);
+  if (existing) return existing;
+
+  const next = new Date();
+  next.setDate(next.getDate() + 1);
+  next.setHours(10, 0, 0, 0);
+  return next;
 }
 
-/**
- * Props:
- *  requestId   {string}
- *  isOwner     {boolean}
- *  proposedTime  {string|null}   ISO timestamp from DB
- *  proposedBy    {'mechanic'|'owner'|null}
- *  confirmedTime {string|null}   ISO timestamp from DB
- *  onPropose   {async (requestId, isoTime, proposedBy) => void}
- *  onConfirm   {async (requestId) => void}
- *  onRepropose {async (requestId, isoTime, proposedBy) => void}
- */
+function formatProposalDateTime(value) {
+  const date = toSafeDate(value);
+  if (!date) return "—";
+
+  const weekday = DAY_NAMES[date.getDay()] || "";
+  const month = MONTH_NAMES[date.getMonth()] || "";
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} d. ${date.getDate()}. ${month} kl. ${hours}:${minutes}`;
+}
+
+function mergeDateAndTime(baseDate, pickedTime) {
+  const base = toSafeDate(baseDate) || getDefaultProposalDate();
+  const time = toSafeDate(pickedTime) || base;
+
+  const merged = new Date(base);
+  merged.setHours(time.getHours(), time.getMinutes(), 0, 0);
+  return merged;
+}
+
+function ProposalPicker({
+  value,
+  iosVisible,
+  androidStep,
+  onToggleIos,
+  onOpenAndroid,
+  onIosChange,
+  onAndroidDateChange,
+  onAndroidTimeChange,
+}) {
+  return (
+    <>
+      <TouchableOpacity style={s.pickerButton} onPress={Platform.OS === "ios" ? onToggleIos : onOpenAndroid} activeOpacity={0.9}>
+        <Ionicons name="calendar-outline" size={16} color={PRIMARY} />
+        <Text style={s.pickerButtonText}>
+          {Platform.OS === "ios" && iosVisible ? "Luk kalender" : formatProposalDateTime(value)}
+        </Text>
+      </TouchableOpacity>
+
+      {Platform.OS === "ios" ? (
+        iosVisible ? (
+          <View style={s.iosPickerWrap}>
+            <DateTimePicker
+              value={value}
+              mode="datetime"
+              display="inline"
+              minimumDate={new Date()}
+              locale="da-DK"
+              themeVariant="light"
+              onChange={onIosChange}
+            />
+          </View>
+        ) : null
+      ) : (
+        <>
+          {androidStep === "date" ? (
+            <DateTimePicker
+              value={value}
+              mode="date"
+              display="default"
+              minimumDate={new Date()}
+              locale="da-DK"
+              onChange={onAndroidDateChange}
+            />
+          ) : null}
+          {androidStep === "time" ? (
+            <DateTimePicker
+              value={value}
+              mode="time"
+              display="default"
+              is24Hour
+              locale="da-DK"
+              onChange={onAndroidTimeChange}
+            />
+          ) : null}
+        </>
+      )}
+    </>
+  );
+}
+
 export default function TimeProposalCard({
-  requestId,
-  isOwner,
   proposedTime,
   proposedBy,
   confirmedTime,
+  isOwner,
   onPropose,
   onConfirm,
   onRepropose,
+  disabled = false,
 }) {
-  const [pickerDate, setPickerDate]         = useState(defaultPickerDate);
-  // androidStep: null = picker closed, "date" = showing date dialog, "time" = showing time dialog
-  const [androidStep, setAndroidStep]       = useState(null);
-  const [showIosPicker, setShowIosPicker]   = useState(false);
-  const [busy, setBusy]                     = useState(false);
-  const [reproPicking, setReproPicking]     = useState(false);
-  const [reproDate, setReproDate]           = useState(defaultPickerDate);
-  const [repAndroidStep, setRepAndroidStep] = useState(null);
-  const [showRepIosPicker, setShowRepIosPicker] = useState(false);
-
   const myRole = isOwner ? "owner" : "mechanic";
+  const iProposed = proposedBy === myRole;
+  const formattedProposedTime = useMemo(() => formatProposalDateTime(proposedTime), [proposedTime]);
+  const [draftTime, setDraftTime] = useState(() => getDefaultProposalDate(proposedTime || confirmedTime));
+  const [editing, setEditing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [iosPickerVisible, setIosPickerVisible] = useState(false);
+  const [androidStep, setAndroidStep] = useState(null);
 
-  // ── CONFIRMED ─────────────────────────────────────────────────────────────
+  useEffect(() => {
+    setDraftTime(getDefaultProposalDate(proposedTime || confirmedTime));
+    setEditing(false);
+    setIosPickerVisible(false);
+    setAndroidStep(null);
+  }, [proposedTime, confirmedTime]);
+
+  const isBusy = disabled || submitting;
+
+  const startEditing = (value) => {
+    setDraftTime(getDefaultProposalDate(value || proposedTime));
+    setEditing(true);
+    setIosPickerVisible(Platform.OS === "ios");
+    setAndroidStep(null);
+  };
+
+  const stopEditing = () => {
+    setEditing(false);
+    setIosPickerVisible(false);
+    setAndroidStep(null);
+    setDraftTime(getDefaultProposalDate(proposedTime || confirmedTime));
+  };
+
+  const runAction = async (fn) => {
+    if (!fn || isBusy) return;
+    setSubmitting(true);
+    try {
+      await fn();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleIosChange = (_event, nextValue) => {
+    if (nextValue) setDraftTime(nextValue);
+  };
+
+  const handleAndroidDateChange = (event, nextValue) => {
+    if (event.type === "dismissed") {
+      setAndroidStep(null);
+      return;
+    }
+
+    if (nextValue) {
+      const current = toSafeDate(draftTime) || getDefaultProposalDate();
+      const merged = new Date(current);
+      merged.setFullYear(nextValue.getFullYear(), nextValue.getMonth(), nextValue.getDate());
+      setDraftTime(merged);
+    }
+
+    setAndroidStep("time");
+  };
+
+  const handleAndroidTimeChange = (event, nextValue) => {
+    setAndroidStep(null);
+    if (event.type === "dismissed") return;
+    if (nextValue) setDraftTime((current) => mergeDateAndTime(current, nextValue));
+  };
+
+  const handleSubmitProposal = async () => {
+    const action = proposedTime ? onRepropose : onPropose;
+    await runAction(async () => {
+      await action?.(draftTime.toISOString(), myRole);
+      stopEditing();
+    });
+  };
+
+  const handleConfirm = async () => {
+    await runAction(async () => {
+      await onConfirm?.();
+    });
+  };
+
   if (confirmedTime) {
     return (
       <View style={s.confirmedBox}>
-        <View style={s.confirmedRow}>
-          <Ionicons name="checkmark-circle" size={20} color={GREEN} />
-          <Text style={s.confirmedText}>
-            Tidspunkt aftalt: {formatDanishDateTime(confirmedTime)}
-          </Text>
+        <View style={s.inlineRow}>
+          <Ionicons name="checkmark-circle" size={20} color={SUCCESS} />
+          <Text style={s.confirmedText}>Tidspunkt aftalt: {formatProposalDateTime(confirmedTime)}</Text>
         </View>
       </View>
     );
   }
 
-  // ── HELPERS ───────────────────────────────────────────────────────────────
-  const callAsync = async (fn) => {
-    setBusy(true);
-    try { await fn(); }
-    finally { setBusy(false); }
-  };
-
-  const handlePropose = () =>
-    callAsync(() => onPropose?.(requestId, pickerDate.toISOString(), myRole));
-
-  const handleConfirm = () =>
-    callAsync(() => onConfirm?.(requestId));
-
-  const handleRepropose = () =>
-    callAsync(() => {
-      setReproPicking(false);
-      setShowRepIosPicker(false);
-      return onRepropose?.(requestId, reproDate.toISOString(), myRole);
-    });
-
-  // Android date/time picker callbacks
-  const onAndroidDateChange = (event, selected) => {
-    if (event.type === "dismissed") { setAndroidStep(null); return; }
-    const next = selected || pickerDate;
-    setPickerDate(next);
-    setAndroidStep("time");
-  };
-  const onAndroidTimeChange = (event, selected) => {
-    setAndroidStep(null);
-    if (event.type === "dismissed") return;
-    if (selected) setPickerDate(selected);
-  };
-  const onRepAndroidDateChange = (event, selected) => {
-    if (event.type === "dismissed") { setRepAndroidStep(null); return; }
-    const next = selected || reproDate;
-    setReproDate(next);
-    setRepAndroidStep("time");
-  };
-  const onRepAndroidTimeChange = (event, selected) => {
-    setRepAndroidStep(null);
-    if (event.type === "dismissed") return;
-    if (selected) setReproDate(selected);
-  };
-
-  const openProposePickerAndroid = () => setAndroidStep("date");
-  const openReproposePickerAndroid = () => setRepAndroidStep("date");
-
-  // ── STATE A — no proposal yet ─────────────────────────────────────────────
   if (!proposedTime) {
-    if (!isOwner) {
-      // Mechanic: show picker + propose button
+    if (isOwner) {
       return (
-        <View style={s.wrap}>
-          <Text style={s.hint}>Vælg et tidspunkt der passer dig</Text>
-
-          {Platform.OS === "ios" ? (
-            <>
-              <TouchableOpacity
-                style={s.togglePickerBtn}
-                onPress={() => setShowIosPicker(v => !v)}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="calendar-outline" size={15} color={PRIMARY} />
-                <Text style={s.togglePickerBtnText}>
-                  {showIosPicker ? "Luk kalender" : formatDanishDateTime(pickerDate)}
-                </Text>
-              </TouchableOpacity>
-
-              {showIosPicker && (
-                <View style={s.iosPickerWrap}>
-                  <DateTimePicker
-                    value={pickerDate}
-                    mode="datetime"
-                    display="inline"
-                    minimumDate={new Date()}
-                    onChange={(_, d) => { if (d) setPickerDate(d); }}
-                    locale="da-DK"
-                    themeVariant="light"
-                  />
-                </View>
-              )}
-            </>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={s.togglePickerBtn}
-                onPress={openProposePickerAndroid}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="calendar-outline" size={15} color={PRIMARY} />
-                <Text style={s.togglePickerBtnText}>{formatDanishDateTime(pickerDate)}</Text>
-              </TouchableOpacity>
-
-              {androidStep === "date" && (
-                <DateTimePicker
-                  value={pickerDate}
-                  mode="date"
-                  display="default"
-                  minimumDate={new Date()}
-                  onChange={onAndroidDateChange}
-                />
-              )}
-              {androidStep === "time" && (
-                <DateTimePicker
-                  value={pickerDate}
-                  mode="time"
-                  display="default"
-                  onChange={onAndroidTimeChange}
-                  is24Hour
-                />
-              )}
-            </>
-          )}
-
-          <TouchableOpacity
-            style={[s.proposeBtn, busy && s.disabled]}
-            onPress={handlePropose}
-            disabled={busy}
-            activeOpacity={0.88}
-          >
-            {busy
-              ? <ActivityIndicator color="#fff" size="small" />
-              : <Text style={s.proposeBtnText}>Foreslå tidspunkt</Text>}
-          </TouchableOpacity>
+        <View style={s.stack}>
+          <Text style={s.caption}>Afventer tidspunkt fra mekanikeren</Text>
+          <View style={s.infoBox}>
+            <Ionicons name="time-outline" size={16} color={MUTED} />
+            <Text style={s.infoText}>Mekanikeren vælger først et tidspunkt, som du derefter kan bekræfte eller ændre.</Text>
+          </View>
         </View>
       );
     }
 
-    // Owner: waiting
     return (
-      <View style={s.waitingBox}>
-        <Ionicons name="time-outline" size={16} color={MUTED} />
-        <Text style={s.waitingText}>Afventer tidspunkt fra mekanikeren</Text>
+      <View style={s.stack}>
+        <Text style={s.caption}>Vælg et tidspunkt der passer dig</Text>
+        <ProposalPicker
+          value={draftTime}
+          iosVisible={iosPickerVisible}
+          androidStep={androidStep}
+          onToggleIos={() => setIosPickerVisible((current) => !current)}
+          onOpenAndroid={() => setAndroidStep("date")}
+          onIosChange={handleIosChange}
+          onAndroidDateChange={handleAndroidDateChange}
+          onAndroidTimeChange={handleAndroidTimeChange}
+        />
+        <TouchableOpacity
+          style={[s.primaryButton, isBusy && s.disabledButton]}
+          onPress={handleSubmitProposal}
+          disabled={isBusy}
+          activeOpacity={0.9}
+        >
+          {submitting ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryButtonText}>Foreslå tidspunkt</Text>}
+        </TouchableOpacity>
       </View>
     );
   }
 
-  // ── STATE B — proposal pending ────────────────────────────────────────────
-  const iProposed = proposedBy === myRole;
-  const formattedProposed = formatDanishDateTime(proposedTime);
-
-  if (iProposed) {
-    // I proposed — show my proposal + "Ændr" button
+  if (iProposed && !editing) {
     return (
-      <View style={s.wrap}>
-        <View style={s.proposedOwnRow}>
-          <Ionicons name="time-outline" size={15} color={MUTED} />
-          <Text style={s.proposedOwnText}>Du har foreslået {formattedProposed}</Text>
+      <View style={s.stack}>
+        <View style={s.infoBox}>
+          <Ionicons name="time-outline" size={16} color={MUTED} />
+          <Text style={s.infoText}>Du har foreslået {formattedProposedTime}</Text>
         </View>
-
-        {!reproPicking ? (
-          <TouchableOpacity
-            style={s.changeBtn}
-            onPress={() => { setReproPicking(true); setReproDate(defaultPickerDate()); }}
-            activeOpacity={0.85}
-          >
-            <Text style={s.changeBtnText}>Ændr tidspunkt</Text>
-          </TouchableOpacity>
-        ) : (
-          <>
-            <Text style={s.hint}>Vælg et nyt tidspunkt</Text>
-
-            {Platform.OS === "ios" ? (
-              <>
-                <TouchableOpacity
-                  style={s.togglePickerBtn}
-                  onPress={() => setShowRepIosPicker(v => !v)}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="calendar-outline" size={15} color={PRIMARY} />
-                  <Text style={s.togglePickerBtnText}>
-                    {showRepIosPicker ? "Luk kalender" : formatDanishDateTime(reproDate)}
-                  </Text>
-                </TouchableOpacity>
-                {showRepIosPicker && (
-                  <View style={s.iosPickerWrap}>
-                    <DateTimePicker
-                      value={reproDate}
-                      mode="datetime"
-                      display="inline"
-                      minimumDate={new Date()}
-                      onChange={(_, d) => { if (d) setReproDate(d); }}
-                      locale="da-DK"
-                      themeVariant="light"
-                    />
-                  </View>
-                )}
-              </>
-            ) : (
-              <>
-                <TouchableOpacity
-                  style={s.togglePickerBtn}
-                  onPress={openReproposePickerAndroid}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="calendar-outline" size={15} color={PRIMARY} />
-                  <Text style={s.togglePickerBtnText}>{formatDanishDateTime(reproDate)}</Text>
-                </TouchableOpacity>
-                {repAndroidStep === "date" && (
-                  <DateTimePicker
-                    value={reproDate}
-                    mode="date"
-                    display="default"
-                    minimumDate={new Date()}
-                    onChange={onRepAndroidDateChange}
-                  />
-                )}
-                {repAndroidStep === "time" && (
-                  <DateTimePicker
-                    value={reproDate}
-                    mode="time"
-                    display="default"
-                    onChange={onRepAndroidTimeChange}
-                    is24Hour
-                  />
-                )}
-              </>
-            )}
-
-            <View style={s.reproposeActions}>
-              <TouchableOpacity
-                style={[s.proposeBtn, busy && s.disabled]}
-                onPress={handleRepropose}
-                disabled={busy}
-                activeOpacity={0.88}
-              >
-                {busy
-                  ? <ActivityIndicator color="#fff" size="small" />
-                  : <Text style={s.proposeBtnText}>Send nyt forslag</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={s.cancelBtn}
-                onPress={() => setReproPicking(false)}
-                disabled={busy}
-                activeOpacity={0.85}
-              >
-                <Text style={s.cancelBtnText}>Fortryd</Text>
-              </TouchableOpacity>
-            </View>
-          </>
-        )}
+        <TouchableOpacity
+          style={[s.secondaryButton, isBusy && s.disabledButton]}
+          onPress={() => startEditing(proposedTime)}
+          disabled={isBusy}
+          activeOpacity={0.9}
+        >
+          <Text style={s.secondaryButtonText}>Ændr tidspunkt</Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
-  // Other party proposed — I can accept or counter-propose
-  const proposerLabel = proposedBy === "mechanic" ? "Mekanikeren" : "Bådejeren";
+  if (!iProposed && !editing) {
+    const proposerLabel = proposedBy === "mechanic" ? "Mekanikeren" : "Bådejeren";
+
+    return (
+      <View style={s.stack}>
+        <View style={s.incomingBox}>
+          <Ionicons name="calendar-outline" size={16} color={PRIMARY} />
+          <Text style={s.incomingText}>{proposerLabel} foreslår {formattedProposedTime}</Text>
+        </View>
+        <View style={s.actionsRow}>
+          <TouchableOpacity
+            style={[s.acceptButton, isBusy && s.disabledButton]}
+            onPress={handleConfirm}
+            disabled={isBusy}
+            activeOpacity={0.9}
+          >
+            {submitting ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.acceptButtonText}>Accepter tidspunkt</Text>}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.rejectButton, isBusy && s.disabledButton]}
+            onPress={() => startEditing(proposedTime)}
+            disabled={isBusy}
+            activeOpacity={0.9}
+          >
+            <Text style={s.rejectButtonText}>Foreslå andet tidspunkt</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return (
-    <View style={s.wrap}>
-      <View style={s.incomingBox}>
-        <Ionicons name="calendar-outline" size={15} color={PRIMARY} />
-        <Text style={s.incomingText}>
-          {proposerLabel} foreslår {formattedProposed}
-        </Text>
+    <View style={s.stack}>
+      <Text style={s.caption}>{iProposed ? "Vælg et nyt tidspunkt" : "Vælg et tidspunkt der passer dig bedre"}</Text>
+      <ProposalPicker
+        value={draftTime}
+        iosVisible={iosPickerVisible}
+        androidStep={androidStep}
+        onToggleIos={() => setIosPickerVisible((current) => !current)}
+        onOpenAndroid={() => setAndroidStep("date")}
+        onIosChange={handleIosChange}
+        onAndroidDateChange={handleAndroidDateChange}
+        onAndroidTimeChange={handleAndroidTimeChange}
+      />
+      <View style={s.actionsRow}>
+        <TouchableOpacity
+          style={[s.primaryButton, isBusy && s.disabledButton]}
+          onPress={handleSubmitProposal}
+          disabled={isBusy}
+          activeOpacity={0.9}
+        >
+          {submitting ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryButtonText}>Send nyt forslag</Text>}
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[s.secondaryButton, isBusy && s.disabledButton]}
+          onPress={stopEditing}
+          disabled={isBusy}
+          activeOpacity={0.9}
+        >
+          <Text style={s.secondaryButtonText}>Fortryd</Text>
+        </TouchableOpacity>
       </View>
-
-      {!reproPicking ? (
-        <View style={s.acceptRejectRow}>
-          <TouchableOpacity
-            style={[s.acceptBtn, busy && s.disabled]}
-            onPress={handleConfirm}
-            disabled={busy}
-            activeOpacity={0.88}
-          >
-            {busy
-              ? <ActivityIndicator color="#fff" size="small" />
-              : <Text style={s.acceptBtnText}>Accepter tidspunkt</Text>}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[s.rejectBtn, busy && s.disabled]}
-            onPress={() => { setReproPicking(true); setReproDate(defaultPickerDate()); }}
-            disabled={busy}
-            activeOpacity={0.88}
-          >
-            <Text style={s.rejectBtnText}>Foreslå andet tidspunkt</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <>
-          <Text style={s.hint}>Vælg et tidspunkt der passer dig bedre</Text>
-
-          {Platform.OS === "ios" ? (
-            <>
-              <TouchableOpacity
-                style={s.togglePickerBtn}
-                onPress={() => setShowRepIosPicker(v => !v)}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="calendar-outline" size={15} color={PRIMARY} />
-                <Text style={s.togglePickerBtnText}>
-                  {showRepIosPicker ? "Luk kalender" : formatDanishDateTime(reproDate)}
-                </Text>
-              </TouchableOpacity>
-              {showRepIosPicker && (
-                <View style={s.iosPickerWrap}>
-                  <DateTimePicker
-                    value={reproDate}
-                    mode="datetime"
-                    display="inline"
-                    minimumDate={new Date()}
-                    onChange={(_, d) => { if (d) setReproDate(d); }}
-                    locale="da-DK"
-                    themeVariant="light"
-                  />
-                </View>
-              )}
-            </>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={s.togglePickerBtn}
-                onPress={openReproposePickerAndroid}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="calendar-outline" size={15} color={PRIMARY} />
-                <Text style={s.togglePickerBtnText}>{formatDanishDateTime(reproDate)}</Text>
-              </TouchableOpacity>
-              {repAndroidStep === "date" && (
-                <DateTimePicker
-                  value={reproDate}
-                  mode="date"
-                  display="default"
-                  minimumDate={new Date()}
-                  onChange={onRepAndroidDateChange}
-                />
-              )}
-              {repAndroidStep === "time" && (
-                <DateTimePicker
-                  value={reproDate}
-                  mode="time"
-                  display="default"
-                  onChange={onRepAndroidTimeChange}
-                  is24Hour
-                />
-              )}
-            </>
-          )}
-
-          <View style={s.reproposeActions}>
-            <TouchableOpacity
-              style={[s.proposeBtn, busy && s.disabled]}
-              onPress={handleRepropose}
-              disabled={busy}
-              activeOpacity={0.88}
-            >
-              {busy
-                ? <ActivityIndicator color="#fff" size="small" />
-                : <Text style={s.proposeBtnText}>Send forslag</Text>}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={s.cancelBtn}
-              onPress={() => setReproPicking(false)}
-              disabled={busy}
-              activeOpacity={0.85}
-            >
-              <Text style={s.cancelBtnText}>Fortryd</Text>
-            </TouchableOpacity>
-          </View>
-        </>
-      )}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { gap: 10 },
-
-  hint: {
-    fontSize: 13,
+  stack: {
+    gap: 10,
+  },
+  caption: {
     color: MUTED,
-    fontWeight: "600",
-  },
-
-  // Confirmed state
-  confirmedBox: {
-    borderWidth: 1,
-    borderColor: GREEN_BORDER,
-    backgroundColor: GREEN_BG,
-    borderRadius: 12,
-    padding: 12,
-  },
-  confirmedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  confirmedText: {
-    flex: 1,
-    color: "#065F46",
-    fontWeight: "800",
     fontSize: 13,
+    fontWeight: "700",
     lineHeight: 18,
   },
-
-  // Waiting (owner, no proposal)
-  waitingBox: {
+  inlineRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderWidth: 1,
-    borderColor: BORDER,
-    backgroundColor: "#F9FAFB",
-    borderRadius: 12,
-    padding: 12,
   },
-  waitingText: {
-    flex: 1,
-    color: MUTED,
-    fontWeight: "700",
-    fontSize: 13,
-  },
-
-  // Own proposal (I proposed)
-  proposedOwnRow: {
+  infoBox: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 8,
     borderWidth: 1,
     borderColor: BORDER,
-    backgroundColor: "#F9FAFB",
     borderRadius: 12,
+    backgroundColor: SUBTLE,
     padding: 12,
   },
-  proposedOwnText: {
+  infoText: {
     flex: 1,
     color: TEXT,
-    fontWeight: "700",
     fontSize: 13,
+    fontWeight: "700",
+    lineHeight: 18,
   },
-
-  // Incoming proposal
   incomingBox: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 8,
     borderWidth: 1,
     borderColor: "#BFDBFE",
-    backgroundColor: "#EFF6FF",
     borderRadius: 12,
+    backgroundColor: SURFACE,
     padding: 12,
   },
   incomingText: {
     flex: 1,
-    color: "#1E40AF",
-    fontWeight: "800",
+    color: TEXT,
     fontSize: 13,
+    fontWeight: "800",
     lineHeight: 18,
   },
-
-  // iOS picker
-  iosPickerWrap: {
-    borderRadius: 12,
-    overflow: "hidden",
+  confirmedBox: {
     borderWidth: 1,
-    borderColor: BORDER,
-    backgroundColor: "#fff",
+    borderColor: SUCCESS_BORDER,
+    borderRadius: 12,
+    backgroundColor: SUCCESS_BG,
+    padding: 12,
   },
-
-  // Toggle picker button
-  togglePickerBtn: {
+  confirmedText: {
+    flex: 1,
+    color: "#065F46",
+    fontSize: 13,
+    fontWeight: "800",
+    lineHeight: 18,
+  },
+  pickerButton: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#BFDBFE",
-    backgroundColor: "#EFF6FF",
-    borderRadius: 10,
+    borderColor: BORDER,
+    borderRadius: 12,
+    backgroundColor: "#fff",
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    alignSelf: "flex-start",
-  },
-  togglePickerBtnText: {
-    color: PRIMARY,
-    fontWeight: "800",
-    fontSize: 13,
-  },
-
-  // Propose button (blue)
-  proposeBtn: {
-    backgroundColor: PRIMARY,
     paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  proposeBtnText: {
-    color: "#fff",
-    fontWeight: "900",
+  pickerButtonText: {
+    flex: 1,
+    color: TEXT,
     fontSize: 14,
+    fontWeight: "800",
   },
-
-  // Accept button (green)
-  acceptBtn: {
-    flex: 1,
-    backgroundColor: GREEN,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  acceptBtnText: {
-    color: "#fff",
-    fontWeight: "900",
-    fontSize: 13,
-  },
-
-  // Reject / counter button (outlined)
-  rejectBtn: {
-    flex: 1,
-    borderWidth: 1.5,
-    borderColor: "#FECACA",
-    backgroundColor: "#FFF1F2",
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rejectBtnText: {
-    color: "#9F1239",
-    fontWeight: "900",
-    fontSize: 13,
-  },
-
-  acceptRejectRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-
-  // Repropose flow actions
-  reproposeActions: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "center",
-  },
-  changeBtn: {
+  iosPickerWrap: {
     borderWidth: 1,
     borderColor: BORDER,
-    backgroundColor: "#F9FAFB",
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    alignSelf: "flex-start",
+    borderRadius: 16,
+    backgroundColor: "#fff",
+    overflow: "hidden",
+    paddingTop: 4,
   },
-  changeBtnText: {
+  actionsRow: {
+    gap: 10,
+  },
+  primaryButton: {
+    minHeight: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: PRIMARY,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  primaryButtonText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "900",
+  },
+  secondaryButton: {
+    minHeight: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 12,
+    backgroundColor: SUBTLE,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  secondaryButtonText: {
     color: TEXT,
+    fontSize: 14,
     fontWeight: "800",
-    fontSize: 13,
   },
-  cancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+  acceptButton: {
+    minHeight: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: SUCCESS,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
-  cancelBtnText: {
-    color: MUTED,
+  acceptButtonText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "900",
+  },
+  rejectButton: {
+    minHeight: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 12,
+    backgroundColor: DANGER_BG,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  rejectButtonText: {
+    color: DANGER,
+    fontSize: 14,
     fontWeight: "800",
-    fontSize: 13,
   },
-
-  disabled: { opacity: 0.6 },
+  disabledButton: {
+    opacity: 0.65,
+  },
 });

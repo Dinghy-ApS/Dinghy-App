@@ -1,8 +1,10 @@
 // services/requests/updates.js
 import { supabase } from "../../supabase";
 import { T } from "./tables";
-import { throwIfError } from "./helpers";
+import { throwIfError, toIsoOrNull } from "./helpers";
 import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
+import { FLOW_STEPS } from "../../constants/flowSteps";
+import { notifyTimeProposal } from "./notifications";
 
 /**
  * Normaliser patch keys (camelCase -> snake_case) + rydder undefined.
@@ -62,6 +64,43 @@ function normalizePatchForDb(patch) {
   }
 
   return payload;
+}
+
+function normalizeTimeProposalRole(value) {
+  const role = String(value || "").trim().toLowerCase();
+  if (role === "mechanic" || role === "owner") return role;
+  throw new Error("Ugyldig rolle for tidsforslag.");
+}
+
+async function updateTimeProposal(requestId, patch, { notifyAction } = {}) {
+  if (!requestId) throw new Error("Mangler requestId.");
+
+  const { data, error } = await supabase
+    .from(T.serviceRequests)
+    .update({
+      ...patch,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", requestId)
+    .select("id, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at")
+    .maybeSingle();
+
+  throwIfError(error, "Kunne ikke opdatere tidspunktet");
+
+  if (!data?.id) {
+    throw new Error("Opgaven blev ikke fundet.");
+  }
+
+  if (notifyAction) {
+    notifyTimeProposal({ requestId: data.id, action: notifyAction }).catch((notifyError) => {
+      console.warn("[updateTimeProposal] notifikation fejlede:", notifyError?.message || notifyError, {
+        requestId: data.id,
+        notifyAction,
+      });
+    });
+  }
+
+  return data;
 }
 
 export async function updateRequestStatus(requestId, status) {
@@ -200,4 +239,64 @@ export async function markJobReviewed(jobId) {
     .eq("id", jobId);
 
   throwIfError(error, "Kunne ikke markere som anmeldt");
+}
+
+export async function proposeTime(requestId, time, proposedBy) {
+  const isoTime = toIsoOrNull(time);
+  if (!isoTime) throw new Error("Ugyldigt tidspunkt.");
+
+  return updateTimeProposal(
+    requestId,
+    {
+      proposed_time: isoTime,
+      proposed_by: normalizeTimeProposalRole(proposedBy),
+      confirmed_time: null,
+      time_confirmed_at: null,
+      flow_step: FLOW_STEPS.AWAITING_TIME,
+    },
+    { notifyAction: "proposed" }
+  );
+}
+
+export async function confirmTime(requestId) {
+  if (!requestId) throw new Error("Mangler requestId.");
+
+  const { data: current, error: readError } = await supabase
+    .from(T.serviceRequests)
+    .select("id, proposed_time")
+    .eq("id", requestId)
+    .maybeSingle();
+
+  throwIfError(readError, "Kunne ikke hente tidspunktet");
+
+  const proposedTime = toIsoOrNull(current?.proposed_time);
+  if (!current?.id) throw new Error("Opgaven blev ikke fundet.");
+  if (!proposedTime) throw new Error("Der er endnu ikke foreslået et tidspunkt.");
+
+  return updateTimeProposal(
+    requestId,
+    {
+      confirmed_time: proposedTime,
+      time_confirmed_at: new Date().toISOString(),
+      flow_step: FLOW_STEPS.TIME_CONFIRMED,
+    },
+    { notifyAction: "confirmed" }
+  );
+}
+
+export async function reproposeTime(requestId, newTime, proposedBy) {
+  const isoTime = toIsoOrNull(newTime);
+  if (!isoTime) throw new Error("Ugyldigt tidspunkt.");
+
+  return updateTimeProposal(
+    requestId,
+    {
+      proposed_time: isoTime,
+      proposed_by: normalizeTimeProposalRole(proposedBy),
+      confirmed_time: null,
+      time_confirmed_at: null,
+      flow_step: FLOW_STEPS.AWAITING_TIME,
+    },
+    { notifyAction: "proposed" }
+  );
 }
