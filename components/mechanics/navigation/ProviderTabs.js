@@ -1,5 +1,6 @@
 // components/mechanics/navigation/ProviderTabs.js
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ActivityIndicator, View, Text } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -8,7 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
 
 import { getProviderProfile } from "../../../services/providersService";
-import { useSessionUserId } from "../../../stores/useSessionStore";
+import { useSessionUserId, useSessionStatus, SESSION_STATUS } from "../../../stores/useSessionStore";
 
 // Requests
 import JobsFeedScreen from "../requests/requestsfeed/JobsFeedScreen";
@@ -97,41 +98,16 @@ function ProviderMessagesStack() {
 
 export default function ProviderTabs() {
   const uid = useSessionUserId();
-  const [booting, setBooting] = useState(true);
-  const [profile, setProfile] = useState(null);
+  const sessionStatus = useSessionStatus();
 
-  const loadProfile = useCallback(async (id) => {
-    const p = await getProviderProfile(id).catch(() => ({}));
-    return p || {};
-  }, []);
+  const { data: profile = null, isPending: profileLoading } = useQuery({
+    queryKey: ["providerProfile", uid],
+    queryFn: () => getProviderProfile(uid),
+    enabled: !!uid,
+    staleTime: 5 * 60 * 1000,
+  });
 
-  useEffect(() => {
-    let alive = true;
-
-    const bootstrap = async () => {
-      try {
-        setBooting(true);
-
-        if (uid) {
-          const p = await loadProfile(uid);
-          if (alive) setProfile(p);
-        } else {
-          if (alive) setProfile(null);
-        }
-      } catch (e) {
-        console.warn("ProviderTabs: getProviderProfile fejlede:", e?.message || e);
-        if (alive) setProfile({});
-      } finally {
-        if (alive) setBooting(false);
-      }
-    };
-
-    bootstrap();
-
-    return () => {
-      alive = false;
-    };
-  }, [loadProfile, uid]);
+  const booting = sessionStatus === SESSION_STATUS.INITIALIZING || profileLoading;
 
   const initialJobsRoute = useMemo(() => {
     return isProfileReady(profile) ? "JobsFeed" : "StartTakingJobs";

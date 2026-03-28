@@ -19,8 +19,10 @@ import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
 
 import { supabase } from "../../../supabase";
+import { useQuery } from "@tanstack/react-query";
 import { getBoats } from "../../../services/boatsService";
 import { getAvailableServices } from "../../../services/providersService";
+import { useSessionUserId } from "../../../stores/useSessionStore";
 import { updateServiceRequestAsOwner } from "../../../services/requestsService";
 import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 
@@ -288,7 +290,7 @@ export default function EditRequestScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  const [ownerId, setOwnerId] = useState(null);
+  const ownerId = useSessionUserId();
   const [job, setJob] = useState(null);
 
   // sektion state
@@ -296,7 +298,12 @@ export default function EditRequestScreen({ navigation, route }) {
   const [boatSelectorOpen, setBoatSelectorOpen] = useState(false);
 
   // data
-  const [boats, setBoats] = useState([]);
+  const { data: boats = [] } = useQuery({
+    queryKey: ["ownerBoats", ownerId],
+    queryFn: () => getBoats(ownerId),
+    enabled: !!ownerId,
+    staleTime: 5 * 60 * 1000,
+  });
   const [boatId, setBoatId] = useState("");
 
   const [catalog, setCatalog] = useState([]);
@@ -415,33 +422,30 @@ export default function EditRequestScreen({ navigation, route }) {
     return data;
   }, []);
 
+  // Fallback: hvis jobbet ikke har en boat_id, vælg første båd fra listen
+  useEffect(() => {
+    if (boatId || !boats.length || !job) return;
+    setBoatId(boats[0].id);
+  }, [boats, boatId, job]);
+
   // Init load
   useEffect(() => {
+    if (!ownerId) return; // vent på session
+
     let alive = true;
 
     (async () => {
       try {
         if (!jobId) throw new Error("Mangler jobId.");
 
-        const { data: uData, error: uErr } = await supabase.auth.getUser();
-        if (uErr) throw uErr;
-
-        const uid = uData?.user?.id ?? null;
-        if (!uid) throw new Error("Ikke logget ind.");
-
-        const [sr, boatsArr, servicesArr] = await Promise.all([
+        const [sr, servicesArr] = await Promise.all([
           fetchJob(jobId),
-          getBoats(uid).catch(() => []),
           getAvailableServices().catch(() => []),
         ]);
 
         if (!alive) return;
 
-        setOwnerId(uid);
         setJob(sr);
-
-        const nextBoats = Array.isArray(boatsArr) ? boatsArr : [];
-        setBoats(nextBoats);
 
         const nextCatalog = Array.isArray(servicesArr) ? servicesArr : [];
         const serviceLeaves = flattenLeaves(nextCatalog);
@@ -453,7 +457,7 @@ export default function EditRequestScreen({ navigation, route }) {
           sr?.accepted_provider_id ?? sr?.provider_id ?? null;
 
         const editable =
-          String(sr?.owner_id) === String(uid) &&
+          String(sr?.owner_id) === String(ownerId) &&
           status === "open" &&
           !provider &&
           !sr?.accepted_at &&
@@ -466,7 +470,7 @@ export default function EditRequestScreen({ navigation, route }) {
         }
 
         // hydrate form fra række
-        setBoatId(sr?.boat_id || (nextBoats[0]?.id ?? ""));
+        setBoatId(sr?.boat_id || "");
 
         setRequestTitle(sr?.title ?? sr?.payload?.title ?? "");
         setSelectedServices(buildSelectedServicesFromRequest(sr, serviceLeaves));
@@ -523,7 +527,7 @@ export default function EditRequestScreen({ navigation, route }) {
     return () => {
       alive = false;
     };
-  }, [jobId, navigation, fetchJob]);
+  }, [jobId, ownerId, navigation, fetchJob]);
 
   /* ---------- Location ---------- */
   const applyAddressSuggestion = useCallback((suggestion) => {

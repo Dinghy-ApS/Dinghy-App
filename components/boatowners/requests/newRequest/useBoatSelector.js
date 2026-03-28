@@ -1,5 +1,6 @@
 // components/boatowners/requests/newRequest/useBoatSelector.js
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { getBoats } from "../../../../services/boatsService";
@@ -15,7 +16,15 @@ import {
  * @returns {{ boats, boatId, setBoatId, boatSelectorOpen, setBoatSelectorOpen }}
  */
 export default function useBoatSelector(ownerId) {
-  const [boats, setBoats] = useState([]);
+  const queryClient = useQueryClient();
+
+  const { data: boats = [] } = useQuery({
+    queryKey: ["ownerBoats", ownerId],
+    queryFn: () => getBoats(ownerId),
+    enabled: !!ownerId,
+    staleTime: 5 * 60 * 1000,
+  });
+
   const boatId = useDraftStore((state) => state.newRequest.boatId);
   const boatSelectorOpen = useDraftStore(
     (state) => state.newRequest.boatSelectorOpen
@@ -41,58 +50,18 @@ export default function useBoatSelector(ownerId) {
     [patchNewRequestDraft]
   );
 
-  // Initial fetch when ownerId becomes available
+  // Auto-select first boat when boats load and no valid selection exists
   useEffect(() => {
-    if (!ownerId) return;
-    let alive = true;
+    if (!boats.length) return;
+    if (boatId && boats.some((b) => b.id === boatId)) return;
+    setBoatId(boats[0].id);
+  }, [boats, boatId, setBoatId]);
 
-    (async () => {
-      try {
-        const boatsArr = await getBoats(ownerId);
-        if (!alive) return;
-        const next = Array.isArray(boatsArr) ? boatsArr : [];
-        setBoats(next);
-        const nextBoatId =
-          boatId && next.some((boat) => boat.id === boatId)
-            ? boatId
-            : next.length > 0
-            ? next[0].id
-            : "";
-        setBoatId(nextBoatId);
-      } catch (err) {
-        console.error("[useBoatSelector] initial fetch error:", err);
-      }
-    })();
-
-    return () => { alive = false; };
-  }, [boatId, ownerId, setBoatId]);
-
-  // Refresh on screen focus (e.g. after adding/editing a boat)
+  // Invalidate on focus so a newly added boat appears immediately
   useFocusEffect(
     useCallback(() => {
-      if (!ownerId) return;
-      let alive = true;
-
-      (async () => {
-        try {
-          const boatsArr = await getBoats(ownerId);
-          if (!alive) return;
-          const next = Array.isArray(boatsArr) ? boatsArr : [];
-          setBoats(next);
-          const nextBoatId =
-            next.length === 0
-              ? ""
-              : boatId && next.some((boat) => boat.id === boatId)
-              ? boatId
-              : next[0].id;
-          setBoatId(nextBoatId);
-        } catch (err) {
-          console.error("[useBoatSelector] focus refresh error:", err);
-        }
-      })();
-
-      return () => { alive = false; };
-    }, [boatId, ownerId, setBoatId])
+      if (ownerId) queryClient.invalidateQueries({ queryKey: ["ownerBoats", ownerId] });
+    }, [ownerId, queryClient])
   );
 
   return { boats, boatId, setBoatId, boatSelectorOpen, setBoatSelectorOpen };

@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   View,
   Text,
@@ -10,8 +11,8 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
-import { supabase } from "../../../supabase";
 import { getBoats } from "../../../services/boatsService";
+import { useSessionUserId, useSessionStatus, SESSION_STATUS } from "../../../stores/useSessionStore";
 import styles from "../../../styles/mechanics/requests/startTakingJobsStyles";
 import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
 import DinghyAlert from "../../../services/DinghyAlert";
@@ -31,53 +32,24 @@ function findNavigatorWithRoute(nav, routeName) {
 
 export default function OwnerStartOnboardingScreen({ navigation, route }) {
   const [showIntro, setShowIntro] = useState(true);
-  const [ownerId, setOwnerId] = useState(null);
-  const [boatsCount, setBoatsCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const uid = useSessionUserId();
+  const sessionStatus = useSessionStatus();
+  const queryClient = useQueryClient();
 
-  const refreshBoats = useCallback(async (uidArg) => {
-    const uid = uidArg || ownerId;
-    if (!uid) {
-      setBoatsCount(0);
-      return;
-    }
-    try {
-      const boats = await getBoats(uid);
-      setBoatsCount(Array.isArray(boats) ? boats.length : 0);
-    } catch {
-      setBoatsCount(0);
-    }
-  }, [ownerId]);
+  const { data: boatsCount = 0, isPending: loadingBoats } = useQuery({
+    queryKey: ["ownerBoats", uid],
+    queryFn: () => getBoats(uid),
+    enabled: !!uid,
+    staleTime: 5 * 60 * 1000,
+    select: (data) => (Array.isArray(data) ? data.length : 0),
+  });
 
-  useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      try {
-        const { data, error } = await supabase.auth.getUser();
-        if (error) throw error;
-        const uid = data?.user?.id ?? null;
-        if (!alive) return;
-        setOwnerId(uid);
-        await refreshBoats(uid);
-      } catch {
-        if (!alive) return;
-        setOwnerId(null);
-        setBoatsCount(0);
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, [refreshBoats]);
+  const loading = sessionStatus === SESSION_STATUS.INITIALIZING || (!!uid && loadingBoats);
 
   useFocusEffect(
     useCallback(() => {
-      refreshBoats();
-    }, [refreshBoats])
+      if (uid) queryClient.invalidateQueries({ queryKey: ["ownerBoats", uid] });
+    }, [uid, queryClient])
   );
 
   const exitToOwnerHome = useCallback(() => {
