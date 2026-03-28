@@ -14,6 +14,7 @@ import {
   Pressable,
   ActionSheetIOS,
   Keyboard,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRoute, useNavigation } from "@react-navigation/native";
@@ -21,6 +22,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import DinghyAlert from "../../../services/DinghyAlert";
+import { containsBypassKeyword } from "../../../constants/bypassKeywords";
 import {
   fetchConversationsForUser,
   listenMessages,
@@ -28,6 +30,29 @@ import {
   startConversation,
 } from "../../../services/chatService";
 import styles from "../../../styles/shared/chat/chatScreenStyles";
+
+const bypassStyles = StyleSheet.create({
+  banner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: "#FEF9C3",
+    borderWidth: 1,
+    borderColor: "#F59E0B",
+    borderRadius: 8,
+    padding: 12,
+    marginHorizontal: 12,
+    marginBottom: 6,
+    gap: 8,
+  },
+  icon: { marginTop: 1 },
+  text: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#92400E",
+    fontWeight: "500",
+  },
+});
 import { useHeaderHeight } from "@react-navigation/elements";
 import ProfileAvatar from "../requests/ProfileAvatar";
 /* -----------------------------
@@ -363,6 +388,9 @@ export default function ChatScreen() {
   const [mediaAssets, setMediaAssets] = useState([]); // [{ uri, type }]
   const [uploading, setUploading] = useState(false);
 
+  const [showBypassWarning, setShowBypassWarning] = useState(false);
+  const bypassWarningTimer = useRef(null);
+
   const [urlByPath, setUrlByPath] = useState({});
   const [resolvedOtherName, setResolvedOtherName] = useState(null);
   const [resolvedOtherAvatar, setResolvedOtherAvatar] = useState(null);
@@ -391,6 +419,15 @@ export default function ChatScreen() {
     setResolvedOtherName(null);
     setResolvedOtherAvatar(null);
   }, [chatIdFromRoute, jobId, ownerId, providerId, otherName, otherAvatar]);
+
+  useEffect(() => {
+    return () => {
+      if (bypassWarningTimer.current) {
+        clearTimeout(bypassWarningTimer.current);
+        bypassWarningTimer.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     navigation.setOptions({
@@ -837,6 +874,15 @@ export default function ChatScreen() {
       const firstImagePath = uploaded.find((x) => x.type === "image")?.path ?? null;
       if (firstImagePath) payload.image_path = firstImagePath;
 
+      if (trimmed && containsBypassKeyword(trimmed)) {
+        if (bypassWarningTimer.current) clearTimeout(bypassWarningTimer.current);
+        setShowBypassWarning(true);
+        bypassWarningTimer.current = setTimeout(() => {
+          bypassWarningTimer.current = null;
+          setShowBypassWarning(false);
+        }, 10000);
+      }
+
       await sendMessage(chatId, myId, JSON.stringify(payload));
     } catch (e) {
       console.warn("[ChatScreen] send error:", e?.message || e);
@@ -995,6 +1041,29 @@ export default function ChatScreen() {
             </ScrollView>
           </View>
         ) : null}
+
+        {/* Bypass advarsel */}
+        {showBypassWarning && (
+          <View style={bypassStyles.banner}>
+            <Ionicons name="warning-outline" size={18} color="#F59E0B" style={bypassStyles.icon} />
+            <Text style={bypassStyles.text}>
+              Vi har registreret at du muligvis forsøger at betale eller kommunikere uden om Dinghy.
+              Dette er imod vores vilkår og fjerner din beskyttelse som køber/sælger.
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                if (bypassWarningTimer.current) {
+                  clearTimeout(bypassWarningTimer.current);
+                  bypassWarningTimer.current = null;
+                }
+                setShowBypassWarning(false);
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="close" size={16} color="#92400E" />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Composer */}
         <View style={[styles.composer, { paddingBottom: (insets.bottom || 0) + 10 }]}>

@@ -18,6 +18,11 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/chat-send-message/index.ts"
 
+[functions.detect-bypass]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/detect-bypass/index.ts"
+
 [functions.notify-owner-new-bid]
 enabled = true
 verify_jwt = false
