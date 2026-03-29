@@ -5,6 +5,8 @@ import "./sentry";
 import { navigationIntegration } from "./sentry";
 
 import React, { useEffect } from "react";
+import * as Linking from "expo-linking";
+import { supabase } from "./supabase";
 import ScreenLoader from "./components/shared/ScreenLoader";
 import GlobalAlertHost from "./components/shared/GlobalAlertHost";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
@@ -168,6 +170,31 @@ function App() {
     setSessionInitializing,
     setSessionUser,
   ]);
+
+  // Håndter dinghy://auth/callback?code=... deep links (Google OAuth fallback)
+  useEffect(() => {
+    async function handleUrl(url) {
+      if (!url) return;
+      if (!url.includes("auth/callback")) return;
+      try {
+        const parsed = new URL(url);
+        const code = parsed.searchParams.get("code");
+        if (code) {
+          await supabase.auth.exchangeCodeForSession(code);
+        }
+      } catch (e) {
+        console.warn("[DeepLink] auth/callback fejl:", e?.message || e);
+      }
+    }
+
+    // Appen åbnedes via deep link (baggrunden → forgrunden)
+    const sub = Linking.addEventListener("url", ({ url }) => handleUrl(url));
+
+    // Appen var lukket og åbnedes direkte via deep link
+    Linking.getInitialURL().then(handleUrl);
+
+    return () => sub.remove();
+  }, []);
 
   // Registrer push-token globalt, så vi ikke afhænger af at brugeren åbner beskedskærmen.
   useEffect(() => {
