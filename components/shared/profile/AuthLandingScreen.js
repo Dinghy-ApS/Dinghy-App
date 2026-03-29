@@ -196,9 +196,6 @@ export default function AuthLandingScreen({ navigation }) {
                     </TouchableOpacity>
                   )}
                 </View>
-
-                <Text style={s.hint}>Vi sender dig en 6-cifret kode på e-mail</Text>
-
                 {/* Fortsæt-knap */}
                 <TouchableOpacity
                   style={[s.primaryBtn, anyLoading && s.btnDisabled]}

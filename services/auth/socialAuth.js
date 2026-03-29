@@ -117,7 +117,12 @@ export async function signInWithGoogle() {
 
   const result = await WebBrowser.openAuthSessionAsync(url, redirectUrl);
 
-  if (result.type !== "success") return false;
+  if (result.type === "cancel" || result.type === "dismiss") return false;
+  if (result.type !== "success") {
+    throw new Error(
+      `Google-login blev afbrudt (${result.type}). Hvis du tester i iOS Simulator, prøv på en rigtig iPhone i stedet.`
+    );
+  }
 
   // Udtræk authorization code fra callback-URL og exchange for session
   const callbackUrl = result.url;
