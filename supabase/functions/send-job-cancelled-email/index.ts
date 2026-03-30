@@ -44,6 +44,13 @@ type ServiceRequestRow = {
   title: string | null;
   service_name: string | null;
   status: string;
+  cancelled_by: string | null;
+  cancellation_actor_role: string | null;
+  cancellation_requires_review: boolean | null;
+  cancellation_fee_minor: number | null;
+  cancellation_payment_status: string | null;
+  cancellation_penalty_type: string | null;
+  cancellation_penalty_status: string | null;
 
   // idempotens
   cancellation_email_sent_at: string | null;
@@ -51,19 +58,43 @@ type ServiceRequestRow = {
 
 // ─── HTML-templates ────────────────────────────────────────────
 
+function formatDkkMinor(value: number | null | undefined): string {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  return `${new Intl.NumberFormat("da-DK").format(Math.round(n / 100))} kr.`;
+}
+
 function buildCancelledEmailOwner({
   ownerName,
   jobTitle,
   jobId,
+  actorRole,
+  requiresReview,
+  feeMinor,
 }: {
   ownerName: string;
   jobTitle: string;
   jobId: string;
+  actorRole: string;
+  requiresReview: boolean;
+  feeMinor: number;
 }): string {
+  const feeText = formatDkkMinor(feeMinor);
+  const statusBox =
+    actorRole === "provider"
+      ? requiresReview
+        ? infoBox("Mekanikeren har annulleret opgaven. Dinghy gennemgår nu sagen manuelt, og du bliver ikke opkrævet.", "red")
+        : infoBox("Mekanikeren har annulleret opgaven. Du bliver ikke opkrævet.", "red")
+      : requiresReview
+      ? infoBox("Din annullering er registreret og kræver manuel behandling. Dinghy kontakter dig om næste skridt.", "red")
+      : feeText
+      ? infoBox(`Din opgave er nu annulleret. Et Dinghy-gebyr på ${feeText} er registreret til manuel behandling.`, "red")
+      : infoBox("Din opgave er nu annulleret.", "red");
+
   const body = `
     ${sectionHeading("Opgave annulleret", `Hej ${ownerName}`)}
 
-    ${infoBox("Din opgave er nu annulleret.", "red")}
+    ${statusBox}
 
     ${receiptTable([
       { label: "Opgave",          value: jobTitle },
@@ -87,16 +118,33 @@ function buildCancelledEmailProvider({
   ownerName,
   jobTitle,
   jobId,
+  actorRole,
+  requiresReview,
+  penaltyType,
 }: {
   providerName: string;
   ownerName: string;
   jobTitle: string;
   jobId: string;
+  actorRole: string;
+  requiresReview: boolean;
+  penaltyType: string;
 }): string {
+  const providerStatusBox =
+    actorRole === "owner"
+      ? requiresReview
+        ? infoBox(`Bådejeren har annulleret opgaven. Dinghy gennemgår nu sagen manuelt.`, "red")
+        : infoBox(`Opgaven fra <strong>${ownerName}</strong> er blevet annulleret.`, "red")
+      : requiresReview
+      ? infoBox("Du har annulleret opgaven. Dinghy gennemgår nu sagen og eventuelle konsekvenser manuelt.", "red")
+      : penaltyType
+      ? infoBox(`Du har annulleret opgaven. Konsekvens registreret: ${penaltyType}.`, "red")
+      : infoBox("Du har annulleret opgaven.", "red");
+
   const body = `
     ${sectionHeading("Opgave annulleret", `Hej ${providerName}`)}
 
-    ${infoBox(`Opgaven fra <strong>${ownerName}</strong> er blevet annulleret.`, "red")}
+    ${providerStatusBox}
 
     ${receiptTable([
       { label: "Opgave",          value: jobTitle },
@@ -106,7 +154,9 @@ function buildCancelledEmailProvider({
 
     ${divider()}
 
-    ${bodyText("Annulleringen er ikke relateret til din indsats — find nye opgaver på Dinghy-feed'et.")}
+    ${bodyText(actorRole === "owner"
+      ? "Annulleringen er ikke relateret til din indsats — find nye opgaver på Dinghy-feed'et."
+      : "Har du brug for at forklare forløbet, kontakter Dinghy dig hvis sagen kræver manuel behandling.")}
     ${mutedText("Har du spørgsmål? Svar på denne mail.")}
   `;
 
@@ -180,6 +230,10 @@ serve(async (req) => {
     if (!claimed?.id) return json(200, { ok: true, ignored: "Already claimed by another worker." });
 
     const jobTitle = sr.title || sr.service_name || "Din opgave";
+    const actorRole = String(sr.cancellation_actor_role || "").trim().toLowerCase() || "owner";
+    const requiresReview = sr.cancellation_requires_review === true;
+    const feeMinor = Number(sr.cancellation_fee_minor || 0) || 0;
+    const penaltyType = String(sr.cancellation_penalty_type || "").trim() || "";
 
     // Hent owner
     const { data: owner } = await supabaseAdmin
@@ -206,7 +260,14 @@ serve(async (req) => {
     // Send til bådejer
     if (owner?.email) {
       const ownerName = String(owner.full_name || "").trim() || "Hej";
-      const html = buildCancelledEmailOwner({ ownerName, jobTitle, jobId: sr.id });
+      const html = buildCancelledEmailOwner({
+        ownerName,
+        jobTitle,
+        jobId: sr.id,
+        actorRole,
+        requiresReview,
+        feeMinor,
+      });
 
       const res = await sendEmail({
         to:           owner.email,
@@ -221,7 +282,15 @@ serve(async (req) => {
     if (providerProfile?.email) {
       const providerName = String(providerProfile.full_name || "").trim() || "Hej";
       const ownerName    = String(owner?.full_name || "Bådejeren").trim();
-      const html = buildCancelledEmailProvider({ providerName, ownerName, jobTitle, jobId: sr.id });
+      const html = buildCancelledEmailProvider({
+        providerName,
+        ownerName,
+        jobTitle,
+        jobId: sr.id,
+        actorRole,
+        requiresReview,
+        penaltyType,
+      });
 
       const res = await sendEmail({
         to:           providerProfile.email,

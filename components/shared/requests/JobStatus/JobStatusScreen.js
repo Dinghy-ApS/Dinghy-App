@@ -25,6 +25,7 @@ function normalizeStatus(raw) {
   if (["paid", "betalt"].includes(s)) return "paid";
   if (["reviewed", "anmeldt"].includes(s)) return "reviewed";
   if (["deleted", "slettet"].includes(s)) return "deleted";
+  if (["cancelled", "canceled", "annulleret"].includes(s)) return "cancelled";
   return "open";
 }
 
@@ -55,6 +56,7 @@ function deriveStatusSlug({
 }) {
   const base = normalizeStatus(rawStatus);
 
+  if (base === "cancelled") return "cancelled";
   // reviewed "vinder" altid
   if (reviewed || base === "reviewed") return "reviewed";
 
@@ -77,6 +79,9 @@ function StatusPill({ statusSlug }) {
   if (s === "reviewed") {
     label = "Anmeldt";
     tone = "reviewed";
+  } else if (s === "cancelled") {
+    label = "Annulleret";
+    tone = "cancelled";
   } else if (s === "paid") {
     label = "Betalt";
     tone = "paid";
@@ -159,6 +164,7 @@ export default function JobStatusScreen() {
   const isPaid = useMemo(() => ["paid", "reviewed"].includes(statusSlug), [statusSlug]);
   const isReviewed = useMemo(() => statusSlug === "reviewed", [statusSlug]);
   const isCompleted = useMemo(() => ["completed", "paid", "reviewed"].includes(statusSlug), [statusSlug]);
+  const isCancelled = useMemo(() => statusSlug === "cancelled", [statusSlug]);
 
   const documentationLocked = useMemo(
     () => Boolean(jobRaw?.documentation_locked ?? true),
@@ -252,6 +258,38 @@ export default function JobStatusScreen() {
     const startedTs = pickTsLabel(startedAt);
     const completedTs = pickTsLabel(completedAt);
     const paidTs = pickTsLabel(paidAt || paymentSucceededAt);
+    const cancelledTs = pickTsLabel(jobRaw?.cancelled_at ?? job?.cancelled_at);
+
+    if (isCancelled) {
+      const actorRole = String(jobRaw?.cancellation_actor_role ?? job?.cancellation_actor_role ?? "").trim();
+      const requiresReview = (jobRaw?.cancellation_requires_review ?? job?.cancellation_requires_review) === true;
+      const feeMinor = Number(jobRaw?.cancellation_fee_minor ?? job?.cancellation_fee_minor ?? 0) || 0;
+      const feeLabel =
+        feeMinor > 0
+          ? `${new Intl.NumberFormat("da-DK").format(Math.round(feeMinor / 100))} kr.`
+          : null;
+
+      return [
+        {
+          key: "cancelled",
+          title: "Opgaven er annulleret",
+          subtitle:
+            actorRole === "provider"
+              ? requiresReview
+                ? "Mekanikeren har annulleret opgaven, og Dinghy gennemgår nu sagen manuelt."
+                : "Mekanikeren har annulleret opgaven. Du bliver ikke opkrævet."
+              : requiresReview
+              ? "Din annullering er registreret og kræver manuel behandling."
+              : feeLabel
+              ? `Din annullering er registreret med et Dinghy-gebyr på ${feeLabel}.`
+              : "Din annullering er registreret hos Dinghy.",
+          ts: cancelledTs,
+          state: "current",
+          icon: "close-circle-outline",
+          action: canChat ? { label: "Åbn chat", onPress: openChat, visible: true } : { visible: false },
+        },
+      ];
+    }
 
     if (winterStorage) {
       const workflowOrder = [
@@ -586,6 +624,7 @@ export default function JobStatusScreen() {
     isPaid,
     isReviewed,
     isCompleted,
+    isCancelled,
     documentationLocked,
     amountToPay,
     viewAs,

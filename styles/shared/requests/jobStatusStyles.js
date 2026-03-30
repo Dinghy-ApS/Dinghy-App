@@ -122,6 +122,9 @@ export default StyleSheet.create({
   pill_reviewed: { backgroundColor: "#F5F3FF", borderColor: "#E9D5FF" },
   pillText_reviewed: { color: "#6D28D9" },
   pillDot_reviewed: { backgroundColor: "#6D28D9" },
+  pill_cancelled: { backgroundColor: "#FFF1F2", borderColor: "#FECACA" },
+  pillText_cancelled: { color: "#DC2626" },
+  pillDot_cancelled: { backgroundColor: "#DC2626" },
 
   // Timeline
   timeline: { marginTop: 14 },

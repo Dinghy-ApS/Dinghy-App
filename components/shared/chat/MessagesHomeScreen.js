@@ -249,7 +249,13 @@ export default function MessagesHomeScreen({
     AsyncStorage.setItem(key, JSON.stringify([...newSet])).catch(() => {});
   }, [myId]);
 
-  // Auto-archive conversations inactive for more than 30 days
+  const INACTIVE_JOB_STATUSES = new Set([
+    "cancelled", "canceled", "annulleret",
+    "completed", "done", "closed", "reviewed", "paid",
+    "deleted",
+  ]);
+
+  // Auto-archive conversations whose job is no longer active, or inactive for 30+ days
   useEffect(() => {
     if (!archivedIds || rows.length === 0) return;
     const now = Date.now();
@@ -258,6 +264,14 @@ export default function MessagesHomeScreen({
     for (const c of rows) {
       const id = String(c?.id || "");
       if (!id || newSet.has(id)) continue;
+
+      const jobStatus = String(c?.jobStatus || "").toLowerCase();
+      if (jobStatus && INACTIVE_JOB_STATUSES.has(jobStatus)) {
+        newSet.add(id);
+        changed = true;
+        continue;
+      }
+
       const lastMs = toMs(c?.lastMessageAt ?? c?.last_message_at);
       if (lastMs > 0 && now - lastMs > THIRTY_DAYS_MS) {
         newSet.add(id);
@@ -677,7 +691,7 @@ export default function MessagesHomeScreen({
             activeOpacity={0.85}
           >
             <Text style={[styles.chipText, filter === "all" && styles.chipTextActive]}>
-              Alle{counts.all ? ` (${counts.all})` : ""}
+              Aktive{counts.all ? ` (${counts.all})` : ""}
             </Text>
           </TouchableOpacity>
 

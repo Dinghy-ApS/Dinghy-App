@@ -72,6 +72,7 @@ function normalizeStatus(raw) {
   if (["paid", "betalt"].includes(s)) return "paid";
   if (["reviewed", "anmeldt"].includes(s)) return "reviewed";
   if (["deleted", "slettet"].includes(s)) return "deleted";
+  if (["cancelled", "canceled", "annulleret"].includes(s)) return "cancelled";
 
   // fallback: hvis status er null/ukendt -> behandl som åben
   return "open";
@@ -92,6 +93,8 @@ function statusDisplayKey(raw) {
       return { label: "Betalt", key: "paid" };
     case "reviewed":
       return { label: "Anmeldt", key: "reviewed" };
+    case "cancelled":
+      return { label: "Annulleret", key: "cancelled" };
     default:
       return { label: "Ukendt", key: "unknown" };
   }
@@ -287,7 +290,10 @@ export default function OwnerJobsScreen() {
   );
 
   const activeJobs = useMemo(
-    () => (sorted || []).filter((r) => normalizeStatus(r.status) !== "open"),
+    () => (sorted || []).filter((r) => {
+      const s = normalizeStatus(r.status);
+      return s !== "open" && s !== "cancelled";
+    }),
     [sorted]
   );
 

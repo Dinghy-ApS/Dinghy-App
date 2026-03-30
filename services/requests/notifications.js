@@ -102,3 +102,53 @@ export async function notifyTimeProposal({ requestId, action } = {}) {
     return { ok: false, error };
   }
 }
+
+export async function notifyOwnerBidWithdrawn({ bidId } = {}) {
+  const id = String(bidId || "").trim();
+  if (!id) {
+    return { ok: true, skipped: true, reason: "missing_bid_id" };
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke("notify-owner-bid-withdrawn", {
+      body: { bid_id: id },
+    });
+
+    if (error) {
+      console.warn("[notifyOwnerBidWithdrawn] edge function fejl:", error.message || error, { bidId: id });
+      return { ok: false, error };
+    }
+
+    return data ?? { ok: true, bid_id: id };
+  } catch (error) {
+    console.warn("[notifyOwnerBidWithdrawn] exception:", error?.message || error, { bidId: id });
+    return { ok: false, error };
+  }
+}
+
+export async function notifyRequestCancelled({ requestId } = {}) {
+  const id = String(requestId || "").trim();
+  if (!id) {
+    return { ok: true, skipped: true, reason: "missing_request_id" };
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke("notify-request-cancelled", {
+      body: { request_id: id },
+    });
+
+    if (error) {
+      console.warn("[notifyRequestCancelled] edge function fejl:", error.message || error, {
+        requestId: id,
+      });
+      return { ok: false, error };
+    }
+
+    return data ?? { ok: true, request_id: id };
+  } catch (error) {
+    console.warn("[notifyRequestCancelled] exception:", error?.message || error, {
+      requestId: id,
+    });
+    return { ok: false, error };
+  }
+}

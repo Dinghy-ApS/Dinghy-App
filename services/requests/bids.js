@@ -3,6 +3,7 @@ import { supabase } from "../../supabase";
 import { T } from "./tables";
 import { safeArray, throwIfError } from "./helpers";
 import { FLOW_STEPS } from "../../constants/flowSteps";
+import { notifyOwnerBidWithdrawn } from "./notifications";
 
 /** -------------------- helpers -------------------- */
 
@@ -174,6 +175,43 @@ export async function withdrawBid({ bidId, uid }) {
   if (!bidId) throw new Error("Mangler bidId.");
   if (!uid) throw new Error("Mangler uid.");
 
+  const bid = await supabase
+    .from(T.bids)
+    .select("id, provider_id, service_request_id, status")
+    .eq("id", bidId)
+    .eq("provider_id", uid)
+    .maybeSingle();
+
+  throwIfError(bid.error, "Kunne ikke hente buddet");
+  if (!bid.data?.id) throw new Error("Buddet findes ikke.");
+
+  const bidStatus = String(bid.data.status || "active").toLowerCase();
+  if (bidStatus !== "active") {
+    throw new Error("Buddet er ikke længere aktivt og kan ikke trækkes tilbage.");
+  }
+
+  const request = await supabase
+    .from(T.serviceRequests)
+    .select("id, status, accepted_provider_id, provider_id, accepted_at, started_at")
+    .eq("id", bid.data.service_request_id)
+    .maybeSingle();
+
+  throwIfError(request.error, "Kunne ikke hente opgaven");
+  if (!request.data?.id) throw new Error("Opgaven findes ikke.");
+
+  const requestStatus = String(request.data.status || "open").trim().toLowerCase();
+  const assignedProviderId = request.data.accepted_provider_id ?? request.data.provider_id ?? null;
+  if (
+    requestStatus !== "open" ||
+    assignedProviderId ||
+    request.data.accepted_at ||
+    request.data.started_at
+  ) {
+    throw new Error(
+      "Buddet kan kun trækkes tilbage mens opgaven er åben og ingen mekaniker er valgt."
+    );
+  }
+
   const payload = {
     status: "withdrawn",
     updated_at: new Date().toISOString(),
@@ -192,6 +230,12 @@ export async function withdrawBid({ bidId, uid }) {
   const row = safeArray(data)[0] ?? null;
   if (!row) {
     throw new Error("Kunne ikke trække bud tilbage (måske er det ikke længere aktivt).");
+  }
+
+  try {
+    await notifyOwnerBidWithdrawn({ bidId: row.id });
+  } catch (error) {
+    console.warn("[withdrawBid] notifyOwnerBidWithdrawn fejl:", error?.message || error);
   }
 
   return row;

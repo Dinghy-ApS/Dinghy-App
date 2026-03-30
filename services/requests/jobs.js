@@ -4,6 +4,7 @@ import { supabase } from "../../supabase";
 import { toFiniteOrNull, moneyOrNull } from "./helpers";
 import { normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
 import { normalizeWinterStorageDetails } from "./winterStorage";
+import { cancelConfirmedRequestAsProvider } from "./cancellation";
 export { resolveRequestImageUri } from "./resolveRequestImageUri";
 
 /** ---------- format helpers ---------- */
@@ -568,7 +569,7 @@ export async function getServiceCatalogMap({ force = false } = {}) {
 
 /** ---------- queries ---------- */
 const BASE_SELECT =
-  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at, accepted_price, accepted_at, started_at, completed_at, paid_at, payment, bids_count, marked_complete_at, marked_complete_by, payment_completed_at, documentation_locked, documentation_released_at, payment_reminder_count, last_reminder_sent_at";
+  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at, accepted_price, accepted_at, started_at, completed_at, paid_at, payment, bids_count, marked_complete_at, marked_complete_by, payment_completed_at, documentation_locked, documentation_released_at, payment_reminder_count, last_reminder_sent_at, cancelled_at, cancelled_by, cancellation_actor_role, cancellation_reason, cancellation_stage, cancellation_fee_minor, cancellation_requires_review, cancellation_payment_status, cancellation_penalty_type, cancellation_penalty_minor, cancellation_penalty_status";
 
 const BOAT_SELECT = "boat:boats (id, owner_id, name, model, type, year, length, width, draft)";
 
@@ -731,11 +732,15 @@ export async function updateJobStatus({ jobId, uid, status }) {
   if (status === "in_progress") patch.started_at = now;
   if (status === "completed") patch.completed_at = now;
 
+  const jobCore = await fetchJobCore(jobId);
+  if (!jobCore) throw new Error("Job ikke fundet");
+
+  const filterField = jobCore.accepted_provider_id ? "accepted_provider_id" : "provider_id";
   const { error } = await supabase
     .from("service_requests")
     .update(patch)
     .eq("id", jobId)
-    .or(`provider_id.eq.${uid},accepted_provider_id.eq.${uid}`);
+    .eq(filterField, uid);
 
   if (error) throw error;
 
@@ -892,11 +897,12 @@ export async function startAssignedJob(arg1, arg2) {
   const now = new Date().toISOString();
   const startedAt = job.started_at ?? now;
 
+  const filterField = job.accepted_provider_id ? "accepted_provider_id" : "provider_id";
   const { error } = await supabase
     .from("service_requests")
     .update({ status: "in_progress", started_at: startedAt, updated_at: now })
     .eq("id", jobId)
-    .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
+    .eq(filterField, pid);
 
   if (error) throw error;
 
@@ -933,11 +939,12 @@ export async function completeAssignedJob(arg1, arg2) {
 
   const now = new Date().toISOString();
 
+  const filterField = job.accepted_provider_id ? "accepted_provider_id" : "provider_id";
   const { error } = await supabase
     .from("service_requests")
     .update({ status: "completed", completed_at: now, updated_at: now })
     .eq("id", jobId)
-    .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
+    .eq(filterField, pid);
 
   if (error) throw error;
 
@@ -966,78 +973,5 @@ export async function completeAssignedJob(arg1, arg2) {
 
 export async function cancelAssignedJob(arg1, arg2) {
   const { jobId, pid } = await normalizeJobProviderArgs(arg1, arg2);
-
-  const job = await fetchJobCore(jobId);
-  if (!job) throw new Error("Job ikke fundet");
-
-  assertAssignedToProvider(job, pid);
-
-  const now = new Date().toISOString();
-  let didCancel = false;
-
-  // ---------- 1) Prøv RPC ----------
-  try {
-    const rpcA = await supabase.rpc("cancel_assigned_job", {
-      job_id: jobId,
-      provider_id: pid,
-    });
-    if (!rpcA?.error) didCancel = true;
-
-    if (!didCancel) {
-      const rpcB = await supabase.rpc("cancel_assigned_job", { job_id: jobId });
-      if (!rpcB?.error) didCancel = true;
-    }
-  } catch {
-    // ignore -> fallback
-  }
-
-  // ---------- 2) Fallback: direkte update ----------
-  if (!didCancel) {
-    const cleanedPayload = stripAssignmentKeys(job?.payload);
-
-    const { error } = await supabase
-      .from("service_requests")
-      .update({
-        status: "open",
-        provider_id: null,
-        accepted_provider_id: null,
-        accepted_bid_id: null,
-        accepted_price: null,
-        accepted_at: null,
-        started_at: null,
-        completed_at: null,
-        updated_at: now,
-        // best effort: ryd assignment-keys i payload så UI aldrig kan “læse gamle værdier”
-        payload: cleanedPayload,
-      })
-      .eq("id", jobId)
-      .or(`provider_id.eq.${pid},accepted_provider_id.eq.${pid}`);
-
-    if (error) throw error;
-    didCancel = true;
-  } else {
-    // RPC lykkedes -> ryd stadig payload assignment keys (best effort)
-    try {
-      const cleanedPayload = stripAssignmentKeys(job?.payload);
-      await supabase
-        .from("service_requests")
-        .update({ payload: cleanedPayload, updated_at: now })
-        .eq("id", jobId);
-    } catch {
-      // non-fatal
-    }
-  }
-
-  // ---------- 3) Withdraw providerens bud ----------
-  // Så UI bliver “som før du bød”, og du kan byde igen (unique index gælder kun 'active')
-  const { error: bidErr } = await supabase
-    .from("bids")
-    .update({ status: "withdrawn", updated_at: now })
-    .eq("service_request_id", jobId)
-    .eq("provider_id", pid)
-    .in("status", ["accepted", "active"]);
-
-  if (bidErr) throw bidErr;
-
-  return true;
+  return await cancelConfirmedRequestAsProvider({ jobId, providerId: pid });
 }

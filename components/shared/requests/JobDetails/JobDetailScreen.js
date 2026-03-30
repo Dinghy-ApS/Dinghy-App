@@ -27,7 +27,12 @@ import {
   confirmTime,
   reproposeTime,
   softDeleteServiceRequest,
+  cancelConfirmedRequestAsOwner,
 } from "../../../../services/requestsService";
+import {
+  getOwnerCancellationPreview,
+  getProviderCancellationPreview,
+} from "../../../../constants/cancellationPolicy";
 
 const ADDRESS_SUGGEST_MIN_QUERY = 3;
 const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
@@ -77,6 +82,12 @@ function normalizePickedLocation(value) {
   if (lat == null || lng == null) return null;
   const label = String(value.label || value.address || "").trim();
   return { lat, lng, label: label || "" };
+}
+
+function formatMinorDkk(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return "0 kr.";
+  return `${new Intl.NumberFormat("da-DK").format(Math.round(amount / 100))} kr.`;
 }
 
 export default function JobDetailScreen() {
@@ -463,6 +474,9 @@ export default function JobDetailScreen() {
     return Boolean(isProvider && isOpen && noAssignedProvider && myBidRow?.id);
   }, [role, job, myBidRow]);
 
+  const ownerCancellationPreview = useMemo(() => getOwnerCancellationPreview(job || {}), [job]);
+  const providerCancellationPreview = useMemo(() => getProviderCancellationPreview(job || {}), [job]);
+
   // Primary CTA (bonus: “Opdater bud” hvis du allerede har et aktivt bud)
   const primaryCta = useMemo(() => {
     const base = getPrimaryCta({
@@ -717,7 +731,8 @@ export default function JobDetailScreen() {
 
     DinghyAlert.custom({
       title: "Træk bud tilbage?",
-      message: "Dit bud bliver markeret som tilbagetrukket og kan ikke accepteres. Du kan altid afgive et nyt bud bagefter.",
+      message:
+        "Dit bud bliver markeret som tilbagetrukket og kan ikke accepteres. Bådejeren får besked, og du kan altid afgive et nyt bud bagefter.",
       actions: [
         { label: "Fortryd", style: "cancel", onPress: () => {} },
         { label: "Træk tilbage", style: "destructive", onPress: () => doWithdraw({ editAfter: false }) },
@@ -751,18 +766,28 @@ export default function JobDetailScreen() {
   const onCancelProvider = useCallback(() => {
     if (!uid || !jobId) return;
 
-    if (P.cancelBlocked) {
+    if (!P.canCancelAsProvider) {
       DinghyAlert.show("Kan ikke annulleres", P.cancelBlockedReason, { type: "warning" });
       return;
     }
 
-    DinghyAlert.confirm("Annullér opgaven?", "Det vil frigive opgaven igen til andre mekanikere.", {
+    const preview = providerCancellationPreview;
+    const message = preview.requiresReview
+      ? "Opgaven bliver annulleret, og Dinghy markerer sagen til manuel gennemgang. Bådejeren bliver ikke opkrævet."
+      : "Opgaven bliver annulleret. Bådejeren bliver ikke opkrævet, og annulleringen registreres som en konsekvens på din profil.";
+
+    DinghyAlert.confirm("Annullér opgaven?", message, {
       danger: true,
       confirmLabel: "Annullér",
       onConfirm: async () => {
         setSaving(true);
         try {
           await cancelAssignedJob({ jobId: job?.id ?? jobId, providerId: uid });
+          navigation.setParams({
+            flash: preview.requiresReview
+              ? "Opgave annulleret – manuel gennemgang registreret"
+              : "Opgave annulleret",
+          });
           await reload();
         } catch (e) {
           DinghyAlert.show("Fejl", e?.message || "Kunne ikke annullere opgaven.", { type: "danger" });
@@ -771,13 +796,54 @@ export default function JobDetailScreen() {
         }
       },
     });
-  }, [uid, jobId, reload, setSaving, job, P]);
+  }, [uid, jobId, reload, setSaving, job, P, navigation, providerCancellationPreview]);
+
+  const onCancelOwner = useCallback(() => {
+    if (!uid || !jobId || role !== "owner") return;
+
+    if (!P.canCancelRequestAsOwner) {
+      DinghyAlert.show("Kan ikke annulleres", P.cancelBlockedReason || "Opgaven kan ikke annulleres her.", {
+        type: "warning",
+      });
+      return;
+    }
+
+    const preview = ownerCancellationPreview;
+    const feeLine =
+      preview.feeMinor > 0
+        ? `Annulleringen registrerer et Dinghy-gebyr på ${formatMinorDkk(preview.feeMinor)}.`
+        : "Annulleringen registreres hos Dinghy.";
+    const reviewLine = preview.requiresReview
+      ? "Sagen kræver manuel behandling, fordi opgaven er nået langt i forløbet."
+      : "Sagen markeres til manuel betalingsopfølgning.";
+
+    DinghyAlert.confirm("Annullér opgaven?", `${feeLine} ${reviewLine}`, {
+      danger: true,
+      confirmLabel: "Annullér opgave",
+      onConfirm: async () => {
+        setSaving(true);
+        try {
+          await cancelConfirmedRequestAsOwner({ jobId: job?.id ?? jobId, ownerId: uid });
+          navigation.setParams({
+            flash: preview.requiresReview
+              ? "Opgave annulleret – Dinghy gennemgår sagen"
+              : "Opgave annulleret",
+          });
+          await reload();
+        } catch (e) {
+          DinghyAlert.show("Fejl", e?.message || "Kunne ikke annullere opgaven.", { type: "danger" });
+        } finally {
+          setSaving(false);
+        }
+      },
+    });
+  }, [uid, jobId, role, P, ownerCancellationPreview, setSaving, job, navigation, reload]);
 
   const onDeleteRequest = useCallback(() => {
     if (!jobId || role !== "owner") return;
 
-    if (P.cancelBlocked) {
-      DinghyAlert.show("Kan ikke annulleres", P.cancelBlockedReason, { type: "warning" });
+    if (!P.canDeleteRequest) {
+      DinghyAlert.show("Kan ikke slettes", "Opgaven kan ikke længere slettes frit.", { type: "warning" });
       return;
     }
 
@@ -1031,7 +1097,8 @@ const onPrimaryPress = useCallback(() => {
       openRoute={openRoute}
       openChat={openChat}
       onOpenBoat={onOpenBoat}
-      onCancelProvider={onCancelProvider}
+      onCancelProvider={role === "provider" ? onCancelProvider : null}
+      onCancelOwner={role === "owner" ? onCancelOwner : null}
       onDeleteRequest={onDeleteRequest}
       onPrimaryPress={onPrimaryPress}
       primaryCta={primaryCta}
@@ -1045,6 +1112,8 @@ const onPrimaryPress = useCallback(() => {
       autoFocusSection={focus}
       flash={flash}
       canDeleteIcon={P.canDeleteRequest}
+      canCancelRequest={P.canCancelRequestAsOwner || P.canCancelAsProvider}
+      cancelActionLabel={role === "owner" ? "Annullér opgave" : "Annullér opgave"}
       canEditIcon={P.canEditRequest}
       onEditRequest={onEditRequest}
       canWithdrawMyBid={canWithdrawMyBid}
@@ -1064,7 +1133,6 @@ const onPrimaryPress = useCallback(() => {
       onProposeTime={onProposeTime}
       onConfirmTime={onConfirmTime}
       onReproposeTime={onReproposeTime}
-      myBidData={myBidRow ?? null}
       onPayNow={onPayNow}
       acceptedPrice={job?.accepted_price ?? job?.acceptedPrice ?? null}
     />

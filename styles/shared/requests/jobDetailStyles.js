@@ -150,6 +150,9 @@ export default StyleSheet.create({
   pillCompleted: { backgroundColor: "#E7F7EE", borderColor: "#B7EBC5" },
   pillCompletedText: { color: "#1C8B4A" },
   pillDotCompleted: { backgroundColor: "#1C8B4A" },
+  pillCancelled: { backgroundColor: RED_BG, borderColor: RED_BORDER },
+  pillCancelledText: { color: RED },
+  pillDotCancelled: { backgroundColor: RED },
 
   /** Facts row */
   factsRow: {

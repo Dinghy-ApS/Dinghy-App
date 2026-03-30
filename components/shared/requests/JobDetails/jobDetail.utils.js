@@ -1,20 +1,17 @@
+import {
+  cancellationRequiresReview,
+  hasAcceptedAgreement,
+  normalizeRequestStatus,
+  NON_CANCELLABLE_STATUSES,
+} from "../../../../constants/cancellationPolicy";
+
 export function getProviderId(job) {
   return job?.acceptedProviderId ?? job?.accepted_provider_id ?? job?.provider_id ?? null;
 }
 
 // -------- status helpers (robust) --------
 export function normalizeStatus(raw) {
-  const s = String(raw || "").trim().toLowerCase();
-
-  if (["open", "åben", "aben", "aaben"].includes(s)) return "open";
-  if (["assigned", "accepted", "booked", "tildelt"].includes(s)) return "assigned";
-  if (["in_progress", "in-progress", "i_gang", "i-gang", "igang"].includes(s)) return "in_progress";
-  if (["completed", "afsluttet"].includes(s)) return "completed";
-  if (["paid", "betalt"].includes(s)) return "paid";
-  if (["reviewed", "anmeldt"].includes(s)) return "reviewed";
-  if (["deleted", "slettet"].includes(s)) return "deleted";
-
-  return "open";
+  return normalizeRequestStatus(raw);
 }
 
 /**
@@ -39,6 +36,7 @@ export function deriveStatusSlug(job, { reviewedFlag = false } = {}) {
 
   const reviewedAt = job?.reviewed_at ?? job?.reviewedAt ?? null;
 
+  if (base === "cancelled") return "cancelled";
   if (reviewedFlag || reviewedAt) return "reviewed";
   if (paidAt) return "paid";
   if (completedAt) return "completed";
@@ -61,9 +59,6 @@ export function computeViewerRole(job, uid) {
   return "otherProvider";
 }
 
-// flow_steps where cancellation is blocked (mirrors DB trigger)
-const PROTECTED_FLOW_STEPS = new Set(["in_progress", "awaiting_payment", "completed"]);
-
 export function derivePermissions(job, role, uid, { reviewedFlag = false } = {}) {
   const statusRaw = String(job?.status || "open");
   const status = deriveStatusSlug(job, { reviewedFlag });
@@ -76,17 +71,20 @@ export function derivePermissions(job, role, uid, { reviewedFlag = false } = {})
   const isOpen = status === "open";
   const isAssigned = status === "assigned";
   const isInProgress = status === "in_progress";
+  const isCancelled = status === "cancelled";
 
   const isCompleted = ["completed", "paid", "reviewed"].includes(status);
   const isPaid = ["paid", "reviewed"].includes(status);
   const isReviewed = status === "reviewed";
 
-  // Anti-cheat: block cancellation once job has reached a protected flow step
-  const flowStep = String(job?.flow_step ?? "").trim();
-  const cancelBlocked = PROTECTED_FLOW_STEPS.has(flowStep);
+  const cancelBlocked =
+    NON_CANCELLABLE_STATUSES.has(status) ||
+    Boolean(job?.completed_at ?? job?.completedAt);
   const cancelBlockedReason = cancelBlocked
-    ? "Opgaven er i gang eller afventer betaling. Kontakt support.dinghy@gmail.dk hvis du har brug for hjælp."
+    ? "Opgaven kan ikke annulleres her. Kontakt support.dinghy@gmail.com hvis du har brug for hjælp."
     : null;
+  const acceptedAgreement = hasAcceptedAgreement(job);
+  const cancellationNeedsReview = cancellationRequiresReview(job);
 
   // Chat er OK til og med "paid" (hvis du vil), men IKKE efter anmeldt.
   const canOpenChatAsProvider = isAssignedProvider && (isAssigned || isInProgress || isCompleted);
@@ -120,12 +118,14 @@ export function derivePermissions(job, role, uid, { reviewedFlag = false } = {})
     // start/complete
     canStart: isAssignedProvider && isAssigned && !isInProgress,
     canComplete: isAssignedProvider && isInProgress,
-    canCancelAsProvider: isAssignedProvider && (isAssigned || isInProgress) && !cancelBlocked,
+    canCancelAsProvider: isAssignedProvider && acceptedAgreement && !cancelBlocked && !isCancelled,
 
     // Owner actions
     canViewBids: isOwner,
     canChooseBid: isOwner && isOpen,
     canDeleteRequest: isOwner && isOpen && !cancelBlocked,
+    canCancelRequestAsOwner:
+      isOwner && acceptedAgreement && !isOpen && !cancelBlocked && !isCancelled,
 
     canEditRequest,
 
@@ -136,6 +136,7 @@ export function derivePermissions(job, role, uid, { reviewedFlag = false } = {})
     // Anti-cheat
     cancelBlocked,
     cancelBlockedReason,
+    cancellationNeedsReview,
   };
 }
 

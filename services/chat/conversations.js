@@ -118,6 +118,7 @@ export async function fetchConversationsForUser(userId) {
     createdAt: r.created_at,
 
     serviceName: r.service_name || null,
+    jobStatus: r.job_status || null,
 
     // ✅ NYT: modpart
     otherId: r.other_profile_id || null,

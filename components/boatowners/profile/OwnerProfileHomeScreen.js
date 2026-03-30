@@ -33,6 +33,7 @@ function normalizeStatus(raw) {
   if (["completed", "done", "closed", "afsluttet"].includes(s)) return "completed";
   if (["paid", "betalt"].includes(s)) return "paid";
   if (["reviewed", "anmeldt"].includes(s)) return "reviewed";
+  if (["cancelled", "canceled", "annulleret"].includes(s)) return "cancelled";
   return s || "open";
 }
 

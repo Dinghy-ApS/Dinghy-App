@@ -223,6 +223,11 @@ function StatusPill({ status }) {
     pillStyle = styles.pillDefault;          // lav evt. en lilla variant senere
     textStyle = styles.pillDefaultText;
     dotStyle = styles.pillDotDefault;
+  } else if (s === "cancelled" || s === "canceled") {
+    label = "Annulleret";
+    pillStyle = styles.pillCancelled;
+    textStyle = styles.pillCancelledText;
+    dotStyle = styles.pillDotCancelled;
   }
 
   return (
@@ -367,6 +372,7 @@ export default function JobDetailView({
   openChat,
   onOpenBoat,
   onCancelProvider,
+  onCancelOwner,
   onDeleteRequest,
   onPrimaryPress,
   primaryCta,
@@ -382,6 +388,8 @@ export default function JobDetailView({
   flash,
 
   canDeleteIcon,
+  canCancelRequest,
+  cancelActionLabel,
 
   // ✅ NYT (edit)
   canEditIcon,
@@ -860,9 +868,10 @@ export default function JobDetailView({
     );
   };
 
+  const cancelHandler = onCancelOwner || onCancelProvider || null;
   const showTopChat = Boolean(P?.canOpenChat && openChat);
   const showTopStatus = Boolean(P?.canOpenStatus && onOpenStatus);
-  const showTopCancel = Boolean(P?.canCancelAsProvider && onCancelProvider);
+  const showTopCancel = Boolean(canCancelRequest && cancelHandler);
 
   // ✅ NYT: edit-ikon kun når allowed + handler findes
   const showTopEdit = Boolean(canEditIcon && onEditRequest);
@@ -940,7 +949,7 @@ export default function JobDetailView({
 
               {showTopCancel ? (
                 <TouchableOpacity
-                  onPress={onCancelProvider}
+                  onPress={cancelHandler}
                   style={[styles.circleBtn, styles.circleBtnDanger]}
                   activeOpacity={0.9}
                   disabled={saving}
@@ -1346,6 +1355,20 @@ export default function JobDetailView({
             </>
           ) : null}
 
+          {canWithdrawMyBid && onWithdrawMyBid ? (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.sectionActions}>
+                <TouchableOpacity style={styles.dangerBtn} onPress={onWithdrawMyBid} disabled={saving} activeOpacity={0.9}>
+                  <View style={styles.btnRow}>
+                    <Ionicons name="arrow-undo-outline" size={18} color={styles._iconDanger.color} />
+                    <Text style={styles.dangerBtnText}>Træk bud tilbage</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : null}
+
           {/* Bud sektion */}
           {canSeeBids ? (
             <>
@@ -1403,6 +1426,20 @@ export default function JobDetailView({
                 ) : (
                   <View style={styles.bidsList}>{sortedBids.map((b) => renderBidCard(b))}</View>
                 )}
+              </View>
+            </>
+          ) : null}
+
+          {canCancelRequest && cancelHandler ? (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.sectionActions}>
+                <TouchableOpacity style={styles.dangerBtn} onPress={cancelHandler} disabled={saving} activeOpacity={0.9}>
+                  <View style={styles.btnRow}>
+                    <Ionicons name="close-circle-outline" size={18} color={styles._iconDanger.color} />
+                    <Text style={styles.dangerBtnText}>{cancelActionLabel || "Annullér opgave"}</Text>
+                  </View>
+                </TouchableOpacity>
               </View>
             </>
           ) : null}

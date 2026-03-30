@@ -38,6 +38,11 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/notify-owner-job-completed/index.ts"
 
+[functions.notify-owner-bid-withdrawn]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notify-owner-bid-withdrawn/index.ts"
+
 [functions.notify-owner-job-deadline-expired]
 enabled = true
 verify_jwt = false
@@ -87,6 +92,11 @@ entrypoint = "./functions/send-bid-accepted-email/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/send-job-cancelled-email/index.ts"
+
+[functions.notify-request-cancelled]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notify-request-cancelled/index.ts"
 
 [functions.auth-provider-signup]
 enabled = true

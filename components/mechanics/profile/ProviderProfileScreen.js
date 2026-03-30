@@ -307,7 +307,7 @@ export default function ProviderProfileScreen({ navigation }) {
 
     for (const j of jobs || []) {
       const s = String(j.status || "").toLowerCase();
-      const isDone = ["completed", "done", "closed", "reviewed", "paid"].includes(s);
+      const isDone = ["completed", "done", "closed", "reviewed", "paid", "cancelled", "canceled", "annulleret"].includes(s);
 
       if (isDone) {
         done.push(j);

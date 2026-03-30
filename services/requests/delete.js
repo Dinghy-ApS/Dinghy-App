@@ -24,12 +24,23 @@ export async function softDeleteServiceRequest(requestId) {
   // hent eksisterende payload (så vi kan merge)
   const { data: cur, error: curErr } = await supabase
     .from(T.serviceRequests)
-    .select("id,payload,status")
+    .select("id,payload,status,accepted_provider_id,provider_id,accepted_at,started_at")
     .eq("id", requestId)
     .maybeSingle();
 
   throwIfError(curErr, "Kunne ikke hente opgaven");
   if (!cur?.id) throw new Error("Opgaven findes ikke.");
+
+  const requestStatus = String(cur.status || "open").trim().toLowerCase();
+  const assignedProviderId = cur.accepted_provider_id ?? cur.provider_id ?? null;
+  if (
+    requestStatus !== "open" ||
+    assignedProviderId ||
+    cur.accepted_at ||
+    cur.started_at
+  ) {
+    throw new Error("Opgaven er allerede bekræftet og skal annulleres i stedet for at slettes.");
+  }
 
   const prevPayload = cur?.payload && typeof cur.payload === "object" ? cur.payload : {};
   const nextPayload = { ...prevPayload, status: "deleted", deletedAt: now };
