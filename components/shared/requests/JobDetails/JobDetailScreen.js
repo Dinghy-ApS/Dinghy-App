@@ -853,6 +853,7 @@ const onPrimaryPress = useCallback(() => {
       bidId: myBidRow?.id ?? null,
       uid,
       jobTitle: title,
+      transportMode: job?.transport_mode ?? job?.transportMode ?? null,
       deadlineLabel: job?.deadlineLabel ?? null,
       locationLabel,
       ownerDeliversBoat,

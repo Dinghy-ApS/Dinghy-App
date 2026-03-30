@@ -28,7 +28,12 @@ import useNewRequestForm from "./newRequest/useNewRequestForm";
 import { startOfDay, isPastDay } from "./newRequest/useDeadlinePicker";
 import { compressImage, compressVideo } from "../../../services/media/compress";
 import DinghyAlert from "../../../services/DinghyAlert";
-import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../../constants/transportModes";
+import {
+  TRANSPORT_MODES,
+  getTransportModeDisplayLabel,
+  normalizeTransportMode,
+  ownerTransports,
+} from "../../../constants/transportModes";
 
 /* -----------------------------
    Navigation helper
@@ -665,9 +670,9 @@ export default function NewRequestScreen({ navigation, route }) {
               <View style={[styles.summaryPageRow, styles.summaryPageRowBorder]}>
                 <Ionicons name="swap-horizontal-outline" size={15} color={styles._iconPrimary.color} />
                 <Text style={styles.summaryPageValue}>
-                  {ownerTransports(transportMode)
-                    ? `Jeg afleverer (max ${deliveryDistanceValue || "-"} km)`
-                    : "Mekaniker kommer til båden"}
+                  {getTransportModeDisplayLabel(transportMode, {
+                    ownerDeliveryDistanceKm: deliveryDistanceValue,
+                  })}
                 </Text>
               </View>
               <View style={[styles.summaryPageRow, styles.summaryPageRowBorder]}>

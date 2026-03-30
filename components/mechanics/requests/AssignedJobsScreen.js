@@ -11,6 +11,12 @@ import {
 } from "react-native";
 import DinghyAlert from "../../../services/DinghyAlert";
 import { useFocusEffect } from "@react-navigation/native";
+import {
+  getTransportModeBadgeLabel,
+  getTransportModeHint,
+  getTransportModeIcon,
+  normalizeTransportMode,
+} from "../../../constants/transportModes";
 
 import styles from "../../../styles/mechanics/requests/requestsfeed/jobsFeedStyles";
 import JobCard from "./JobCard";
@@ -126,7 +132,11 @@ export default function AssignedJobsScreen({ navigation }) {
         const place = j?.locationParsed?.label
           ? shortLocationLabel(j.locationParsed.label)
           : "";
-        const ownerDeliversBoat = Boolean(j?.owner_delivers_boat ?? j?.ownerDeliversBoat);
+        const transportMode = normalizeTransportMode(
+          j?.transportMode ??
+            j?.transport_mode ??
+            (Boolean(j?.owner_delivers_boat ?? j?.ownerDeliversBoat) ? "dropoff" : "pickup")
+        );
         const ownerDeliveryDistanceKm = Number(j?.owner_delivery_distance_km ?? j?.ownerDeliveryDistanceKm);
 
         const accepted =
@@ -145,16 +155,13 @@ export default function AssignedJobsScreen({ navigation }) {
         const infoRows = [];
         if (place) infoRows.push({ key: "place", icon: "location-outline", label: place });
         if (j.deadlineLabel) infoRows.push({ key: "deadline", icon: "calendar-outline", label: `Deadline: ${j.deadlineLabel}` });
-
-        const transportLabel = ownerDeliversBoat
-          ? "Bådejer afleverer"
-          : "Mekaniker kommer";
-        const transportHint =
-          ownerDeliversBoat && Number.isFinite(ownerDeliveryDistanceKm) && ownerDeliveryDistanceKm > 0
-            ? `Aflevering op til ${Math.round(ownerDeliveryDistanceKm)} km`
-            : ownerDeliversBoat
-            ? "Aflevering efter aftale"
-            : "Arbejde ved bådens lokation";
+        const transportLabel = getTransportModeBadgeLabel(transportMode);
+        const transportHint = getTransportModeHint(transportMode, { ownerDeliveryDistanceKm });
+        infoRows.push({
+          key: "transport",
+          icon: getTransportModeIcon(transportMode),
+          label: transportHint,
+        });
 
         return {
           ...j,
@@ -163,7 +170,7 @@ export default function AssignedJobsScreen({ navigation }) {
           infoRows,
           transportLabel,
           transportHint,
-          transportMode: ownerDeliversBoat ? "owner_delivers" : "mechanic_comes",
+          transportMode,
           desc: j.description || "",
           rootId: rootIdFromServiceType(j.service_type),
         };

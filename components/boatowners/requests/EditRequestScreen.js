@@ -30,7 +30,12 @@ import RequestImage from "../../shared/requests/RequestImage";
 import AppAlert from "../../shared/AppAlert";
 import useAppAlert from "../../../hooks/useAppAlert";
 import DinghyAlert from "../../../services/DinghyAlert";
-import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../../constants/transportModes";
+import {
+  TRANSPORT_MODES,
+  getTransportModeDisplayLabel,
+  normalizeTransportMode,
+  ownerTransports,
+} from "../../../constants/transportModes";
 import styles, { colors } from "../../../styles/boatowners/requests/editRequestStyles";
 
 /* -----------------------------
@@ -914,10 +919,9 @@ export default function EditRequestScreen({ navigation, route }) {
   const boatName = boats.find((b) => String(b.id) === String(boatId))?.name || "—";
   const locLabel = picked?.label ? compactAddressLabel(picked.label) : "—";
   const serviceLabel = selectedServiceNames.join(", ") || "—";
-  const transportLabel =
-    ownerTransports(transportMode)
-      ? `Jeg afleverer båden${deliveryDistanceValue ? ` (${deliveryDistanceValue} km)` : ""}`
-      : "Mekaniker kommer til båden";
+  const transportLabel = getTransportModeDisplayLabel(transportMode, {
+    ownerDeliveryDistanceKm: deliveryDistanceValue,
+  });
   const bottomSummary = requestTitle?.trim() || `${boatName} • ${serviceLabel}`;
 
   return (

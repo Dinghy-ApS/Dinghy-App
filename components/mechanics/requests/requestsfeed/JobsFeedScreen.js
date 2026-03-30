@@ -19,6 +19,12 @@ import MapView, { Circle, Marker } from "react-native-maps";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  getTransportModeBadgeLabel,
+  getTransportModeHint,
+  getTransportModeIcon,
+  normalizeTransportMode,
+} from "../../../../constants/transportModes";
 
 import { supabase } from "../../../../supabase";
 import { useSessionUserId } from "../../../../stores/useSessionStore";
@@ -352,21 +358,23 @@ export default function JobsFeedScreen({ navigation }) {
       .map((j) => {
         const loc = j.locationParsed;
         const place = loc?.label ? shortLocationLabel(loc.label) : "";
-        const ownerDeliversBoat = Boolean(j?.owner_delivers_boat ?? j?.ownerDeliversBoat);
+        const transportMode = normalizeTransportMode(
+          j?.transportMode ??
+            j?.transport_mode ??
+            (Boolean(j?.owner_delivers_boat ?? j?.ownerDeliversBoat) ? "dropoff" : "pickup")
+        );
         const ownerDeliveryDistanceKm = Number(j?.owner_delivery_distance_km ?? j?.ownerDeliveryDistanceKm);
 
         const infoRows = [];
         if (place) infoRows.push({ key: "place", icon: "location-outline", label: place });
         if (j.deadlineLabel) infoRows.push({ key: "deadline", icon: "calendar-outline", label: j.deadlineLabel });
-        const transportLabel = ownerDeliversBoat
-          ? "Bådejer afleverer"
-          : "Mekaniker kommer";
-        const transportHint =
-          ownerDeliversBoat && Number.isFinite(ownerDeliveryDistanceKm) && ownerDeliveryDistanceKm > 0
-            ? `Aflevering op til ${Math.round(ownerDeliveryDistanceKm)} km`
-            : ownerDeliversBoat
-            ? "Aflevering efter aftale"
-            : "Arbejde ved bådens lokation";
+        const transportLabel = getTransportModeBadgeLabel(transportMode);
+        const transportHint = getTransportModeHint(transportMode, { ownerDeliveryDistanceKm });
+        infoRows.push({
+          key: "transport",
+          icon: getTransportModeIcon(transportMode),
+          label: transportHint,
+        });
 
         const accepted = moneyOrNull(j.accepted_price);
         const priceLabel = accepted !== null ? DKK(accepted) : null;
@@ -382,7 +390,7 @@ export default function JobsFeedScreen({ navigation }) {
           infoRows,
           transportLabel,
           transportHint,
-          transportMode: ownerDeliversBoat ? "owner_delivers" : "mechanic_comes",
+          transportMode,
           desc: j.description || "",
           rootId: rootIdFromServiceType(serviceKey ?? j.service_type),
         };

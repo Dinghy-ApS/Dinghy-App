@@ -20,6 +20,7 @@ import FlowStatusCard from "../../FlowStatusCard";
 import BidCommentThread from "../../BidCommentThread";
 import styles from "../../../../styles/shared/requests/jobDetailStyles";
 import ScreenLoader from "../../ScreenLoader";
+import { getTransportModeDisplayLabel, getTransportModeIcon } from "../../../../constants/transportModes";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -1120,14 +1121,15 @@ export default function JobDetailView({
 
                 <View style={styles.transportInlineRow}>
                   <Ionicons
-                    name={ownerDeliversBoat ? "car-outline" : "home-outline"}
+                    name={getTransportModeIcon(transportMode ?? (ownerDeliversBoat ? "dropoff" : "pickup"))}
                     size={14}
                     color={styles._iconMuted?.color || "#8A9BAD"}
                   />
                   <Text style={styles.transportInlineText}>
-                    {ownerDeliversBoat
-                      ? `Bådejer afleverer${Number.isFinite(Number(ownerDeliveryDistanceKm)) ? ` · max ${Math.round(ownerDeliveryDistanceKm)} km` : ""}`
-                      : "Mekaniker kommer til båden"}
+                    {getTransportModeDisplayLabel(
+                      transportMode ?? (ownerDeliversBoat ? "dropoff" : "pickup"),
+                      { ownerDeliveryDistanceKm }
+                    )}
                   </Text>
                 </View>
 

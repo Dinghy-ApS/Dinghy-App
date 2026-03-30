@@ -203,6 +203,7 @@ export default StyleSheet.create({
     position: "absolute",
     top: 10,
     left: 10,
+    maxWidth: "88%",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -217,7 +218,7 @@ export default StyleSheet.create({
     backgroundColor: "#EEF6FF",
     borderColor: "#D7E9FF",
   },
-  tileBadgeText: { fontWeight: "900", color: COLORS.primary, fontSize: 12 },
+  tileBadgeText: { fontWeight: "900", color: COLORS.primary, fontSize: 12, flexShrink: 1, lineHeight: 15 },
   tileBadgeTextOwnerDelivers: { color: COLORS.primary },
 
   tileTitle: {

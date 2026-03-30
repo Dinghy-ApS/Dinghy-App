@@ -3,6 +3,11 @@ import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import RequestImage from "../../shared/requests/RequestImage";
+import {
+  getTransportModeIcon,
+  normalizeTransportMode,
+  ownerTransports,
+} from "../../../constants/transportModes";
 
 export default function JobCard({ job, onPress, styles, variant = "tile" }) {
   if (!job) return null;
@@ -12,8 +17,9 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
   const infoRows = Array.isArray(job?.infoRows) ? job.infoRows.filter(Boolean) : [];
   const fallbackMeta = String(job?.meta || "").trim();
   const transportLabel = String(job?.transportLabel || "").trim();
-  const transportMode = String(job?.transportMode || "").trim();
-  const transportIcon = transportMode === "owner_delivers" ? "car-outline" : "home-outline";
+  const transportMode = normalizeTransportMode(job?.transportMode ?? job?.transport_mode);
+  const transportIcon = getTransportModeIcon(transportMode);
+  const ownerHandlesTransport = ownerTransports(transportMode);
 
   const imgValue = job?.image_url ?? job?.imageUrl ?? null;
 
@@ -29,13 +35,13 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
           />
 
           {!!transportLabel && (
-            <View style={[styles.tileBadge, transportMode === "owner_delivers" && styles.tileBadgeOwnerDelivers]}>
+            <View style={[styles.tileBadge, ownerHandlesTransport && styles.tileBadgeOwnerDelivers]}>
               <Ionicons
                 name={transportIcon}
                 size={13}
                 color={styles._iconPrimary?.color || "#0A84FF"}
               />
-              <Text style={[styles.tileBadgeText, transportMode === "owner_delivers" && styles.tileBadgeTextOwnerDelivers]} numberOfLines={1}>
+              <Text style={[styles.tileBadgeText, ownerHandlesTransport && styles.tileBadgeTextOwnerDelivers]} numberOfLines={2}>
                 {transportLabel}
               </Text>
             </View>
@@ -55,7 +61,7 @@ export default function JobCard({ job, onPress, styles, variant = "tile" }) {
                   size={13}
                   color={styles._iconMeta?.color || "#6B7280"}
                 />
-                <Text style={styles.tileMeta} numberOfLines={1}>
+                <Text style={styles.tileMeta} numberOfLines={row?.key === "transport" ? 2 : 1}>
                   {String(row?.label || "")}
                 </Text>
               </View>

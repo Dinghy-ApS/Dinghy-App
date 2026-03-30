@@ -2,6 +2,7 @@
 import { Linking, Platform } from "react-native";
 import { supabase } from "../../supabase";
 import { toFiniteOrNull, moneyOrNull } from "./helpers";
+import { normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
 export { resolveRequestImageUri } from "./resolveRequestImageUri";
 
 /** ---------- format helpers ---------- */
@@ -427,7 +428,14 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
     pickDefined(sr, ["owner_delivers_boat", "ownerDeliversBoat"]) !== undefined
       ? pickDefined(sr, ["owner_delivers_boat", "ownerDeliversBoat"])
       : pickDefined(payload, ["owner_delivers_boat", "ownerDeliversBoat"]);
-  const owner_delivers_boat = toBool(ownerDeliversBoatRaw);
+  const transportModeRaw =
+    pickDefined(sr, ["transport_mode", "transportMode"]) !== undefined
+      ? pickDefined(sr, ["transport_mode", "transportMode"])
+      : pickDefined(payload, ["transport_mode", "transportMode"]);
+  const transport_mode = normalizeTransportMode(
+    transportModeRaw ?? (toBool(ownerDeliversBoatRaw) ? "dropoff" : "pickup")
+  );
+  const owner_delivers_boat = ownerTransports(transport_mode);
 
   const ownerDeliveryDistanceRaw =
     pickDefined(sr, ["owner_delivery_distance_km", "ownerDeliveryDistanceKm"]) !== undefined
@@ -474,6 +482,7 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
 
     budget,
     accepted_price,
+    transport_mode,
     owner_delivers_boat,
     owner_delivery_distance_km,
     flow_step: flowStep,
@@ -484,6 +493,7 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
 
     acceptedProviderId,
     acceptedBidId,
+    transportMode: transport_mode,
     ownerDeliversBoat: owner_delivers_boat,
     ownerDeliveryDistanceKm: owner_delivery_distance_km,
     flowStep,

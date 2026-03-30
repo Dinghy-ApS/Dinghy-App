@@ -25,6 +25,8 @@ type ReqBody = {
   messages?: Array<{ role?: string; content?: unknown }>;
 };
 
+type UserRole = "owner" | "provider";
+
 function json(data: unknown, status = 200, extraHeaders: HeadersInit = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -72,10 +74,15 @@ function isUuidLike(s: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
 }
 
+function normalizeUserRole(value: unknown): UserRole {
+  const s = String(value || "").trim().toLowerCase();
+  return s === "provider" ? "provider" : "owner";
+}
+
 // ──────────────────────────────────────────────
 // Tool definitions for OpenAI function calling
 // ──────────────────────────────────────────────
-const TOOLS = [
+const OWNER_TOOLS = [
   {
     type: "function",
     function: {
@@ -157,6 +164,127 @@ const TOOLS = [
     },
   },
 ];
+
+const PROVIDER_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "get_provider_jobs",
+      description:
+        "Hent mekanikerens egne opgaver. Returnerer opgavenavn, status, pris, lokation, transportform og relevante tidspunkter.",
+      parameters: {
+        type: "object",
+        properties: {
+          status: {
+            type: "string",
+            description:
+              "Filtrer på status. Typiske værdier: assigned, in_progress, completed, paid, reviewed.",
+          },
+          limit: {
+            type: "number",
+            description: "Maksimalt antal resultater (standard 10, maks 30).",
+          },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_provider_reviews",
+      description:
+        "Hent mekanikerens seneste anmeldelser fra bådejere med rating, kommentar og dato.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: {
+            type: "number",
+            description: "Maksimalt antal anmeldelser (standard 10, maks 20).",
+          },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_provider_payouts",
+      description:
+        "Hent mekanikerens udbetalinger med status, dato og beløb.",
+      parameters: {
+        type: "object",
+        properties: {
+          status: {
+            type: "string",
+            description:
+              "Filtrer på status. Typiske værdier: succeeded, pending, failed.",
+          },
+          limit: {
+            type: "number",
+            description: "Maksimalt antal udbetalinger (standard 10, maks 30).",
+          },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_provider_profile",
+      description:
+        "Hent mekanikerens profiloplysninger, firmanavn, base-adresse, Stripe-status og ratingsummering.",
+      parameters: { type: "object", properties: {}, required: [] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_profile",
+      description: "Hent brugerens profiloplysninger (navn, e-mail, telefon, rolle).",
+      parameters: { type: "object", properties: {}, required: [] },
+    },
+  },
+];
+
+function getToolsForRole(role: UserRole) {
+  return role === "provider" ? PROVIDER_TOOLS : OWNER_TOOLS;
+}
+
+function buildSystemPrompt(role: UserRole): ChatMessage {
+  if (role === "provider") {
+    return {
+      role: "system",
+      content: [
+        "Du er Dinghy-assistenten — en hjælpsom AI-assistent i Dinghy-appen til mekanikere.",
+        "Svar altid på dansk og vær kortfattet og præcis.",
+        "Du har adgang til mekanikerens egne data via tools (get_provider_jobs, get_provider_reviews, get_provider_payouts, get_provider_profile, get_profile).",
+        "Brug ALTID de relevante tools, når brugeren spørger om egne opgaver, kalender, anmeldelser, udbetalinger eller profil.",
+        "Ved spørgsmål om kalender skal du bruge get_provider_jobs og fokusere på confirmed_time, proposed_time, deadline_at og status.",
+        "Ved spørgsmål om anmeldelser skal du bruge get_provider_reviews.",
+        "Ved spørgsmål om udbetalinger skal du bruge get_provider_payouts.",
+        "Hvis noget ikke kan besvares med brugerens data, sig det ærligt.",
+        "Formater svar pænt med linjeskift der hvor det giver mening. Undgå markdown headers.",
+      ].join("\n"),
+    };
+  }
+
+  return {
+    role: "system",
+    content: [
+      "Du er Dinghy-assistenten — en hjælpsom AI-assistent i Dinghy-appen til bådejere.",
+      "Svar altid på dansk og vær kortfattet og præcis.",
+      "Du har adgang til brugerens egne data via tools (get_boats, get_service_requests, get_bids, get_service_book, get_profile).",
+      "Brug ALTID de relevante tools, når brugeren spørger om sin egen data (både, opgaver, bud, servicehistorik osv.).",
+      "Kald kun tools du faktisk har brug for — kombiner gerne flere tools i én respons.",
+      "Hvis noget ikke kan besvares med brugerens data, sig det ærligt.",
+      "Hvis brugeren spørger om priser generelt, giv realistiske intervaller og forklar hvad prisen afhænger af.",
+      "Formater svar pænt med linjeskift der hvor det giver mening. Undgå markdown headers.",
+    ].join("\n"),
+  };
+}
 
 // ──────────────────────────────────────────────
 // Tool execution — fetches real data from DB
@@ -273,6 +401,145 @@ async function executeTool(
         return data ?? {};
       }
 
+      case "get_provider_jobs": {
+        const limit = Math.min(Number(args.limit ?? 10), 30);
+        let q = db
+          .from("service_requests")
+          .select(
+            "id,service_name,service_type,status,description,location,accepted_price,budget,deadline_type,deadline_at,accepted_at,started_at,completed_at,created_at,updated_at,flow_step,proposed_time,confirmed_time,transport_mode,owner_delivery_distance_km,provider_id,accepted_provider_id"
+          )
+          .or(`provider_id.eq.${userId},accepted_provider_id.eq.${userId}`)
+          .order("updated_at", { ascending: false })
+          .limit(limit);
+
+        if (args.status) q = q.eq("status", String(args.status));
+
+        const { data, error } = await q;
+        if (error) {
+          console.log("[chat:tool:get_provider_jobs] error:", error.message);
+          return { error: error.message };
+        }
+        return data ?? [];
+      }
+
+      case "get_provider_reviews": {
+        const limit = Math.min(Number(args.limit ?? 10), 20);
+        const { data, error } = await db
+          .from("reviews")
+          .select("id,service_request_id,rating,comment,created_at")
+          .eq("provider_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+
+        if (error) {
+          console.log("[chat:tool:get_provider_reviews] error:", error.message);
+          return { error: error.message };
+        }
+
+        const reviews = data ?? [];
+        const requestIds = reviews
+          .map((r: { service_request_id?: string | null }) => String(r?.service_request_id || ""))
+          .filter(Boolean);
+
+        let requestTitleById = new Map<string, string>();
+        if (requestIds.length > 0) {
+          const { data: reqData, error: reqError } = await db
+            .from("service_requests")
+            .select("id,title,service_name,service_type")
+            .in("id", requestIds);
+
+          if (reqError) {
+            console.log("[chat:tool:get_provider_reviews] service request lookup error:", reqError.message);
+          } else {
+            requestTitleById = new Map(
+              (reqData ?? []).map((row: { id: string; title?: string | null; service_name?: string | null; service_type?: string | null }) => [
+                String(row.id),
+                String(row.title ?? row.service_name ?? row.service_type ?? "").trim(),
+              ])
+            );
+          }
+        }
+
+        return reviews.map((review: { service_request_id?: string | null }) => ({
+          ...review,
+          service_title: requestTitleById.get(String(review?.service_request_id || "")) || null,
+        }));
+      }
+
+      case "get_provider_payouts": {
+        const limit = Math.min(Number(args.limit ?? 10), 30);
+        let q = db
+          .from("payments")
+          .select("id,service_request_id,amount,fee_amount,net_amount,currency,status,created_at,updated_at,provider,external_id,payee_id")
+          .eq("payee_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+
+        if (args.status) q = q.eq("status", String(args.status));
+
+        const { data, error } = await q;
+        if (error) {
+          console.log("[chat:tool:get_provider_payouts] error:", error.message);
+          return { error: error.message };
+        }
+
+        return (data ?? []).map((payment: Record<string, unknown>) => {
+          const amount = Number(payment?.amount);
+          const fee = Number(payment?.fee_amount);
+          const net = Number(payment?.net_amount);
+
+          return {
+            ...payment,
+            amount_dkk: Number.isFinite(amount) ? amount / 100 : null,
+            fee_dkk: Number.isFinite(fee) ? fee / 100 : null,
+            net_amount_dkk:
+              Number.isFinite(net)
+                ? net / 100
+                : Number.isFinite(amount)
+                  ? Math.max(0, (amount - (Number.isFinite(fee) ? fee : 0)) / 100)
+                  : null,
+          };
+        });
+      }
+
+      case "get_provider_profile": {
+        const [{ data: profile, error: profileError }, { data: provider, error: providerError }] =
+          await Promise.all([
+            db
+              .from("profiles")
+              .select("id,full_name,email,phone,role,created_at")
+              .eq("id", userId)
+              .maybeSingle(),
+            db
+              .from("providers")
+              .select("profile_id,company_name,base_address,willing_to_travel_km,charges_enabled,active,rating,rating_sum,rating_count,review_count")
+              .eq("profile_id", userId)
+              .maybeSingle(),
+          ]);
+
+        if (profileError) {
+          console.log("[chat:tool:get_provider_profile] profile error:", profileError.message);
+          return { error: profileError.message };
+        }
+        if (providerError) {
+          console.log("[chat:tool:get_provider_profile] provider error:", providerError.message);
+          return { error: providerError.message };
+        }
+
+        return {
+          ...(profile ?? {}),
+          provider_profile_id: provider?.profile_id ?? null,
+          company_name: provider?.company_name ?? null,
+          base_address: provider?.base_address ?? null,
+          willing_to_travel_km: provider?.willing_to_travel_km ?? null,
+          charges_enabled: provider?.charges_enabled ?? false,
+          active: provider?.active ?? false,
+          rating: provider?.rating ?? null,
+          rating_sum: provider?.rating_sum ?? null,
+          rating_count: provider?.rating_count ?? provider?.review_count ?? 0,
+        };
+      }
+
       default:
         return { error: `Ukendt tool: ${toolName}` };
     }
@@ -291,6 +558,7 @@ async function runAgentLoop(
   initialMessages: ChatMessage[],
   db: ReturnType<typeof createClient>,
   userId: string,
+  tools: unknown[],
   maxIterations = 5
 ): Promise<{ ok: true; reply: ChatMessage } | { ok: false; status: number; raw: string }> {
   const messages: ChatMessage[] = [...initialMessages];
@@ -306,7 +574,7 @@ async function runAgentLoop(
         model: "gpt-4o-mini",
         temperature: 0.2,
         messages,
-        tools: TOOLS,
+        tools,
         tool_choice: "auto",
       }),
     });
@@ -400,6 +668,19 @@ serve(async (req) => {
         })
       : supabase; // fallback to user-scoped if key unavailable
 
+    const { data: profileRow, error: profileErr } = await adminClient
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (profileErr) {
+      console.log("[chat] profile role lookup error:", profileErr.message);
+    }
+
+    const userRole = normalizeUserRole(profileRow?.role ?? userData.user.user_metadata?.role);
+    const tools = getToolsForRole(userRole);
+
     const body = (await req.json().catch(() => ({}))) as ReqBody;
     const text = pickTextFromBody(body);
     const threadIdInput = body?.threadId ? String(body.threadId) : null;
@@ -478,22 +759,10 @@ serve(async (req) => {
       .filter((m: ChatMessage) => m.role === "user" || m.role === "assistant");
 
     // System prompt
-    const system: ChatMessage = {
-      role: "system",
-      content: [
-        "Du er Dinghy-assistenten — en hjælpsom AI-assistent i Dinghy-appen til bådejere.",
-        "Svar altid på dansk og vær kortfattet og præcis.",
-        "Du har adgang til brugerens egne data via tools (get_boats, get_service_requests, get_bids, get_service_book, get_profile).",
-        "Brug ALTID de relevante tools, når brugeren spørger om sin egen data (både, opgaver, bud, servicehistorik osv.).",
-        "Kald kun tools du faktisk har brug for — kombiner gerne flere tools i én respons.",
-        "Hvis noget ikke kan besvares med brugerens data, sig det ærligt.",
-        "Hvis brugeren spørger om priser generelt, giv realistiske intervaller og forklar hvad prisen afhænger af.",
-        "Formater svar pænt med linjeskift der hvor det giver mening. Undgå markdown headers.",
-      ].join("\n"),
-    };
+    const system = buildSystemPrompt(userRole);
 
     // Run the agentic loop (uses adminClient for tool queries to avoid RLS issues)
-    const result = await runAgentLoop(OPENAI_API_KEY, [system, ...history], adminClient, userId);
+    const result = await runAgentLoop(OPENAI_API_KEY, [system, ...history], adminClient, userId, tools);
 
     if (!result.ok) {
       await supabase.from("chat_request_logs").insert({

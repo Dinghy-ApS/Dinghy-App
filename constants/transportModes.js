@@ -16,6 +16,20 @@ export const TRANSPORT_MODE_LABELS = {
   sailing: 'Jeg sejler båden derhen',
 };
 
+export const TRANSPORT_MODE_BADGE_LABELS = {
+  pickup:  'Mekaniker henter båden',
+  onsite:  'Mekaniker kommer til båden',
+  dropoff: 'Bådejer afleverer båden',
+  sailing: 'Bådejer sejler båden',
+};
+
+export const TRANSPORT_MODE_PUBLIC_LABELS = {
+  pickup:  'Mekanikeren henter båden',
+  onsite:  'Mekanikeren kommer til båden',
+  dropoff: 'Bådejeren afleverer båden hos mekanikeren',
+  sailing: 'Bådejeren sejler båden til mekanikeren',
+};
+
 export const TRANSPORT_MODE_DESCRIPTIONS = {
   pickup:  'Mekanikeren kører ud og henter din båd',
   onsite:  'Mekanikeren møder op og arbejder på din bådplads',
@@ -46,4 +60,42 @@ export function normalizeTransportMode(v) {
   if (s === 'owner_delivers') return 'dropoff';
   if (s === 'mechanic_comes') return 'pickup';
   return 'pickup';
+}
+
+function formatDistanceSuffix(mode, ownerDeliveryDistanceKm) {
+  const km = Number(ownerDeliveryDistanceKm);
+  if (!ownerTransports(mode) || !Number.isFinite(km) || km <= 0) return '';
+  return ` · max ${Math.round(km)} km`;
+}
+
+export function getTransportModeBadgeLabel(value) {
+  const mode = normalizeTransportMode(value);
+  return TRANSPORT_MODE_BADGE_LABELS[mode] ?? TRANSPORT_MODE_BADGE_LABELS.pickup;
+}
+
+export function getTransportModeDisplayLabel(value, { ownerDeliveryDistanceKm = null } = {}) {
+  const mode = normalizeTransportMode(value);
+  const base = TRANSPORT_MODE_PUBLIC_LABELS[mode] ?? TRANSPORT_MODE_PUBLIC_LABELS.pickup;
+  return `${base}${formatDistanceSuffix(mode, ownerDeliveryDistanceKm)}`;
+}
+
+export function getTransportModeHint(value, { ownerDeliveryDistanceKm = null } = {}) {
+  const mode = normalizeTransportMode(value);
+  const base =
+    mode === 'pickup'
+      ? 'Mekanikeren henter båden ved dens lokation.'
+      : mode === 'onsite'
+        ? 'Mekanikeren udfører arbejdet ved bådens lokation.'
+        : mode === 'dropoff'
+          ? 'Bådejeren afleverer båden hos mekanikeren.'
+          : 'Bådejeren sejler båden til mekanikeren.';
+
+  const km = Number(ownerDeliveryDistanceKm);
+  if (!ownerTransports(mode) || !Number.isFinite(km) || km <= 0) return base;
+  return `${base} Maks ${Math.round(km)} km.`;
+}
+
+export function getTransportModeIcon(value) {
+  const mode = normalizeTransportMode(value);
+  return TRANSPORT_MODE_ICONS[mode] ?? TRANSPORT_MODE_ICONS.pickup;
 }

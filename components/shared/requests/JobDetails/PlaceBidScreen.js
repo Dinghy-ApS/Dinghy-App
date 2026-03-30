@@ -20,6 +20,7 @@ import { placeBid, updateBid } from "../../../../services/requestsService";
 import DinghyAlert from "../../../../services/DinghyAlert";
 import { supabase } from "../../../../supabase";
 import { searchAddressSuggestions } from "../../../../services/maps/addressAutocomplete";
+import { normalizeTransportMode } from "../../../../constants/transportModes";
 
 /* ─── helpers ─── */
 const DKK = (n) =>
@@ -249,6 +250,7 @@ export default function PlaceBidScreen() {
     bidId,
     uid,
     jobTitle,
+    transportMode,
     locationLabel,
     ownerDeliversBoat,
     ownerDeliveryDistanceKm,
@@ -268,6 +270,8 @@ export default function PlaceBidScreen() {
   } = route.params ?? {};
 
   const isUpdate = !!bidId;
+  const normalizedTransportMode = normalizeTransportMode(transportMode);
+  const requiresHoist = normalizedTransportMode === "sailing";
 
   /* ─── Stripe gate ─── */
   const [chargesEnabled, setChargesEnabled] = useState(null); // null = loading
@@ -574,6 +578,20 @@ export default function PlaceBidScreen() {
               ? "Sæt en tydelig pris og vælg, hvor bådejeren kan aflevere båden."
               : "Sæt en tydelig pris og skriv gerne en kort besked til bådejeren."}
           </Text>
+
+          {requiresHoist ? (
+            <View style={ss.heroWarning}>
+              <View style={ss.heroWarningIconWrap}>
+                <Ionicons name="warning-outline" size={16} color="#C2410C" />
+              </View>
+              <View style={ss.heroWarningTextWrap}>
+                <Text style={ss.heroWarningTitle}>Kræver ophejsning</Text>
+                <Text style={ss.heroWarningText}>
+                  Bådejeren sejler båden til mekanikeren. Indregn ophejsning og håndtering i dit bud, hvis det er nødvendigt.
+                </Text>
+              </View>
+            </View>
+          ) : null}
 
           {ownerDeliversBoat && Number.isFinite(Number(ownerDeliveryDistanceKm)) ? (
             <View style={ss.heroNotice}>
@@ -947,6 +965,43 @@ const ss = StyleSheet.create({
   heroNoticeText: {
     flex: 1,
     color: "#0F3F75",
+    fontWeight: "700",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  heroWarning: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    backgroundColor: "#FFF7ED",
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  heroWarningIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#FFEDD5",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  heroWarningTextWrap: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  heroWarningTitle: {
+    color: "#9A3412",
+    fontWeight: "900",
+    fontSize: 13,
+  },
+  heroWarningText: {
+    color: "#7C2D12",
     fontWeight: "700",
     fontSize: 13,
     lineHeight: 18,
