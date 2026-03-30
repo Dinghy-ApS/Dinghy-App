@@ -203,7 +203,7 @@ export default function NewPasswordScreen({ navigation }) {
 
       await supabase.auth.signOut();
 
-      setMsg({ type: "success", text: "Adgangskode opdateret ✅ Du kan nu logge ind." });
+      setMsg({ type: "success", text: "Adgangskode opdateret. Du kan nu logge ind." });
       navigation.navigate("LoginScreen");
     } catch (e) {
       setMsg({ type: "error", text: e?.message || "Noget gik galt. Prøv igen." });

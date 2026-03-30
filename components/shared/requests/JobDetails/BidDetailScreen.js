@@ -551,7 +551,7 @@ export default function BidDetailScreen() {
             jobId,
             viewAs: "owner",
             focus: "bids",
-            flash: '✅ Bud accepteret! Opgaven er rykket til fanen "I gang".',
+            flash: 'Bud accepteret. Opgaven er rykket til fanen "I gang".',
           });
         } catch (e) {
           DinghyAlert.show("Fejl", e?.message || "Kunne ikke acceptere buddet.", { type: "danger" });
@@ -583,7 +583,7 @@ export default function BidDetailScreen() {
             jobId,
             viewAs: "owner",
             focus: "bids",
-            flash: "✅ Bud afvist.",
+            flash: "Bud afvist.",
           });
         } catch (e) {
           DinghyAlert.show("Fejl", e?.message || "Kunne ikke afvise buddet.", { type: "danger" });

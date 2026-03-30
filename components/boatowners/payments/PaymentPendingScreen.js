@@ -8,7 +8,7 @@ import DinghyAlert from "../../../services/DinghyAlert";
 
 function humanPaymentStatus(s) {
   const map = {
-    succeeded: "Betaling bekræftet ✅",
+    succeeded: "Betaling bekræftet",
     processing: "Behandles af Stripe…",
     requires_action: "Kræver handling…",
     requires_confirmation: "Bekræfter…",
@@ -184,7 +184,7 @@ export default function PaymentPendingScreen() {
 
         <View style={styles.pill}>
           <Text style={styles.pillText}>
-            {isPaid ? "Betaling bekræftet ✅" : humanPaymentStatus(paymentStatus)}
+            {isPaid ? "Betaling bekræftet" : humanPaymentStatus(paymentStatus)}
           </Text>
         </View>
 
