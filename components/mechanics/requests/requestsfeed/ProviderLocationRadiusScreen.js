@@ -18,6 +18,7 @@ import { geohashForLocation } from "geofire-common";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { useSessionUserId } from "../../../../stores/useSessionStore";
 import styles, { sliderColors } from "../../../../styles/mechanics/requests/requestsfeed/providerLocationRadiusStyles";
@@ -26,6 +27,14 @@ import { searchAddressSuggestions } from "../../../../services/maps/addressAutoc
 
 const ADDRESS_SUGGEST_MIN_QUERY = 3;
 const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
+
+function useOptionalBottomTabBarHeight() {
+  try {
+    return useBottomTabBarHeight();
+  } catch {
+    return 0;
+  }
+}
 
 function toFiniteOrNull(v) {
   if (v == null) return null;
@@ -36,7 +45,8 @@ function toFiniteOrNull(v) {
 
 export default function ProviderLocationRadiusScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
-  const tabBarHeight = useBottomTabBarHeight();
+  const tabBarHeight = useOptionalBottomTabBarHeight();
+  const queryClient = useQueryClient();
   const uid = useSessionUserId();
   const [km, setKm] = useState(30);
   const [address, setAddress] = useState("");
@@ -47,8 +57,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
   const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
   const [addressSuggestError, setAddressSuggestError] = useState("");
   const [bottomBarH, setBottomBarH] = useState(0);
-  const bottomOffset = tabBarHeight || 0;
-  const bottomInnerPad = bottomOffset > 0 ? 12 : (insets.bottom || 0) + 12;
+  const fromProfile = !!route?.params?.fromProfile;
   const suppressAddressSuggestRef = useRef(false);
   const addressSuggestReqRef = useRef(0);
   const addressInputRef = useRef(null);
@@ -310,6 +319,13 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
         active: true,
       });
 
+      const latest = await getProviderProfile(uid).catch(() => null);
+      if (latest) {
+        queryClient.setQueryData(["providerProfile", uid], latest);
+      } else {
+        queryClient.invalidateQueries({ queryKey: ["providerProfile", uid] });
+      }
+
       navigation.goBack();
     } catch (e) {
       console.error("ProviderLocationRadius onSave error:", e);
@@ -318,7 +334,7 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
       setSaving(false);
       setGeocoding(false);
     }
-  }, [uid, km, address, picked, navigation, openMap, resolveAddress, applyAddressSuggestion]);
+  }, [uid, km, address, picked, navigation, openMap, resolveAddress, applyAddressSuggestion, queryClient]);
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -327,9 +343,15 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomBarH + (tabBarHeight || 0) + 18 }]}
       >
         <View style={styles.header}>
-          <Text style={styles.stepLabel}>Sted</Text>
-          <Text style={styles.headerTitle}>Hvor kan du udføre opgaver?</Text>
-          <Text style={styles.subheader}>Jeg er villig til at rejse op til {kmLabel}</Text>
+          <Text style={styles.stepLabel}>{fromProfile ? "Standardadresse" : "Sted"}</Text>
+          <Text style={styles.headerTitle}>
+            {fromProfile ? "Opdater din standardadresse" : "Hvor kan du udføre opgaver?"}
+          </Text>
+          <Text style={styles.subheader}>
+            {fromProfile
+              ? `Denne adresse bruges som udgangspunkt for afstandsfiltrering og opgavematch.`
+              : `Jeg er villig til at rejse op til ${kmLabel}`}
+          </Text>
         </View>
 
         <View style={styles.card}>
@@ -363,9 +385,11 @@ export default function ProviderLocationRadiusScreen({ navigation, route }) {
               value={address}
               onChangeText={onChangeAddress}
               autoCapitalize="none"
+              autoCorrect={false}
               style={styles.input}
               returnKeyType="done"
               editable={!saving}
+              placeholder="Fx Skovshoved Havn, 2920 Charlottenlund"
               placeholderTextColor="#9CA3AF"
               onSubmitEditing={Keyboard.dismiss}
             />

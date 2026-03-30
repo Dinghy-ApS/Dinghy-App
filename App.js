@@ -308,6 +308,13 @@ function App() {
                       }
                     />
                     <Stack.Screen
+                      name="OwnerDefaultLocationEdit"
+                      options={{ title: "" }}
+                      getComponent={() =>
+                        require("./components/boatowners/onboarding/OwnerNeedsOnboardingScreen").default
+                      }
+                    />
+                    <Stack.Screen
                       name="OwnerHistory"
                       options={{ title: "" }}
                       getComponent={() =>
@@ -585,6 +592,14 @@ function App() {
                       options={{ title: "" }}
                       getComponent={() =>
                         require("./components/mechanics/profile/ProviderPersonalDetailsScreen").default
+                      }
+                    />
+                    <Stack.Screen
+                      name="ProviderLocationRadiusEdit"
+                      options={{ title: "" }}
+                      getComponent={() =>
+                        require("./components/mechanics/requests/requestsfeed/ProviderLocationRadiusScreen")
+                          .default
                       }
                     />
 

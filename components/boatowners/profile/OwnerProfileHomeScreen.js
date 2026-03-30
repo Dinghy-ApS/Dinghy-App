@@ -14,6 +14,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 
 import { supabase } from "../../../supabase";
@@ -109,27 +110,39 @@ export default function OwnerProfileHomeScreen({ navigation }) {
   const uid = user?.id || null;
   const [photoURL, setPhotoURL] = useState(null);
 
+  const hydrateCurrentUser = React.useCallback(async (aliveCheck = () => true) => {
+    try {
+      const { data, error } = await supabase.auth.getUser();
+      if (error) throw error;
+      const u = data?.user || null;
+      if (!aliveCheck()) return;
+      setUser(u);
+      const resolved = await resolveAvatarFromUser(u);
+      if (!aliveCheck()) return;
+      setPhotoURL(resolved);
+    } catch {
+      if (!aliveCheck()) return;
+      setUser(null);
+      setPhotoURL(null);
+    }
+  }, []);
+
   // User og avatar — beholdes som state da user_metadata bruges til avatar-logik
   useEffect(() => {
     let alive = true;
-    (async () => {
-      try {
-        const { data, error } = await supabase.auth.getUser();
-        if (error) throw error;
-        const u = data?.user || null;
-        if (!alive) return;
-        setUser(u);
-        const resolved = await resolveAvatarFromUser(u);
-        if (!alive) return;
-        setPhotoURL(resolved);
-      } catch {
-        if (!alive) return;
-        setUser(null);
-        setPhotoURL(null);
-      }
-    })();
+    hydrateCurrentUser(() => alive);
     return () => { alive = false; };
-  }, []);
+  }, [hydrateCurrentUser]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      let alive = true;
+      hydrateCurrentUser(() => alive);
+      return () => {
+        alive = false;
+      };
+    }, [hydrateCurrentUser])
+  );
 
   // Requests — delt cache med OwnerJobsScreen (ingen ekstra DB-kald ved navigation)
   const { data: requests = [], isPending: isPendingRequests } = useQuery({

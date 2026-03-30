@@ -16,6 +16,7 @@ import Slider from "@react-native-community/slider";
 import * as Location from "expo-location";
 import { geohashForLocation } from "geofire-common";
 import { Feather, Ionicons } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "../../../supabase";
 import styles, { sliderColors } from "../../../styles/mechanics/requests/startTakingJobsStyles";
@@ -37,6 +38,7 @@ function toFiniteOrNull(v) {
 }
 
 export default function StartTakingJobs({ navigation, route }) {
+  const queryClient = useQueryClient();
   const [uid, setUid] = useState(null);
   const [showIntro, setShowIntro] = useState(true);
 
@@ -327,6 +329,13 @@ export default function StartTakingJobs({ navigation, route }) {
       await saveProviderProfile(uid, payload);
       await setUserRole(uid, "provider");
 
+      const latest = await getProviderProfile(uid).catch(() => null);
+      if (latest) {
+        queryClient.setQueryData(["providerProfile", uid], latest);
+      } else {
+        queryClient.invalidateQueries({ queryKey: ["providerProfile", uid] });
+      }
+
       navigation.getParent()?.getParent()?.navigate("ChooseWork");
     } catch (e) {
       console.error("StartTakingJobs onNext error:", e);
@@ -335,7 +344,7 @@ export default function StartTakingJobs({ navigation, route }) {
       setSaving(false);
       setGeocoding(false);
     }
-  }, [validate, uid, km, address, picked, navigation, openMap, resolveAddress, applyAddressSuggestion]);
+  }, [validate, uid, km, address, picked, navigation, openMap, resolveAddress, applyAddressSuggestion, queryClient]);
 
   const onStart = useCallback(() => {
     setShowIntro(false);

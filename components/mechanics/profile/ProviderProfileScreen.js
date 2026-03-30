@@ -16,6 +16,7 @@ import * as WebBrowser from "expo-web-browser";
 import * as ImagePicker from "expo-image-picker";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFocusEffect } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
@@ -134,6 +135,12 @@ export default function ProviderProfileScreen({ navigation }) {
 
   // Resume tick
   const [resumeTick, setResumeTick] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      setResumeTick((x) => x + 1);
+    }, [])
+  );
+
   useEffect(() => {
     const ref = { current: AppState.currentState };
 

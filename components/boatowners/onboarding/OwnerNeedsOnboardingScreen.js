@@ -50,6 +50,7 @@ function toFiniteOrNull(v) {
 }
 
 export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
+  const fromProfile = !!route?.params?.fromProfile;
   const [address, setAddress] = useState("");
   const [saving, setSaving] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
@@ -185,10 +186,10 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
     const start = lat != null && lng != null ? { lat, lng, label: picked?.label || address || "" } : undefined;
     navigation.navigate("MapPicker", {
       start,
-      returnTo: "OwnerOnboardingNeeds",
+      returnTo: route?.name || "OwnerOnboardingNeeds",
       returnKey: route?.key,
     });
-  }, [navigation, picked?.lat, picked?.lng, picked?.label, address, route?.key]);
+  }, [navigation, picked?.lat, picked?.lng, picked?.label, address, route?.key, route?.name]);
 
   const exitToOwnerHome = useCallback(() => {
     if (route?.params?.fromProfile && navigation.canGoBack()) {
@@ -253,6 +254,12 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
           ownerTransports(transportMode) ? Math.round(deliveryDistanceKm) : null,
       });
 
+      if (fromProfile) {
+        DinghyAlert.show("Gemt", "Dine standardoplysninger er opdateret.", { type: "success" });
+        navigation.goBack();
+        return;
+      }
+
       navigation.navigate("OwnerOnboardingReady");
     } catch (e) {
       DinghyAlert.show("Fejl", e?.message || "Kunne ikke gemme onboarding.", { type: "danger" });
@@ -271,6 +278,7 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
     transportMode,
     deliveryDistanceKm,
     navigation,
+    fromProfile,
   ]);
 
   const openHelp = useCallback(() => {
@@ -295,10 +303,14 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <OnboardingHeader
-          step={2}
+          step={fromProfile ? 0 : 2}
           total={TOTAL_STEPS}
-          title="Standard detaljer"
-          subtitle="Sæt standard lokation og transportvalg. Det bruges som forvalg ved nye opgaver."
+          title={fromProfile ? "Opdater standardoplysninger" : "Standard detaljer"}
+          subtitle={
+            fromProfile
+              ? "Opdater standardlokation og transportvalg. Det bruges som forvalg ved nye opgaver."
+              : "Sæt standard lokation og transportvalg. Det bruges som forvalg ved nye opgaver."
+          }
           onBack={backToPreviousStep}
           onClose={exitToOwnerHome}
           helpText="Har du spørgsmål?"

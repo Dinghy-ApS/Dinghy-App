@@ -127,7 +127,9 @@ export async function saveOwnerOnboardingPatch(patch) {
   if (userErr) throw userErr;
   const uid = userData?.user?.id || null;
 
-  const current = normalizeOwnerOnboarding(userData?.user?.user_metadata?.owner_onboarding || {});
+  const current = uid
+    ? await getOwnerOnboardingState()
+    : normalizeOwnerOnboarding(userData?.user?.user_metadata?.owner_onboarding || {});
   const next = normalizeOwnerOnboarding({ ...current, ...(patch || {}) });
 
   const { data, error } = await supabase.auth.updateUser({
