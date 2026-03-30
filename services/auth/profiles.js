@@ -2,7 +2,7 @@
 import { supabase } from "../../supabase";
 import { throwIfError, cleanStr } from "./helpers";
 
-const PROFILE_SELECT = "id,email,full_name,phone,role,created_at,updated_at";
+const PROFILE_SELECT = "id,email,full_name,phone,role,terms_accepted_at,terms_version,privacy_accepted_at,created_at,updated_at";
 
 // Small helpers (lokalt i filen)
 function cleanEmail(v) {
@@ -19,7 +19,7 @@ function cleanPhone(v) {
 
 export async function ensureProfileRow(
   userId,
-  { fullName, role, phone, email } = {}
+  { fullName, role, phone, email, termsAcceptedAt, termsVersion, privacyAcceptedAt } = {}
 ) {
   if (!userId) return null;
 
@@ -45,10 +45,13 @@ export async function ensureProfileRow(
     const insertPayload = {
       id: userId,
       updated_at: now,
-      full_name,            // null hvis tom
-      role: roleClean,      // null hvis tom (vigtigt ift defaults)
-      phone: phoneClean,    // null hvis tom
-      email: emailClean,    // null hvis tom
+      full_name,                                      // null hvis tom
+      role: roleClean,                                // null hvis tom (vigtigt ift defaults)
+      phone: phoneClean,                              // null hvis tom
+      email: emailClean,                              // null hvis tom
+      terms_accepted_at:   termsAcceptedAt   || null,
+      terms_version:       termsVersion      || null,
+      privacy_accepted_at: privacyAcceptedAt || null,
     };
 
     const { data, error } = await supabase
@@ -68,6 +71,9 @@ export async function ensureProfileRow(
   if (roleClean) updatePayload.role = roleClean;
   if (phoneClean) updatePayload.phone = phoneClean;
   if (emailClean) updatePayload.email = emailClean;
+  if (termsAcceptedAt)   updatePayload.terms_accepted_at   = termsAcceptedAt;
+  if (termsVersion)      updatePayload.terms_version       = termsVersion;
+  if (privacyAcceptedAt) updatePayload.privacy_accepted_at = privacyAcceptedAt;
 
   // Ingen ændringer udover updated_at? returnér bare eksisterende
   if (Object.keys(updatePayload).length === 1) return existing;
@@ -81,6 +87,48 @@ export async function ensureProfileRow(
 
   throwIfError(error);
   return data ?? existing;
+}
+
+export async function getUserTermsStatus(userId) {
+  if (!userId) return null;
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("terms_accepted_at")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) return null;
+  return data ?? null;
+}
+
+export async function saveTermsAcceptance(userId) {
+  if (!userId) return;
+
+  const now = new Date().toISOString();
+  const termsVersion = "1.0";
+
+  try {
+    await supabase
+      .from("profiles")
+      .update({
+        terms_accepted_at:   now,
+        terms_version:       termsVersion,
+        privacy_accepted_at: now,
+        updated_at:          now,
+      })
+      .eq("id", userId);
+
+    await supabase.auth.updateUser({
+      data: {
+        terms_accepted_at:   now,
+        terms_version:       termsVersion,
+        privacy_accepted_at: now,
+      },
+    });
+  } catch (e) {
+    console.warn("[Terms] Fejl ved gem af terms-accept:", e?.message || e);
+  }
 }
 
 export async function getUserRole(userId) {

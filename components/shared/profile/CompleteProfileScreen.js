@@ -10,6 +10,7 @@ import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -103,10 +104,16 @@ export default function CompleteProfileScreen({ route }) {
       const u = userData?.user;
       if (!u?.id) throw new Error("Ingen bruger fundet. Prøv at logge ind igen.");
 
+      const now = new Date().toISOString();
+      const termsVersion = "1.0";
+
       const metadata = {
         role:                  cleanRole,
         full_name:             cleanName,
         onboarding_completed:  true,
+        terms_accepted_at:     now,
+        terms_version:         termsVersion,
+        privacy_accepted_at:   now,
         ...(cleanPhone   ? { phone: cleanPhone }           : {}),
         ...(cleanEmail   ? { email: cleanEmail }           : {}),
         ...(cleanCompany ? { company_name: cleanCompany }  : {}),
@@ -116,10 +123,13 @@ export default function CompleteProfileScreen({ route }) {
       //    App.js's onAuthStateChange kalder getUserRole() der læser herfra —
       //    hvis rollen ikke er her endnu router den ikke videre.
       await ensureProfileRow(u.id, {
-        fullName: cleanName,
-        role:     cleanRole,
-        phone:    cleanPhone  || u.phone || null,
-        email:    cleanEmail  || u.email || null,
+        fullName:           cleanName,
+        role:               cleanRole,
+        phone:              cleanPhone  || u.phone || null,
+        email:              cleanEmail  || u.email || null,
+        termsAcceptedAt:    now,
+        termsVersion:       termsVersion,
+        privacyAcceptedAt:  now,
       });
 
       // Gem firmanavn direkte i providers-tabellen så det vises i appen
@@ -260,6 +270,25 @@ export default function CompleteProfileScreen({ route }) {
               readOnly: false,
               icon: "storefront-outline",
             })}
+
+            {/* ── Vilkår og betingelser ── */}
+            <Text style={s.termsText}>
+              {"Ved at trykke Kom i gang accepterer du vores "}
+              <Text
+                style={s.termsLink}
+                onPress={() => Linking.openURL("https://dinghy.dk/terms.html")}
+              >
+                Vilkår og betingelser
+              </Text>
+              {" og "}
+              <Text
+                style={s.termsLink}
+                onPress={() => Linking.openURL("https://dinghy.dk/privacy.html")}
+              >
+                Privatlivspolitik
+              </Text>
+              {"."}
+            </Text>
 
             {/* ── Gem-knap ── */}
             <TouchableOpacity
@@ -413,6 +442,19 @@ const s = StyleSheet.create({
     fontWeight: "800",
     color: TEXT,
     marginBottom: 12,
+  },
+
+  // ── Vilkår ──
+  termsText: {
+    fontSize: 12,
+    color: TEXT_MUTED,
+    textAlign: "center",
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  termsLink: {
+    color: BRAND,
+    textDecorationLine: "underline",
   },
 
   // ── Gem ──

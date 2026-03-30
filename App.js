@@ -4,8 +4,9 @@ import * as Sentry from "@sentry/react-native";
 import "./sentry";
 import { navigationIntegration } from "./sentry";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import * as Linking from "expo-linking";
+import { Linking as RNLinking, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { supabase } from "./supabase";
 import ScreenLoader from "./components/shared/ScreenLoader";
 import GlobalAlertHost from "./components/shared/GlobalAlertHost";
@@ -29,6 +30,7 @@ import {
   isOwnerEmailVerificationRequired,
   isProviderEmailVerificationRequired,
 } from "./services/authService";
+import { getUserTermsStatus, saveTermsAcceptance } from "./services/auth/profiles";
 import { setupUserMessageLogging } from "./utils/userMessageLogger";
 import { registerAndUpsertPushToken } from "./services/notifications/push";
 import {
@@ -91,6 +93,7 @@ function App() {
   const clearSession = useClearSession();
   const requireOwnerEmailVerification = isOwnerEmailVerificationRequired();
   const requireProviderEmailVerification = isProviderEmailVerificationRequired();
+  const [showTermsModal, setShowTermsModal] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -196,6 +199,26 @@ function App() {
 
     return () => sub.remove();
   }, []);
+
+  // Vis terms-modal for eksisterende brugere der mangler accept
+  useEffect(() => {
+    if (!user?.id || !user?.role) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const status = await getUserTermsStatus(user.id);
+        if (cancelled) return;
+        if (!status?.terms_accepted_at) {
+          setShowTermsModal(true);
+        }
+      } catch (e) {
+        console.warn("[Terms] Fejl ved check af terms-status:", e?.message || e);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [user?.id, user?.role]);
 
   // Registrer push-token globalt, så vi ikke afhænger af at brugeren åbner beskedskærmen.
   useEffect(() => {
@@ -718,9 +741,99 @@ function App() {
       </CriiptoVerifyProvider>
       {/* Global Dinghy-branded alert – erstatter native Alert.alert() overalt */}
       <GlobalAlertHost />
+
+      {/* Terms-modal for eksisterende brugere der mangler accept */}
+      <Modal
+        visible={showTermsModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {}}
+      >
+        <View style={ts.overlay}>
+          <View style={ts.card}>
+            <Text style={ts.title}>Opdaterede vilkår</Text>
+            <Text style={ts.body}>
+              {"For at fortsætte skal du acceptere vores "}
+              <Text
+                style={ts.link}
+                onPress={() => RNLinking.openURL("https://dinghy.dk/terms.html")}
+              >
+                Vilkår og betingelser
+              </Text>
+              {" og "}
+              <Text
+                style={ts.link}
+                onPress={() => RNLinking.openURL("https://dinghy.dk/privacy.html")}
+              >
+                Privatlivspolitik
+              </Text>
+              {"."}
+            </Text>
+            <TouchableOpacity
+              style={ts.btn}
+              activeOpacity={0.85}
+              onPress={async () => {
+                setShowTermsModal(false);
+                if (user?.id) {
+                  await saveTermsAcceptance(user.id);
+                }
+              }}
+            >
+              <Text style={ts.btnText}>Accepter og fortsæt</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </PaperProvider>
     </QueryClientProvider>
   );
 }
+
+const ts = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+  },
+  card: {
+    backgroundColor: "#fff",
+    borderRadius: 20,
+    padding: 24,
+    width: "100%",
+    maxWidth: 400,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0D1B2E",
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  body: {
+    fontSize: 14,
+    color: "#5C6E82",
+    lineHeight: 22,
+    textAlign: "center",
+    marginBottom: 24,
+  },
+  link: {
+    color: "#0A84FF",
+    textDecorationLine: "underline",
+  },
+  btn: {
+    height: 50,
+    borderRadius: 14,
+    backgroundColor: "#0A84FF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnText: {
+    color: "#fff",
+    fontWeight: "900",
+    fontSize: 15,
+  },
+});
 
 export default Sentry.wrap(App);
