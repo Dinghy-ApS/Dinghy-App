@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Calendar, LocaleConfig } from "react-native-calendars";
+import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import { getProviderJobs } from "../../../services/providersService";
@@ -144,10 +145,85 @@ function normalizeStatus(s) {
   if (!v) return "assigned";
 
   // Hvis I har andre status navne, så map dem her:
+  if (["assigned", "accepted", "booked", "tildelt"].includes(v)) return "assigned";
   if (v === "inprogress") return "in_progress";
+  if (["paid", "reviewed"].includes(v)) return "completed";
   if (v === "done") return "completed";
 
   return v;
+}
+
+function parseYmdLocal(value) {
+  if (!value) return null;
+  const [year, month, day] = String(value).split("-").map(Number);
+  if (!year || !month || !day) return null;
+  const date = new Date(year, month - 1, day, 12, 0, 0, 0);
+  return isValidDate(date) ? date : null;
+}
+
+function monthKeyFromDate(date) {
+  const full = ymd(date);
+  return full ? full.slice(0, 7) : null;
+}
+
+function formatMonthLabel(monthKey) {
+  if (!monthKey) return "";
+  const date = parseYmdLocal(`${monthKey}-01`);
+  if (!date) return "";
+  return date.toLocaleDateString("da-DK", { month: "long", year: "numeric" });
+}
+
+function formatSelectedDateLabel(dateStr) {
+  const date = parseYmdLocal(dateStr);
+  if (!date) return "Uden dato";
+  const label = date.toLocaleDateString("da-DK", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function statusMeta(status) {
+  const normalized = normalizeStatus(status);
+
+  if (normalized === "assigned") {
+    return {
+      key: "assigned",
+      label: "Tildelt",
+      color: STATUS_COLORS.assigned,
+      bg: "#EEF6FF",
+      border: "#BFDBFE",
+    };
+  }
+
+  if (normalized === "in_progress") {
+    return {
+      key: "in_progress",
+      label: "I gang",
+      color: STATUS_COLORS.in_progress,
+      bg: "#FFF7ED",
+      border: "#FED7AA",
+    };
+  }
+
+  if (normalized === "completed") {
+    return {
+      key: "completed",
+      label: "Færdig",
+      color: STATUS_COLORS.completed,
+      bg: "#ECFDF5",
+      border: "#A7F3D0",
+    };
+  }
+
+  return {
+    key: normalized,
+    label: "Planlagt",
+    color: STATUS_COLORS.open,
+    bg: "#F8FAFC",
+    border: "#E2E8F0",
+  };
 }
 
 export default function ProviderCalendarScreen() {
@@ -160,6 +236,7 @@ export default function ProviderCalendarScreen() {
 
   const [jobs, setJobs] = useState([]);
   const [selectedDate, setSelectedDate] = useState(ymd(new Date()));
+  const [visibleMonthKey, setVisibleMonthKey] = useState(monthKeyFromDate(new Date()));
 
   // Hent current user id (Supabase)
   useEffect(() => {
@@ -261,7 +338,7 @@ export default function ProviderCalendarScreen() {
       marked[selectedDate] = {
         ...(marked[selectedDate] || {}),
         selected: true,
-        selectedColor: "#111827",
+        selectedColor: "#0A84FF",
       };
     }
 
@@ -271,6 +348,46 @@ export default function ProviderCalendarScreen() {
   const listForSelectedDay = useMemo(
     () => jobsByDate[selectedDate] || [],
     [jobsByDate, selectedDate]
+  );
+
+  const monthSummary = useMemo(() => {
+    const summary = {
+      assigned: 0,
+      in_progress: 0,
+      completed: 0,
+      total: 0,
+    };
+
+    for (const [dateStr, list] of Object.entries(jobsByDate)) {
+      if (dateStr === "__uden_dato") continue;
+      if (!visibleMonthKey || !String(dateStr).startsWith(visibleMonthKey)) continue;
+
+      for (const job of list) {
+        const key = statusMeta(job?.status).key;
+        if (key === "assigned") summary.assigned += 1;
+        else if (key === "in_progress") summary.in_progress += 1;
+        else if (key === "completed") summary.completed += 1;
+        summary.total += 1;
+      }
+    }
+
+    return summary;
+  }, [jobsByDate, visibleMonthKey]);
+
+  const selectedDateLabel = useMemo(
+    () => formatSelectedDateLabel(selectedDate),
+    [selectedDate]
+  );
+
+  const selectedDateCountLabel = useMemo(() => {
+    const count = listForSelectedDay.length;
+    if (!count) return "Fri dag";
+    return `${count} ${count === 1 ? "opgave" : "opgaver"}`;
+  }, [listForSelectedDay.length]);
+
+  const visibleMonthLabel = useMemo(
+    () => formatMonthLabel(visibleMonthKey),
+    [visibleMonthKey]
   );
 
   if (loading) {
@@ -287,34 +404,78 @@ export default function ProviderCalendarScreen() {
       style={styles.screen}
       contentContainerStyle={[styles.container, { paddingBottom: 24 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      showsVerticalScrollIndicator={false}
     >
-      <Text style={styles.title}>Min kalender</Text>
+      <View style={styles.heroCard}>
+        <Text style={styles.heroEyebrow}>Dinghy kalender</Text>
+        <Text style={styles.title}>Min kalender</Text>
+        <Text style={styles.heroSubtitle}>
+          Hold styr på dine bookinger, aktuelle opgaver og afsluttede jobs i ét samlet overblik.
+        </Text>
 
-      {/* LEGEND */}
-      <View style={styles.legendWrap}>
-        <LegendDot color={STATUS_COLORS.assigned} label="Tildelt" />
-        <LegendDot color={STATUS_COLORS.in_progress} label="I gang" />
-        <LegendDot color={STATUS_COLORS.completed} label="Færdig" />
+        <View style={styles.summaryGrid}>
+          <SummaryCard label="Tildelt" value={monthSummary.assigned} color={STATUS_COLORS.assigned} />
+          <SummaryCard label="I gang" value={monthSummary.in_progress} color={STATUS_COLORS.in_progress} />
+          <SummaryCard label="Færdig" value={monthSummary.completed} color={STATUS_COLORS.completed} />
+        </View>
       </View>
 
-      {/* KALENDER */}
       <View style={styles.calendarWrap}>
+        <View style={styles.calendarHeader}>
+          <View>
+            <Text style={styles.calendarEyebrow}>Månedsoverblik</Text>
+            <Text style={styles.calendarTitle}>{visibleMonthLabel}</Text>
+          </View>
+          <View style={styles.monthBadge}>
+            <Text style={styles.monthBadgeText}>
+              {monthSummary.total} {monthSummary.total === 1 ? "opgave" : "opgaver"}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.legendWrap}>
+          <LegendDot color={STATUS_COLORS.assigned} label="Tildelt" />
+          <LegendDot color={STATUS_COLORS.in_progress} label="I gang" />
+          <LegendDot color={STATUS_COLORS.completed} label="Færdig" />
+        </View>
+
         <Calendar
           markingType="multi-dot"
           markedDates={markedDates}
-          onDayPress={(day) => setSelectedDate(day.dateString)}
+          onDayPress={(day) => {
+            setSelectedDate(day.dateString);
+            setVisibleMonthKey(String(day.dateString || "").slice(0, 7));
+          }}
+          onMonthChange={(month) => {
+            setVisibleMonthKey(`${month.year}-${String(month.month).padStart(2, "0")}`);
+          }}
           firstDay={1}
           enableSwipeMonths
           theme={calendarTheme}
         />
       </View>
 
-      {/* DAGSLISTE */}
       <View style={styles.dayListWrap}>
-        <Text style={styles.dateHeading}>{selectedDate ? selectedDate : "Uden dato"}</Text>
+        <View style={styles.dayListHeader}>
+          <View>
+            <Text style={styles.dayListEyebrow}>Valgt dag</Text>
+            <Text style={styles.dateHeading}>{selectedDateLabel}</Text>
+          </View>
+          <View style={styles.dayCountBadge}>
+            <Text style={styles.dayCountBadgeText}>{selectedDateCountLabel}</Text>
+          </View>
+        </View>
 
         {listForSelectedDay.length === 0 ? (
-          <Text style={styles.emptyDayText}>Ingen opgaver denne dag.</Text>
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconWrap}>
+              <Ionicons name="calendar-clear-outline" size={22} color="#0A84FF" />
+            </View>
+            <Text style={styles.emptyDayTitle}>Ingen opgaver denne dag</Text>
+            <Text style={styles.emptyDayText}>
+              Du har ingen planlagte opgaver her lige nu. Træk for at opdatere eller vælg en anden dag.
+            </Text>
+          </View>
         ) : (
           <View style={styles.dayItems}>
             {listForSelectedDay.map((job) => {
@@ -328,39 +489,58 @@ export default function ProviderCalendarScreen() {
 
               const imageUri = jobImage(job);
               const status = normalizeStatus(job.status);
+              const meta = statusMeta(status);
               const location = jobLocation(job);
+              const description = job?.description || job?.payload?.description || "";
 
               return (
                 <TouchableOpacity
                   key={job.id}
                   onPress={() => navigation.navigate("JobDetail", { jobId: job.id, viewAs: "provider" })}
-                  style={styles.dayItem}
+                  style={[styles.dayItem, { borderLeftColor: meta.color }]}
+                  activeOpacity={0.92}
                 >
                   <View style={styles.dayItemHeader}>
-                    <Text style={styles.dayItemTitle}>{jobTitle(job)}</Text>
-                    <Text style={styles.dayItemTime}>{timeLabel}</Text>
-                  </View>
+                    <View style={styles.dayItemHeaderMain}>
+                      <View style={styles.dayItemTitleRow}>
+                        <View style={[styles.dayItemStatusDot, { backgroundColor: meta.color }]} />
+                        <Text style={styles.dayItemTitle} numberOfLines={2}>
+                          {jobTitle(job)}
+                        </Text>
+                      </View>
+                      {!!description && (
+                        <Text style={styles.dayItemDesc} numberOfLines={2}>
+                          {description}
+                        </Text>
+                      )}
+                    </View>
 
-                  {!!(job?.description || job?.payload?.description) && (
-                    <Text style={styles.dayItemDesc} numberOfLines={2}>
-                      {job.description || job.payload?.description}
-                    </Text>
-                  )}
-
-                  <View style={styles.dayItemMetaRow}>
-                    <StatusPill status={status} />
-                    {location ? (
-                      <Text style={styles.dayItemLocation} numberOfLines={1}>
-                        {typeof location === "string" ? location : "Se detaljer"}
-                      </Text>
+                    {imageUri ? (
+                      <Image source={{ uri: imageUri }} style={styles.dayItemImage} resizeMode="cover" />
                     ) : null}
                   </View>
 
-                  {imageUri ? (
-                    <View style={styles.dayItemImageWrap}>
-                      <Image source={{ uri: imageUri }} style={styles.dayItemImage} resizeMode="cover" />
+                  <View style={styles.dayItemMetaRow}>
+                    <View style={styles.dayItemMetaChip}>
+                      <Ionicons name="time-outline" size={14} color="#0A84FF" />
+                      <Text style={styles.dayItemMetaText}>{timeLabel}</Text>
+                    </View>
+                    <StatusPill status={status} />
+                  </View>
+
+                  {location ? (
+                    <View style={styles.dayItemLocationRow}>
+                      <Ionicons name="location-outline" size={14} color="#64748B" />
+                      <Text style={styles.dayItemLocation} numberOfLines={1}>
+                        {typeof location === "string" ? location : "Se detaljer"}
+                      </Text>
                     </View>
                   ) : null}
+
+                  <View style={styles.dayItemFooter}>
+                    <Text style={styles.dayItemLink}>Se detaljer</Text>
+                    <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -371,7 +551,16 @@ export default function ProviderCalendarScreen() {
   );
 }
 
-/* ---------- Små UI-komponenter ---------- */
+function SummaryCard({ label, value, color }) {
+  return (
+    <View style={styles.summaryCard}>
+      <View style={[styles.summaryAccent, { backgroundColor: color }]} />
+      <Text style={styles.summaryValue}>{value}</Text>
+      <Text style={styles.summaryLabel}>{label}</Text>
+    </View>
+  );
+}
+
 function LegendDot({ color, label }) {
   return (
     <View style={styles.legendItem}>
@@ -382,6 +571,10 @@ function LegendDot({ color, label }) {
 }
 
 function StatusPill({ status }) {
-  const color = STATUS_COLORS[status] || "#6B7280";
-  return <Text style={[styles.statusPill, { color }]}>{status || "ukendt"}</Text>;
+  const meta = statusMeta(status);
+  return (
+    <View style={[styles.statusPill, { backgroundColor: meta.bg, borderColor: meta.border }]}>
+      <Text style={[styles.statusPillText, { color: meta.color }]}>{meta.label}</Text>
+    </View>
+  );
 }

@@ -130,6 +130,23 @@ function formatDetailAddress(label) {
   return compact || tokens.slice(0, 2).join(", ");
 }
 
+function formatAreaAddress(label) {
+  const tokens = dedupeCaseInsensitive(normalizeAddressTokens(label));
+  if (!tokens.length) return "";
+
+  const postalCombined = tokens.find((t) => /^\d{4}\s+.+/.test(t));
+  if (postalCombined) return postalCombined;
+
+  const postalIdx = tokens.findIndex((t) => looksLikePostalToken(t));
+  if (postalIdx >= 0) {
+    const post = tokens[postalIdx];
+    const city = tokens[postalIdx + 1] ? String(tokens[postalIdx + 1]).trim() : "";
+    return city ? `${post} ${city}` : post;
+  }
+
+  return String(tokens[tokens.length - 1] || "").trim();
+}
+
 function compactTypeLabel(value) {
   const raw = String(value || "").trim();
   if (!raw) return "—";
@@ -525,11 +542,20 @@ export default function JobDetailView({
     () => formatDetailAddress(job?.locationParsed?.label || locationLabel || ""),
     [job?.locationParsed?.label, locationLabel]
   );
+  const coarseLocationLabel = useMemo(
+    () => formatAreaAddress(job?.locationParsed?.label || locationLabel || ""),
+    [job?.locationParsed?.label, locationLabel]
+  );
   const compactTypeLabelValue = useMemo(
     () => compactTypeLabel(selectedServicesText || job?.service_name || ""),
     [selectedServicesText, job?.service_name]
   );
   const canToggleDescription = descriptionLineCount > DESCRIPTION_COLLAPSED_LINES;
+  const shouldLimitHistoricDetails = ["completed", "paid", "reviewed"].includes(
+    String(P?.status || "").toLowerCase()
+  );
+  const shouldMaskBidderIdentity = Boolean(isOwner && shouldLimitHistoricDetails);
+  const canOpenBidDetails = Boolean(onPressBid && !shouldMaskBidderIdentity);
 
   useEffect(() => {
     setDescriptionLineCount(0);
@@ -639,14 +665,19 @@ export default function JobDetailView({
     const bidDistanceLabel = formatDistanceLabel(b?.distance_km_from_job);
     const hasBidDistance = !!bidDistanceLabel;
 
-    const providerName =
+    const rawProviderName =
       b?.provider?.name ||
       b?.provider_name ||
       b?.company_name ||
       b?.full_name ||
       "Mekaniker";
+    const providerName = shouldMaskBidderIdentity
+      ? isAccepted
+        ? "Accepteret mekaniker"
+        : "Mekaniker"
+      : rawProviderName;
 
-    const avatar = b?.provider?.avatar || null;
+    const avatar = shouldMaskBidderIdentity ? null : b?.provider?.avatar || null;
     const rating = Number(b?.provider_rating_value ?? b?.provider?.avgRating ?? b?.avg_rating ?? 0);
     const reviewCount = Number(
       b?.provider_review_count_value ?? b?.provider?.reviewCount ?? b?.rating_count ?? 0
@@ -660,7 +691,7 @@ export default function JobDetailView({
         <TouchableOpacity
           activeOpacity={0.92}
           onPress={() => onPressBid?.(b)}
-          disabled={!onPressBid || saving}
+          disabled={!canOpenBidDetails || saving}
           style={[
             styles.bidCard,
             isAccepted && styles.bidCardAccepted,
@@ -681,19 +712,25 @@ export default function JobDetailView({
                 {providerName}
               </Text>
               <View style={styles.bidMetaRow}>
-                <View style={styles.bidRatingRow}>
-                  <StarsInline rating={rating} />
-                  {!!reviewCount ? (
-                    <Text style={styles.bidReviews} numberOfLines={1}>
-                      {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
-                    </Text>
-                  ) : null}
-                </View>
-                {hasBidDistance ? (
-                  <Text style={styles.bidDistanceMeta} numberOfLines={1}>
-                    {bidDistanceLabel}
-                  </Text>
-                ) : null}
+                {shouldMaskBidderIdentity ? (
+                  <Text style={styles.bidMuted}>Modpartsoplysninger skjult</Text>
+                ) : (
+                  <>
+                    <View style={styles.bidRatingRow}>
+                      <StarsInline rating={rating} />
+                      {!!reviewCount ? (
+                        <Text style={styles.bidReviews} numberOfLines={1}>
+                          {reviewCount} {reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {hasBidDistance ? (
+                      <Text style={styles.bidDistanceMeta} numberOfLines={1}>
+                        {bidDistanceLabel}
+                      </Text>
+                    ) : null}
+                  </>
+                )}
               </View>
             </View>
 
@@ -736,7 +773,7 @@ export default function JobDetailView({
             </View>
           </View>
 
-          {!!b?.message ? (
+          {!!b?.message && !shouldMaskBidderIdentity ? (
             <View style={styles.bidMessageBox}>
               <Text style={styles.bidMessage} numberOfLines={2}>
                 {b.message}
@@ -749,19 +786,21 @@ export default function JobDetailView({
               <View style={styles.bidDeliveryHeader}>
                 <Ionicons name="location-outline" size={14} color={styles._iconPrimary.color} />
                 <Text style={styles.bidDeliveryTitle}>Afleveringssted</Text>
-                {Number.isFinite(delivery.distanceKm) ? (
+                {!shouldMaskBidderIdentity && Number.isFinite(delivery.distanceKm) ? (
                   <Text style={styles.bidDeliveryDistance}>{delivery.distanceKm.toFixed(1)} km</Text>
                 ) : null}
               </View>
               <Text style={styles.bidMessage} numberOfLines={2}>
-                {delivery.label || "Lokation valgt i kort"}
+                {shouldMaskBidderIdentity
+                  ? "Lokation skjules på afsluttede opgaver."
+                  : delivery.label || "Lokation valgt i kort"}
               </Text>
             </View>
           ) : null}
         </TouchableOpacity>
 
         {/* Comment toggle */}
-        {!isRejected && (
+        {!isRejected && !shouldMaskBidderIdentity && (
           <TouchableOpacity
             style={bidCommentToggleStyle}
             onPress={() => setExpandedCommentBidId(isCommentExpanded ? null : id)}
@@ -1071,7 +1110,13 @@ export default function JobDetailView({
                   <Text style={styles.sectionTitle}>Placering</Text>
                 </View>
 
-                {!!compactLocationLabel && <Text style={styles.sectionText}>{compactLocationLabel}</Text>}
+                {shouldLimitHistoricDetails ? (
+                  <Text style={styles.sectionText}>
+                    {coarseLocationLabel || "Placering skjult på afsluttede opgaver."}
+                  </Text>
+                ) : compactLocationLabel ? (
+                  <Text style={styles.sectionText}>{compactLocationLabel}</Text>
+                ) : null}
 
                 <View style={styles.transportInlineRow}>
                   <Ionicons
@@ -1086,32 +1131,43 @@ export default function JobDetailView({
                   </Text>
                 </View>
 
-                <View style={styles.mapCard}>
-                  <MapView
-                    pointerEvents="none"
-                    style={styles.map}
-                    initialRegion={{
-                      latitude: job.locationParsed.lat,
-                      longitude: job.locationParsed.lng,
-                      latitudeDelta: 0.02,
-                      longitudeDelta: 0.02,
-                    }}
-                  >
-                    <Marker
-                      coordinate={{
-                        latitude: job.locationParsed.lat,
-                        longitude: job.locationParsed.lng,
-                      }}
-                    />
-                  </MapView>
+                {shouldLimitHistoricDetails ? (
+                  <View style={styles.privacyNotice}>
+                    <Ionicons name="shield-checkmark-outline" size={16} color="#0B5FA5" />
+                    <Text style={styles.privacyNoticeText}>
+                      Detaljeret placering og kortpreview skjules på afsluttede opgaver.
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <View style={styles.mapCard}>
+                      <MapView
+                        pointerEvents="none"
+                        style={styles.map}
+                        initialRegion={{
+                          latitude: job.locationParsed.lat,
+                          longitude: job.locationParsed.lng,
+                          latitudeDelta: 0.02,
+                          longitudeDelta: 0.02,
+                        }}
+                      >
+                        <Marker
+                          coordinate={{
+                            latitude: job.locationParsed.lat,
+                            longitude: job.locationParsed.lng,
+                          }}
+                        />
+                      </MapView>
 
-                  <TouchableOpacity onPress={openRoute} style={styles.mapCta} activeOpacity={0.9}>
-                    <Ionicons name="navigate-outline" size={16} color={styles._iconText.color} />
-                    <Text style={styles.mapCtaText}>Åbn rute</Text>
-                  </TouchableOpacity>
-                </View>
+                      <TouchableOpacity onPress={openRoute} style={styles.mapCta} activeOpacity={0.9}>
+                        <Ionicons name="navigate-outline" size={16} color={styles._iconText.color} />
+                        <Text style={styles.mapCtaText}>Åbn rute</Text>
+                      </TouchableOpacity>
+                    </View>
 
-                <Text style={styles.tinyNote}>Lokation vises som preview. Åbn rute for navigation.</Text>
+                    <Text style={styles.tinyNote}>Lokation vises som preview. Åbn rute for navigation.</Text>
+                  </>
+                )}
               </View>
             </>
           )}
@@ -1150,10 +1206,17 @@ export default function JobDetailView({
               >
                 <View style={styles.bidsHeaderRow}>
                   <Text style={styles.bidsTitle}>Bud ({sortedBids.length})</Text>
-                  {!!sortedBids.length ? <Text style={styles.bidsHint}>Tryk på et bud for detaljer</Text> : null}
+                  {!!sortedBids.length && canOpenBidDetails ? (
+                    <Text style={styles.bidsHint}>Tryk på et bud for detaljer</Text>
+                  ) : null}
                 </View>
+                {shouldMaskBidderIdentity ? (
+                  <Text style={styles.tinyNote}>
+                    Modpartsoplysninger skjules på afsluttede opgaver.
+                  </Text>
+                ) : null}
 
-                {sortedBids.length > 0 ? (
+                {sortedBids.length > 0 && !shouldMaskBidderIdentity ? (
                   <View style={styles.bidSortRow}>
                     {BID_SORT_OPTIONS.map((option) => {
                       const active = option.key === bidSortMode;

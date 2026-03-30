@@ -1,112 +1,423 @@
 // styles/mechanics/profile/providerCalendarStyles.js
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
-/* Farver til status-dots og -labels (eksporteres så komponenten kan bruge dem) */
 export const STATUS_COLORS = {
-  assigned: "#0A84FF",     // blå
-  in_progress: "#F59E0B",  // orange
-  completed: "#10B981",    // grøn
+  assigned: "#0A84FF",
+  in_progress: "#F59E0B",
+  completed: "#10B981",
   done: "#10B981",
-  open: "#6B7280",         // grå fallback
+  open: "#94A3B8",
 };
 
-/* Kalender-tema (eksporteres og gives direkte til <Calendar theme={...} />) */
 export const calendarTheme = {
+  calendarBackground: "#FFFFFF",
+  textSectionTitleColor: "#94A3B8",
+  selectedDayBackgroundColor: "#0A84FF",
+  selectedDayTextColor: "#FFFFFF",
   todayTextColor: "#0A84FF",
-  arrowColor: "#111827",
+  dayTextColor: "#0F172A",
+  textDisabledColor: "#CBD5E1",
+  dotColor: "#0A84FF",
+  selectedDotColor: "#FFFFFF",
+  arrowColor: "#0F172A",
+  monthTextColor: "#0F172A",
+  indicatorColor: "#0A84FF",
   textDayFontFamily: "System",
   textMonthFontFamily: "System",
   textDayHeaderFontFamily: "System",
+  textDayFontWeight: "700",
+  textMonthFontWeight: "900",
+  textDayHeaderFontWeight: "700",
+  textMonthFontSize: 22,
+  textDayHeaderFontSize: 12,
+  textDayFontSize: 16,
+  "stylesheet.calendar.header": {
+    header: {
+      paddingHorizontal: 4,
+      paddingTop: 8,
+      paddingBottom: 14,
+    },
+    monthText: {
+      fontSize: 22,
+      fontWeight: "900",
+      color: "#0F172A",
+      textTransform: "capitalize",
+    },
+    dayHeader: {
+      marginTop: 6,
+      color: "#A0AEC0",
+      fontSize: 12,
+      fontWeight: "700",
+      textTransform: "lowercase",
+    },
+  },
 };
 
-const colors = {
-  bg: "#F6F8FB",
-  text: "#0f172a",
-  muted: "#666",
-  border: "#e5e7eb",
-  cardBg: "#ffffff",
-  subtle: "#F3F4F6",
+const COLORS = {
+  bg: "#F4F8FC",
+  text: "#0F172A",
+  muted: "#64748B",
+  subtle: "#94A3B8",
+  border: "#DCE7F2",
+  cardBg: "#FFFFFF",
+  primary: "#0A84FF",
+  primarySoft: "#EEF6FF",
+  secondarySoft: "#F8FBFF",
 };
+
+const SHADOW = Platform.select({
+  ios: {
+    shadowColor: "#0B2A4A",
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  android: {
+    elevation: 4,
+  },
+  default: {},
+});
 
 export default StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  container: { paddingHorizontal: 16 },
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+  },
+  container: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
 
   centered: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.bg,
+    backgroundColor: COLORS.bg,
   },
-  centeredText: { marginTop: 8, color: colors.muted },
+  centeredText: {
+    marginTop: 8,
+    color: COLORS.muted,
+    fontSize: 14,
+    fontWeight: "700",
+  },
 
-  title: {
-    fontSize: 24,
-    lineHeight: 30,
+  heroCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 18,
+    ...SHADOW,
+  },
+  heroEyebrow: {
+    fontSize: 11,
     fontWeight: "900",
-    color: colors.text,
-    marginTop: 4,
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    color: COLORS.primary,
+  },
+  title: {
+    marginTop: 8,
+    fontSize: 30,
+    lineHeight: 34,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+  heroSubtitle: {
+    marginTop: 10,
+    color: COLORS.muted,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: "700",
   },
 
-  /* Legend */
+  summaryGrid: {
+    marginTop: 16,
+    flexDirection: "row",
+    gap: 10,
+  },
+  summaryCard: {
+    flex: 1,
+    backgroundColor: COLORS.secondarySoft,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  summaryAccent: {
+    width: 24,
+    height: 4,
+    borderRadius: 999,
+    marginBottom: 10,
+  },
+  summaryValue: {
+    fontSize: 24,
+    lineHeight: 28,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+  summaryLabel: {
+    marginTop: 4,
+    fontSize: 12,
+    fontWeight: "800",
+    color: COLORS.muted,
+  },
+
   legendWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
-    marginTop: 8,
+    gap: 10,
+    marginTop: 14,
   },
-  legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendLabel: { color: "#374151" },
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  legendLabel: {
+    color: "#334155",
+    fontWeight: "800",
+    fontSize: 12,
+  },
 
-  /* Calendar */
   calendarWrap: {
-    marginTop: 10,
-    borderRadius: 12,
-    overflow: "hidden",
-    backgroundColor: colors.cardBg,
+    marginTop: 14,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.cardBg,
+    padding: 16,
+    ...SHADOW,
+  },
+  calendarHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  calendarEyebrow: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    color: COLORS.subtle,
+  },
+  calendarTitle: {
+    marginTop: 6,
+    fontSize: 22,
+    lineHeight: 26,
+    fontWeight: "900",
+    color: COLORS.text,
+    textTransform: "capitalize",
+  },
+  monthBadge: {
+    alignSelf: "center",
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  monthBadgeText: {
+    color: COLORS.primary,
+    fontWeight: "900",
+    fontSize: 12,
   },
 
-  /* Day list */
-  dayListWrap: { marginTop: 16 },
-  dateHeading: { fontWeight: "700", fontSize: 16, marginBottom: 6, color: colors.text },
-  emptyDayText: { color: colors.muted },
+  dayListWrap: {
+    marginTop: 16,
+  },
+  dayListHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+    marginBottom: 10,
+  },
+  dayListEyebrow: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    color: COLORS.subtle,
+  },
+  dateHeading: {
+    marginTop: 6,
+    fontWeight: "900",
+    fontSize: 22,
+    lineHeight: 28,
+    color: COLORS.text,
+  },
+  dayCountBadge: {
+    alignSelf: "center",
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  dayCountBadgeText: {
+    color: "#334155",
+    fontWeight: "800",
+    fontSize: 12,
+  },
 
-  dayItems: { gap: 10 },
+  emptyCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 20,
+    alignItems: "center",
+    ...SHADOW,
+  },
+  emptyIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyDayTitle: {
+    marginTop: 14,
+    color: COLORS.text,
+    fontSize: 17,
+    fontWeight: "900",
+  },
+  emptyDayText: {
+    marginTop: 8,
+    color: COLORS.muted,
+    textAlign: "center",
+    fontSize: 14,
+    lineHeight: 21,
+    fontWeight: "700",
+  },
 
+  dayItems: {
+    gap: 12,
+  },
   dayItem: {
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    padding: 12,
-    backgroundColor: colors.cardBg,
+    borderColor: COLORS.border,
+    borderLeftWidth: 4,
+    borderRadius: 22,
+    padding: 14,
+    backgroundColor: COLORS.cardBg,
+    ...SHADOW,
   },
   dayItemHeader: {
     flexDirection: "row",
+    alignItems: "flex-start",
     justifyContent: "space-between",
-    alignItems: "center",
+    gap: 12,
   },
-  dayItemTitle: { fontWeight: "600", color: colors.text },
-  dayItemTime: { color: colors.muted },
-
-  dayItemDesc: { color: colors.muted, marginTop: 4 },
-
+  dayItemHeaderMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  dayItemTitleRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+  },
+  dayItemStatusDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginTop: 5,
+  },
+  dayItemTitle: {
+    flex: 1,
+    fontWeight: "900",
+    color: COLORS.text,
+    fontSize: 16,
+    lineHeight: 21,
+  },
+  dayItemDesc: {
+    color: COLORS.muted,
+    marginTop: 8,
+    lineHeight: 20,
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  dayItemImage: {
+    width: 72,
+    height: 72,
+    borderRadius: 18,
+    backgroundColor: "#E2E8F0",
+  },
   dayItemMetaRow: {
     flexDirection: "row",
-    gap: 8,
-    marginTop: 8,
     alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginTop: 12,
+  },
+  dayItemMetaChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  dayItemMetaText: {
+    color: COLORS.primary,
+    fontWeight: "900",
+    fontSize: 12,
   },
   statusPill: {
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-    backgroundColor: colors.subtle,
-    borderRadius: 8,
-    fontWeight: "600",
-    textTransform: "capitalize",
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
-  dayItemLocation: { color: "#444" },
-
-  dayItemImageWrap: { marginTop: 10, borderRadius: 10, overflow: "hidden" },
-  dayItemImage: { width: "100%", height: 120 },
+  statusPillText: {
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  dayItemLocationRow: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  dayItemLocation: {
+    flex: 1,
+    color: "#475569",
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  dayItemFooter: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  dayItemLink: {
+    color: COLORS.primary,
+    fontWeight: "900",
+    fontSize: 13,
+  },
 });

@@ -645,6 +645,12 @@ export default function ProviderProfileScreen({ navigation }) {
         onPress={() => navigation.navigate("ProviderAccountSettings")}
       />
       <MenuRow
+        icon="message-circle"
+        title="Chatbot"
+        subtitle="Stil et spørgsmål til AI"
+        onPress={() => navigation.navigate("ProviderChatBot")}
+      />
+      <MenuRow
         icon="help-circle"
         title="Hjælp & juridisk"
         subtitle="Support, privatliv, vilkår og juridisk"

@@ -602,6 +602,13 @@ function App() {
                           .default
                       }
                     />
+                    <Stack.Screen
+                      name="ProviderChatBot"
+                      options={{ title: "" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderChatBotScreen").default
+                      }
+                    />
 
                     {/* ===== Shared ===== */}
                     <Stack.Screen

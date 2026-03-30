@@ -639,7 +639,13 @@ export async function placeBid({
   if (!jobId || !uid) throw new Error("Missing jobId/uid");
 
   const pt = priceType === "hourly" ? "hourly" : "fixed";
-  const transportInt = Math.max(0, Math.round(Number(transportCost || 0)) || 0);
+  const normalizedDeliveryLocation = normalizeBidDeliveryLocation(deliveryLocation);
+  const normalizedDeliveryDistanceKm = toFiniteOrNull(deliveryDistanceKm);
+  const hasOwnerDeliveryFlow = Boolean(
+    normalizedDeliveryLocation ||
+    normalizedDeliveryDistanceKm != null
+  );
+  const transportInt = hasOwnerDeliveryFlow ? 0 : Math.max(0, Math.round(Number(transportCost || 0)) || 0);
   const materialsInt = Math.max(0, Math.round(Number(materialsCost || 0)) || 0);
 
   let basePrice;
@@ -658,9 +664,6 @@ export async function placeBid({
   }
 
   const totalPrice = basePrice + transportInt + materialsInt;
-
-  const normalizedDeliveryLocation = normalizeBidDeliveryLocation(deliveryLocation);
-  const normalizedDeliveryDistanceKm = toFiniteOrNull(deliveryDistanceKm);
 
   const { data: bidRow, error } = await supabase
     .from("bids")

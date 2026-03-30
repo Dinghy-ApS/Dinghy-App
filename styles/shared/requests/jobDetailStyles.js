@@ -270,6 +270,24 @@ export default StyleSheet.create({
   },
   mapCtaText: { fontWeight: "900", color: TEXT },
   tinyNote: { marginTop: 10, color: MUTED, fontSize: 12 },
+  privacyNotice: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  privacyNoticeText: {
+    flex: 1,
+    color: "#0B5FA5",
+    fontWeight: "700",
+    lineHeight: 18,
+  },
 
   /** Inputs */
   input: {

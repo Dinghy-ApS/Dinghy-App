@@ -38,6 +38,12 @@ function normalizeBidDeliveryLocation(value) {
   };
 }
 
+function hasOwnerDeliveryFlow(args = {}) {
+  const normalizedDeliveryLocation = normalizeBidDeliveryLocation(args?.deliveryLocation);
+  const normalizedDeliveryDistanceKm = toFiniteOrNull(args?.deliveryDistanceKm);
+  return Boolean(normalizedDeliveryLocation || normalizedDeliveryDistanceKm != null);
+}
+
 /** -------------------- BIDS -------------------- */
 
 export async function addBid(jobId, providerId, price, message) {
@@ -97,7 +103,9 @@ export async function updateBid(args = {}) {
   if (!uid) throw new Error("Mangler uid.");
 
   const pt = priceType === "hourly" ? "hourly" : "fixed";
-  const transportInt = Math.max(0, Math.round(Number(transportCost || 0)) || 0);
+  const transportInt = hasOwnerDeliveryFlow(args)
+    ? 0
+    : Math.max(0, Math.round(Number(transportCost || 0)) || 0);
   const materialsInt = Math.max(0, Math.round(Number(materialsCost || 0)) || 0);
 
   let basePrice;

@@ -304,8 +304,8 @@ export default function PlaceBidScreen() {
   const [deliverySuggestions, setDeliverySuggestions] = useState([]);
   const [deliverySuggestLoading, setDeliverySuggestLoading] = useState(false);
   const [deliverySuggestError, setDeliverySuggestError] = useState("");
-  const [resolvingAddress, setResolvingAddress] = useState(false);
 
+  const deliveryInputRef = useRef(null);
   const suppressSuggestRef = useRef(false);
   const suggestReqRef = useRef(0);
 
@@ -366,6 +366,7 @@ export default function PlaceBidScreen() {
     setDeliveryLocation({ lat, lng, label });
     setDeliverySuggestions([]);
     setDeliverySuggestError("");
+    deliveryInputRef.current?.blur();
     return true;
   }, []);
 
@@ -412,24 +413,6 @@ export default function PlaceBidScreen() {
       returnKey: route?.key,
     });
   }, [navigation, route?.name, route?.key, deliveryLocation]);
-
-  const useTypedAddress = useCallback(async () => {
-    const q = String(deliveryAddress || "").trim();
-    if (!q) return DinghyAlert.show("Adresse mangler", "Skriv en adresse eller vælg på kortet.", { type: "danger" });
-    setResolvingAddress(true);
-    try {
-      const resolved = await resolveDeliveryAddress(q);
-      if (!resolved || !applyDeliverySuggestion(resolved)) {
-        DinghyAlert.confirm("Kunne ikke finde adressen", "Vælg placeringen på kortet i stedet.", {
-          confirmLabel: "Vælg på kort",
-          cancelLabel: "Ikke nu",
-          onConfirm: openDeliveryMap,
-        });
-      }
-    } finally {
-      setResolvingAddress(false);
-    }
-  }, [deliveryAddress, resolveDeliveryAddress, applyDeliverySuggestion, openDeliveryMap]);
 
   /* ─── submit ─── */
   const onSubmit = useCallback(async () => {
@@ -496,7 +479,14 @@ export default function PlaceBidScreen() {
 
     setSaving(true);
     try {
-      const bidPricing = { priceType, fixedPrice, hourlyRate, estimatedHours, transportCost, materialsCost };
+      const bidPricing = {
+        priceType,
+        fixedPrice,
+        hourlyRate,
+        estimatedHours,
+        transportCost: ownerDeliversBoat ? "" : transportCost,
+        materialsCost,
+      };
 
       if (isUpdate) {
         await updateBid({
@@ -531,13 +521,14 @@ export default function PlaceBidScreen() {
     chargesEnabled,
   ]);
 
+  useEffect(() => {
+    if (ownerDeliversBoat && transportCost) {
+      setTransportCost("");
+    }
+  }, [ownerDeliversBoat, transportCost]);
+
   /* ─── render ─── */
-  const deliverySummary = deliveryLocation?.label || null;
   const prettyJobAddress = useMemo(() => formatPrettyAddress(locationLabel), [locationLabel]);
-  const prettyDeliveryAddress = useMemo(
-    () => formatPrettyAddress(deliverySummary || ""),
-    [deliverySummary]
-  );
 
   return (
     <KeyboardAvoidingView
@@ -603,6 +594,7 @@ export default function PlaceBidScreen() {
             <View style={ss.deliveryInputRow}>
               <Ionicons name="search-outline" size={16} color={C.primary} />
               <TextInput
+                ref={deliveryInputRef}
                 style={ss.deliveryInput}
                 placeholder="Skriv afleveringsadresse"
                 value={deliveryAddress}
@@ -617,9 +609,11 @@ export default function PlaceBidScreen() {
                 autoCorrect={false}
                 autoCapitalize="none"
                 returnKeyType="done"
-                onSubmitEditing={useTypedAddress}
               />
             </View>
+            <Text style={ss.hintText}>
+              Skriv adresse og vælg et forslag, eller vælg placering direkte på kortet.
+            </Text>
 
             {deliverySuggestLoading && (
               <View style={ss.suggestStateRow}>
@@ -652,44 +646,17 @@ export default function PlaceBidScreen() {
 
             <View style={ss.deliveryActions}>
               <TouchableOpacity
-                style={[ss.deliveryBtn, ss.deliveryBtnPrimary]}
-                onPress={useTypedAddress}
-                disabled={saving || resolvingAddress}
-                activeOpacity={0.85}
-              >
-                {resolvingAddress ? (
-                  <ActivityIndicator size="small" color={C.primary} />
-                ) : (
-                  <Ionicons name="pin-outline" size={15} color={C.primary} />
-                )}
-                <Text style={ss.deliveryBtnText}>Brug adressen</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={ss.deliveryBtn}
+                style={ss.deliveryMapBtn}
                 onPress={openDeliveryMap}
                 disabled={saving}
                 activeOpacity={0.85}
               >
-                <Ionicons name="map-outline" size={15} color={C.primary} />
-                <Text style={ss.deliveryBtnText}>{deliverySummary ? "Skift på kort" : "Vælg på kort"}</Text>
+                <Ionicons name="map-outline" size={15} color="#fff" />
+                <Text style={ss.deliveryMapBtnText}>
+                  {deliveryLocation ? "Redigér på kort" : "Vælg på kort"}
+                </Text>
               </TouchableOpacity>
             </View>
-
-            {!!prettyDeliveryAddress.lines.length && (
-              <View style={ss.deliveryChosen}>
-                <Ionicons name="checkmark-circle" size={16} color={C.success} />
-                <View style={ss.deliveryChosenTextWrap}>
-                  {prettyDeliveryAddress.lines.map((line, idx) => (
-                    <Text
-                      key={`${line}-${idx}`}
-                      style={[ss.deliveryChosenText, idx > 0 && ss.deliveryChosenTextSub]}
-                    >
-                      {line}
-                    </Text>
-                  ))}
-                </View>
-              </View>
-            )}
           </SectionCard>
         )}
 
@@ -768,14 +735,20 @@ export default function PlaceBidScreen() {
 
         {/* Tillæg */}
         <SectionCard icon="add-circle-outline" title="Tillæg (valgfrit)" style={{ marginBottom: 12 }}>
-          <Text style={ss.hintText}>Tilføj transport eller materialer hvis relevant.</Text>
-          <BidAddon
-            label="Transport-tillæg"
-            icon="car-outline"
-            value={transportCost}
-            onChangeValue={setTransportCost}
-            saving={saving}
-          />
+          <Text style={ss.hintText}>
+            {ownerDeliversBoat
+              ? "Tilføj materialer hvis relevant."
+              : "Tilføj transport eller materialer hvis relevant."}
+          </Text>
+          {!ownerDeliversBoat ? (
+            <BidAddon
+              label="Transport-tillæg"
+              icon="car-outline"
+              value={transportCost}
+              onChangeValue={setTransportCost}
+              saving={saving}
+            />
+          ) : null}
           <BidAddon
             label="Materialer"
             icon="construct-outline"
@@ -791,7 +764,7 @@ export default function PlaceBidScreen() {
           fixedPrice={fixedPrice}
           hourlyRate={hourlyRate}
           estimatedHours={estimatedHours}
-          transportCost={transportCost}
+          transportCost={ownerDeliversBoat ? "" : transportCost}
           materialsCost={materialsCost}
         />
 
@@ -1133,39 +1106,19 @@ const ss = StyleSheet.create({
   suggestionRowLast: { borderBottomWidth: 0 },
   suggestionTitle: { fontWeight: "700", color: C.text, fontSize: 14 },
   suggestionSub: { fontWeight: "600", color: C.muted, fontSize: 12, marginTop: 2 },
-  deliveryActions: { flexDirection: "row", gap: 8, marginBottom: 8 },
-  deliveryBtn: {
-    flex: 1,
+  deliveryActions: { marginBottom: 8 },
+  deliveryMapBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: C.primary,
     borderWidth: 1,
-    borderColor: C.border,
+    borderColor: C.primary,
   },
-  deliveryBtnPrimary: { backgroundColor: C.chipBg, borderColor: C.chipBorder },
-  deliveryBtnText: { fontWeight: "800", color: C.primary, fontSize: 13 },
-  deliveryChosen: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 6,
-    backgroundColor: "#F0FDF4",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#BBF7D0",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  deliveryChosenTextWrap: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
-  },
-  deliveryChosenText: { color: C.success, fontWeight: "700", fontSize: 13, lineHeight: 18 },
-  deliveryChosenTextSub: { color: "#15803D" },
+  deliveryMapBtnText: { fontWeight: "800", color: "#fff", fontSize: 13 },
 
   /* bottom */
   bottomBar: {
