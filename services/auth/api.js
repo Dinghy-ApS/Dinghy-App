@@ -23,12 +23,16 @@ async function signUpProviderWithoutEmailVerification({
   fullName,
   phone,
 }) {
+  const extra = Constants.expoConfig?.extra ?? {};
   const { data, error } = await supabase.functions.invoke(PROVIDER_SIGNUP_FUNCTION, {
     body: {
       email,
       password,
       fullName: cleanStr(fullName),
       phone: cleanStr(phone),
+    },
+    headers: {
+      "x-app-secret": extra.APP_FUNCTION_SECRET ?? "",
     },
   });
 
@@ -43,8 +47,12 @@ async function signUpProviderWithoutEmailVerification({
 
 async function tryAutoConfirmProviderEmail(email) {
   try {
+    const extra = Constants.expoConfig?.extra ?? {};
     const { data, error } = await supabase.functions.invoke(PROVIDER_CONFIRM_EMAIL_FUNCTION, {
       body: { email },
+      headers: {
+        "x-app-secret": extra.APP_FUNCTION_SECRET ?? "",
+      },
     });
 
     if (error) {

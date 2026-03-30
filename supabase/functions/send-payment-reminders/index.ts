@@ -8,7 +8,7 @@ import {
   bodyText,
   infoBox,
   sendEmail,
-} from "./_shared/email.ts";
+} from "../_shared/email.ts";
 
 const SUPABASE_URL     = Deno.env.get("HARBORHUB_SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("HARBORHUB_SUPABASE_SERVICE_ROLE_KEY") ?? "";

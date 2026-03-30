@@ -118,6 +118,33 @@ serve(async (req) => {
 
     const uid = user.id;
 
+    // OPGAVE 5: En bruger må kun slette sig selv.
+    // Hvis der sendes et requestedUid der afviger fra JWT-uid → tjek admin-rolle.
+    let body: any = {};
+    try {
+      body = await req.json();
+    } catch {
+      body = {};
+    }
+
+    const requestedUid = body?.uid ?? null;
+    if (requestedUid && requestedUid !== uid) {
+      // Kun admins må slette andre brugere — tjek via service-role client
+      const supabaseAdmin0 = createClient(
+        Deno.env.get("HARBORHUB_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL") ?? "",
+        Deno.env.get("HARBORHUB_SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+        { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
+      );
+      const { data: profile } = await supabaseAdmin0
+        .from("profiles")
+        .select("role")
+        .eq("id", uid)
+        .single();
+      if (profile?.role !== "admin") {
+        return json(403, { ok: false, error: "Du kan kun slette din egen konto." });
+      }
+    }
+
     // Admin client (bypasser RLS + kan slette auth user)
     // ✅ Sæt både apikey + Authorization for at være “bulletproof”
     const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
@@ -134,13 +161,7 @@ serve(async (req) => {
       },
     });
 
-    // kræv bekræftelse fra klient
-    let body: any = {};
-    try {
-      body = await req.json();
-    } catch {
-      body = {};
-    }
+    // confirm=true kræves (body allerede læst ovenfor)
     if (body?.confirm !== true) {
       return json(400, { ok: false, error: "Mangler confirm=true i body." });
     }

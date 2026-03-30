@@ -125,6 +125,15 @@ Deno.serve(async (req) => {
       return json(405, { ok: false, error: "Kun POST er tilladt." });
     }
 
+    const appSecret = Deno.env.get("APP_FUNCTION_SECRET");
+    const incomingSecret = req.headers.get("x-app-secret");
+    if (!appSecret || incomingSecret !== appSecret) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
     const SUPABASE_URL =
       Deno.env.get("HARBORHUB_SUPABASE_URL") ??
       Deno.env.get("SUPABASE_URL") ??
