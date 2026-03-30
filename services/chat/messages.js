@@ -1,6 +1,7 @@
 // services/chat/messages.js
 import { supabase } from "../../supabase";
-import { throwIfError, mapMessageRow } from "./utils";
+import { toFunctionInvokeError } from "../_shared/utils";
+import { mapMessageRow } from "./utils";
 
 export async function sendMessage(conversationId, _senderId, text) {
   const t = String(text || "").trim();
@@ -11,7 +12,7 @@ export async function sendMessage(conversationId, _senderId, text) {
     body: { conversation_id: conversationId, text: t },
   });
 
-  if (error) throw new Error(error.message || "Kunne ikke sende besked");
+  if (error) throw (await toFunctionInvokeError(error, "Kunne ikke sende besked"));
   // data indeholder message_id/notification_id/push info, men vi behøver ikke bruge det her
   return true;
 }

@@ -193,6 +193,11 @@ export default function OwnerCheckoutScreen() {
       setClientSecret(secret);
     } catch (e) {
       console.error("[OwnerCheckout]", e);
+      if (e?.status === 429) {
+        DinghyAlert.show("Vent lidt", "Prøv igen om et øjeblik", { type: "info" });
+        setLastError("Prøv igen om et øjeblik");
+        return;
+      }
       setLastError(e?.message || "Kunne ikke initialisere betaling.");
     } finally {
       setLoading(false);

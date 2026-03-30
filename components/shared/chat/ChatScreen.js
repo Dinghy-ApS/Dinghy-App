@@ -29,6 +29,7 @@ import {
   sendMessage,
   startConversation,
 } from "../../../services/chatService";
+import ToastBanner from "../profile/ToastBanner";
 import styles from "../../../styles/shared/chat/chatScreenStyles";
 
 const bypassStyles = StyleSheet.create({
@@ -384,6 +385,7 @@ export default function ChatScreen() {
 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState({ visible: false, type: "warning", message: "" });
 
   const [mediaAssets, setMediaAssets] = useState([]); // [{ uri, type }]
   const [uploading, setUploading] = useState(false);
@@ -886,6 +888,14 @@ export default function ChatScreen() {
       await sendMessage(chatId, myId, JSON.stringify(payload));
     } catch (e) {
       console.warn("[ChatScreen] send error:", e?.message || e);
+      if (e?.status === 429) {
+        setToast({
+          visible: true,
+          type: "warning",
+          message: "Du sender for mange beskeder — vent et øjeblik",
+        });
+        return;
+      }
       DinghyAlert.show("Fejl", e?.message || "Kunne ikke sende besked.", { type: "danger" });
     } finally {
       setUploading(false);
@@ -973,6 +983,12 @@ export default function ChatScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <ToastBanner
+        visible={toast.visible}
+        type={toast.type}
+        message={toast.message}
+        onHide={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
       <KeyboardAvoidingView
         style={styles.flex1}
         behavior={Platform.OS === "ios" ? "padding" : "height"}

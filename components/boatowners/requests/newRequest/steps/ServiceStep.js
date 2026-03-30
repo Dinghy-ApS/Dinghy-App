@@ -25,6 +25,10 @@ export default function ServiceStep({
   selectedServiceIds,
   suggestions,
   suggestionsLoading,
+  hasBoatSelected,
+  canRequestSuggestions,
+  suggestionsButtonHidden,
+  onRequestSuggestions,
   onPickService,
   onPickSuggestion,
   findLeafForSuggestion,
@@ -154,6 +158,33 @@ export default function ServiceStep({
       )}
 
       {/* AI suggestions */}
+      {hasBoatSelected && !suggestionsButtonHidden && (
+        <TouchableOpacity
+          style={[
+            localStyles.suggestionButton,
+            !canRequestSuggestions && localStyles.suggestionButtonDisabled,
+          ]}
+          onPress={onRequestSuggestions}
+          activeOpacity={0.85}
+          disabled={!canRequestSuggestions}
+        >
+          {suggestionsLoading ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Ionicons name="sparkles-outline" size={16} color="#FFFFFF" />
+          )}
+          <Text style={localStyles.suggestionButtonText}>
+            {suggestions.length > 0 ? "Hent nye forslag" : "Få forslag til din båd"}
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      {hasBoatSelected && suggestionsButtonHidden && (
+        <Text style={localStyles.suggestionHint}>
+          Forslag er midlertidigt skjult. Prøv igen om et øjeblik.
+        </Text>
+      )}
+
       {(suggestionsLoading || suggestions.length > 0) && (
         <View style={{ marginTop: 14 }}>
           <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
@@ -236,5 +267,31 @@ const localStyles = StyleSheet.create({
   },
   dropdownLayer: {
     zIndex: 10,
+  },
+  suggestionButton: {
+    marginTop: 14,
+    minHeight: 46,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  suggestionButtonDisabled: {
+    opacity: 0.7,
+  },
+  suggestionButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  suggestionHint: {
+    marginTop: 14,
+    color: styles._iconMuted.color,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
   },
 });

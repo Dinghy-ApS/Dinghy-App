@@ -85,7 +85,7 @@ export function derivePermissions(job, role, uid, { reviewedFlag = false } = {})
   const flowStep = String(job?.flow_step ?? "").trim();
   const cancelBlocked = PROTECTED_FLOW_STEPS.has(flowStep);
   const cancelBlockedReason = cancelBlocked
-    ? "Opgaven er i gang eller afventer betaling. Kontakt support@dinghy.dk hvis du har brug for hjælp."
+    ? "Opgaven er i gang eller afventer betaling. Kontakt support.dinghy@gmail.dk hvis du har brug for hjælp."
     : null;
 
   // Chat er OK til og med "paid" (hvis du vil), men IKKE efter anmeldt.

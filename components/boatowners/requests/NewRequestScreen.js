@@ -246,6 +246,9 @@ export default function NewRequestScreen({ navigation, route }) {
       selectedServiceNames,
       suggestions,
       suggestionsLoading,
+      canRequestSuggestions,
+      suggestionsButtonHidden,
+      requestSuggestions,
       findLeafForSuggestion,
       onPickService,
       onPickSuggestion,
@@ -545,6 +548,10 @@ export default function NewRequestScreen({ navigation, route }) {
             selectedServiceIds={selectedServiceIds}
             suggestions={suggestions}
             suggestionsLoading={suggestionsLoading}
+            hasBoatSelected={!!boatId}
+            canRequestSuggestions={canRequestSuggestions}
+            suggestionsButtonHidden={suggestionsButtonHidden}
+            onRequestSuggestions={requestSuggestions}
             onPickService={onPickService}
             onPickSuggestion={onPickSuggestion}
             findLeafForSuggestion={findLeafForSuggestion}

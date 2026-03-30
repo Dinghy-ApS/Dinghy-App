@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { supabase } from "../../../../supabase";
 import { getAvailableServices } from "../../../../services/providersService";
+import { toFunctionInvokeError } from "../../../../services/_shared/utils";
 import {
   useDraftStore,
   usePatchNewRequestDraft,
@@ -41,7 +42,8 @@ export default function useServiceSelector(boatId) {
   const [catalog, setCatalog] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
-  const suggestBoatIdRef = useRef(null);
+  const [suggestionsButtonHiddenUntil, setSuggestionsButtonHiddenUntil] = useState(0);
+  const isMountedRef = useRef(true);
   const serviceQuery = useDraftStore((state) => state.newRequest.serviceQuery);
   const serviceSearchFocused = useDraftStore(
     (state) => state.newRequest.serviceSearchFocused
@@ -88,37 +90,70 @@ export default function useServiceSelector(boatId) {
     return () => { alive = false; };
   }, []);
 
-  // Fetch AI suggestions when boatId changes
   useEffect(() => {
-    if (!boatId || boatId === suggestBoatIdRef.current) return;
-    suggestBoatIdRef.current = boatId;
-
-    let alive = true;
     setSuggestions([]);
-    setSuggestionsLoading(true);
-
-    (async () => {
-      try {
-        const { data, error } = await supabase.functions.invoke("suggest-service-tasks", {
-          body: { boat_id: boatId },
-        });
-        if (!alive) return;
-        if (error) {
-          console.warn("[useServiceSelector] suggest-service-tasks error:", error?.message || error);
-          return;
-        }
-        if (data?.ok && Array.isArray(data.suggestions)) {
-          setSuggestions(data.suggestions);
-        }
-      } catch (e) {
-        console.warn("[useServiceSelector] suggest-service-tasks exception:", e?.message || e);
-      } finally {
-        if (alive) setSuggestionsLoading(false);
-      }
-    })();
-
-    return () => { alive = false; };
+    setSuggestionsLoading(false);
   }, [boatId]);
+
+  useEffect(() => () => {
+    isMountedRef.current = false;
+  }, []);
+
+  useEffect(() => {
+    if (!suggestionsButtonHiddenUntil) return undefined;
+
+    const remainingMs = suggestionsButtonHiddenUntil - Date.now();
+    if (remainingMs <= 0) {
+      setSuggestionsButtonHiddenUntil(0);
+      return undefined;
+    }
+
+    const timeoutId = setTimeout(() => {
+      setSuggestionsButtonHiddenUntil(0);
+    }, remainingMs);
+
+    return () => clearTimeout(timeoutId);
+  }, [suggestionsButtonHiddenUntil]);
+
+  const requestSuggestions = useCallback(async () => {
+    if (!boatId || suggestionsLoading) return;
+
+    try {
+      setSuggestionsLoading(true);
+
+      const { data, error } = await supabase.functions.invoke("suggest-service-tasks", {
+        body: { boat_id: boatId },
+      });
+
+      if (error) {
+        throw await toFunctionInvokeError(error, "Kunne ikke hente forslag.");
+      }
+
+      if (!isMountedRef.current) return;
+
+      if (data?.ok && Array.isArray(data.suggestions)) {
+        setSuggestions(data.suggestions);
+      } else {
+        setSuggestions([]);
+      }
+    } catch (e) {
+      if (!isMountedRef.current) return;
+
+      if (e?.status === 429) {
+        setSuggestionsButtonHiddenUntil(Date.now() + 60_000);
+        setSuggestions([]);
+        return;
+      }
+
+      console.warn("[useServiceSelector] suggest-service-tasks exception:", e?.message || e);
+    } finally {
+      if (isMountedRef.current) setSuggestionsLoading(false);
+    }
+  }, [boatId, suggestionsLoading]);
+
+  const suggestionsButtonHidden = suggestionsButtonHiddenUntil > Date.now();
+  const canRequestSuggestions =
+    Boolean(boatId) && !suggestionsLoading && !suggestionsButtonHidden;
 
   const leaves = useMemo(() => {
     const raw = flattenLeaves(catalog);
@@ -199,6 +234,9 @@ export default function useServiceSelector(boatId) {
     selectedServiceNames,
     suggestions,
     suggestionsLoading,
+    canRequestSuggestions,
+    suggestionsButtonHidden,
+    requestSuggestions,
     findLeafForSuggestion,
     resetServiceSelector,
     onPickService,

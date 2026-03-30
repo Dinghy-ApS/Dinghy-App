@@ -125,9 +125,13 @@ Deno.serve(async (req) => {
       return json(405, { ok: false, error: "Kun POST er tilladt." });
     }
 
-    const appSecret = Deno.env.get("APP_FUNCTION_SECRET");
-    const incomingSecret = req.headers.get("x-app-secret");
-    if (!appSecret || incomingSecret !== appSecret) {
+    const apiKey =
+      req.headers.get("apikey") ||
+      req.headers.get("Authorization")?.replace("Bearer ", "");
+
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+
+    if (!apiKey || apiKey !== anonKey) {
       return new Response(JSON.stringify({ error: "Forbidden" }), {
         status: 403,
         headers: { "Content-Type": "application/json" },

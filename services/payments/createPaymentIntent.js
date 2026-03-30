@@ -1,5 +1,6 @@
 // services/payments/createPaymentIntent.js
 import { supabase } from "../../supabase";
+import { toFunctionInvokeError } from "../_shared/utils";
 
 async function getJwt() {
   const { data } = await supabase.auth.getSession();
@@ -18,24 +19,7 @@ export async function createPaymentIntentForServiceRequest({ service_request_id 
     headers: { Authorization: `Bearer ${jwt}` },
   });
 
-  if (error) {
-    // ✅ HER ligger den rigtige fejl (JSON body) – ikke i error.message
-    let bodyText = "";
-    try {
-      bodyText = await error.context?.text?.();
-    } catch (_) {}
-
-    console.log("EDGE ERROR MESSAGE:", error.message);
-    console.log("EDGE ERROR BODY TEXT:", bodyText);
-
-    let parsed = null;
-    try {
-      parsed = bodyText ? JSON.parse(bodyText) : null;
-    } catch (_) {}
-
-    const msg = parsed?.error || parsed?.message || bodyText || error.message || "Serverfejl";
-    throw new Error(msg);
-  }
+  if (error) throw (await toFunctionInvokeError(error, "Serverfejl"));
 
   if (!data?.clientSecret) throw new Error("Serveren returnerede ikke clientSecret.");
 

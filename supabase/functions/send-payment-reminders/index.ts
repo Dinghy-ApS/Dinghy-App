@@ -181,7 +181,7 @@ Deno.serve(async (req) => {
                   `Betalingen frigiver dokumentationen fra mekanikeren.`
                 ) +
                 infoBox("Åbn Dinghy-appen og betal for at afslutte opgaven og se dokumentationen.", "blue") +
-                bodyText(`Har du spørgsmål? Skriv til os på support@dinghy.dk.`),
+                bodyText(`Har du spørgsmål? Skriv til os på support.dinghy@gmail.dk.`),
             });
 
             await sendEmail({

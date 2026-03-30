@@ -1,6 +1,7 @@
 // supabase/functions/chat-send-message/index.ts
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { enforceUserRateLimit } from "../_shared/rate-limit.ts";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_MAX_CHUNK = 100;
@@ -99,6 +100,15 @@ serve(async (req) => {
     }
 
     const senderId = userData.user.id;
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+    const rateLimitResponse = await enforceUserRateLimit({
+      admin,
+      userId: senderId,
+      functionName: "chat-send-message",
+      maxPerMinute: 30,
+    });
+    if (rateLimitResponse) return rateLimitResponse;
 
     const body = await req.json().catch(() => ({}));
     const conversationId = String(body?.conversation_id || "").trim();
@@ -116,9 +126,6 @@ serve(async (req) => {
         headers: { "Content-Type": "application/json" },
       });
     }
-
-    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
-
     // 1) Membership + find recipient
     const { data: members, error: mErr } = await admin
       .from("conversation_members")

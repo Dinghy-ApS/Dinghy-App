@@ -1,6 +1,7 @@
 // supabase/functions/create-payment-intent/index.ts
 import { Stripe } from "https://esm.sh/stripe@14.25.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { enforceUserRateLimit } from "../_shared/rate-limit.ts";
 
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const SUPABASE_URL      = Deno.env.get("HARBORHUB_SUPABASE_URL") ?? "";
@@ -60,6 +61,14 @@ Deno.serve(async (req) => {
     if (userErr || !user) {
       return json({ error: `Unauthorized: ${userErr?.message || "no user"}` }, 401);
     }
+
+    const rateLimitResponse = await enforceUserRateLimit({
+      admin: supabase,
+      userId: user.id,
+      functionName: "create-payment-intent",
+      maxPerMinute: 5,
+    });
+    if (rateLimitResponse) return rateLimitResponse;
 
     const body = await req.json().catch(() => ({}));
     const service_request_id = body?.service_request_id ?? null;

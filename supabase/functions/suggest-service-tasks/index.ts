@@ -6,6 +6,7 @@
 //
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4?target=deno";
+import { enforceUserRateLimit } from "../_shared/rate-limit.ts";
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -112,6 +113,14 @@ serve(async (req) => {
   if (!boatId) return json({ error: "boat_id er påkrævet" }, 400);
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+  const rateLimitResponse = await enforceUserRateLimit({
+    admin,
+    userId: ownerId,
+    functionName: "suggest-service-tasks",
+    maxPerMinute: 10,
+  });
+  if (rateLimitResponse) return rateLimitResponse;
 
   // Fetch boat — must belong to authed owner
   const { data: boat, error: boatErr } = await admin
