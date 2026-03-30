@@ -164,6 +164,12 @@ function compactTypeLabel(value) {
   return `${unique[0]} • ${unique[1]} +${unique.length - 2}`;
 }
 
+function formatKrOrDash(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return "—";
+  return DKK(amount);
+}
+
 function StarsInline({ rating }) {
   const r = Number(rating || 0);
   if (!r) return <Text style={styles.bidMuted}>—</Text>;
@@ -551,6 +557,15 @@ export default function JobDetailView({
     () => compactTypeLabel(selectedServicesText || job?.service_name || ""),
     [selectedServicesText, job?.service_name]
   );
+  const winterStorage = useMemo(() => job?.winterStorage || null, [job?.winterStorage]);
+  const winterStorageAddOnsText = useMemo(() => {
+    const items = Array.isArray(winterStorage?.services?.addOns) ? winterStorage.services.addOns : [];
+    if (!items.length) return "";
+    return items
+      .map((item) => String(item?.label || item?.key || "").trim())
+      .filter(Boolean)
+      .join(", ");
+  }, [winterStorage?.services?.addOns]);
   const canToggleDescription = descriptionLineCount > DESCRIPTION_COLLAPSED_LINES;
   const shouldLimitHistoricDetails = ["completed", "paid", "reviewed"].includes(
     String(P?.status || "").toLowerCase()
@@ -1067,6 +1082,142 @@ export default function JobDetailView({
                     <Text style={styles.linkBtnText}>{descExpanded ? "Vis mindre" : "Vis mere"}</Text>
                   </TouchableOpacity>
                 ) : null}
+              </View>
+            </>
+          )}
+
+          {!!winterStorage && (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.section}>
+                <View style={styles.sectionTitleRow}>
+                  <Ionicons name="snow-outline" size={18} color={styles._iconMuted.color} />
+                  <Text style={styles.sectionTitle}>Vinteropbevaring</Text>
+                </View>
+
+                <View style={styles.transportCard}>
+                  <Text style={[styles.transportHintText, { fontWeight: "900" }]}>
+                    Status: {winterStorage.workflowStatusLabel}
+                  </Text>
+                  <View style={styles.transportInlineRow}>
+                    <Ionicons name="home-outline" size={14} color={styles._iconMuted.color} />
+                    <Text style={styles.transportInlineText}>
+                      Opbevaring: {winterStorage.storageTypeLabel}
+                    </Text>
+                  </View>
+                  <View style={styles.transportInlineRow}>
+                    <Ionicons name="log-in-outline" size={14} color={styles._iconMuted.color} />
+                    <Text style={styles.transportInlineText}>
+                      Indlevering: {winterStorage.logistics.intakeMethodLabel}
+                    </Text>
+                  </View>
+                  <View style={styles.transportInlineRow}>
+                    <Ionicons name="log-out-outline" size={14} color={styles._iconMuted.color} />
+                    <Text style={styles.transportInlineText}>
+                      Udlevering: {winterStorage.logistics.returnMethodLabel}
+                    </Text>
+                  </View>
+                  {winterStorage.logistics.haulOut ? (
+                    <View style={styles.transportInlineRow}>
+                      <Ionicons name="arrow-up-circle-outline" size={14} color={styles._iconMuted.color} />
+                      <Text style={styles.transportInlineText}>Kræver ophejsning</Text>
+                    </View>
+                  ) : null}
+                  {winterStorage.logistics.launch ? (
+                    <View style={styles.transportInlineRow}>
+                      <Ionicons name="arrow-down-circle-outline" size={14} color={styles._iconMuted.color} />
+                      <Text style={styles.transportInlineText}>Søsætning er valgt</Text>
+                    </View>
+                  ) : null}
+                  {winterStorage.dates.startDate || winterStorage.dates.expectedEndDate ? (
+                    <View style={styles.transportInlineRow}>
+                      <Ionicons name="calendar-outline" size={14} color={styles._iconMuted.color} />
+                      <Text style={styles.transportInlineText}>
+                        {winterStorage.dates.startDate
+                          ? `Starter ${new Date(winterStorage.dates.startDate).toLocaleDateString("da-DK")}`
+                          : "Startdato ikke angivet"}
+                        {winterStorage.dates.expectedEndDate
+                          ? ` · Slutter ${new Date(winterStorage.dates.expectedEndDate).toLocaleDateString("da-DK")}`
+                          : ""}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {!!winterStorage.dates.returnTiming ? (
+                    <View style={styles.transportInlineRow}>
+                      <Ionicons name="time-outline" size={14} color={styles._iconMuted.color} />
+                      <Text style={styles.transportInlineText}>
+                        {winterStorage.dates.returnTiming}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                {(winterStorageAddOnsText ||
+                  winterStorage.services.repairsRequested ||
+                  winterStorage.services.serviceNote ||
+                  winterStorage.services.repairsNote) && (
+                  <View style={styles.transportCard}>
+                    {!!winterStorageAddOnsText && (
+                      <Text style={styles.transportHintText}>Tilvalg: {winterStorageAddOnsText}</Text>
+                    )}
+                    {!!winterStorage.services.serviceNote && (
+                      <Text style={[styles.transportInlineText, { marginTop: winterStorageAddOnsText ? 8 : 0 }]}>
+                        {winterStorage.services.serviceNote}
+                      </Text>
+                    )}
+                    {winterStorage.services.repairsRequested ? (
+                      <Text style={[styles.transportInlineText, { marginTop: 8 }]}>
+                        Reparationer må udføres under opbevaringen.
+                      </Text>
+                    ) : null}
+                    {!!winterStorage.services.repairsNote && (
+                      <Text style={[styles.transportInlineText, { marginTop: 4 }]}>
+                        {winterStorage.services.repairsNote}
+                      </Text>
+                    )}
+                  </View>
+                )}
+
+                {(winterStorage.pricing.totalEstimate != null ||
+                  winterStorage.pricing.deposit != null ||
+                  winterStorage.fileCategorySummary.length > 0) && (
+                  <View style={styles.transportCard}>
+                    <Text style={[styles.transportHintText, { fontWeight: "900" }]}>Pris & dokumentation</Text>
+                    <View style={styles.transportInlineRow}>
+                      <Ionicons name="cash-outline" size={14} color={styles._iconMuted.color} />
+                      <Text style={styles.transportInlineText}>
+                        Grundpris: {formatKrOrDash(winterStorage.pricing.baseStoragePrice)}
+                      </Text>
+                    </View>
+                    <View style={styles.transportInlineRow}>
+                      <Ionicons name="car-outline" size={14} color={styles._iconMuted.color} />
+                      <Text style={styles.transportInlineText}>
+                        Logistik: {formatKrOrDash(winterStorage.pricing.logisticsPrice)}
+                      </Text>
+                    </View>
+                    <View style={styles.transportInlineRow}>
+                      <Ionicons name="wallet-outline" size={14} color={styles._iconMuted.color} />
+                      <Text style={styles.transportInlineText}>
+                        Depositum: {formatKrOrDash(winterStorage.pricing.deposit)}
+                      </Text>
+                    </View>
+                    <View style={styles.transportInlineRow}>
+                      <Ionicons name="receipt-outline" size={14} color={styles._iconMuted.color} />
+                      <Text style={styles.transportInlineText}>
+                        Estimat: {formatKrOrDash(winterStorage.pricing.totalEstimate)}
+                      </Text>
+                    </View>
+
+                    {winterStorage.fileCategorySummary.length > 0 ? (
+                      <Text style={[styles.transportInlineText, { marginTop: 8 }]}>
+                        Dokumentkategorier:{" "}
+                        {winterStorage.fileCategorySummary
+                          .map((item) => `${item.label} (${item.count})`)
+                          .join(" · ")}
+                      </Text>
+                    ) : null}
+                  </View>
+                )}
               </View>
             </>
           )}

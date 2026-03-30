@@ -369,6 +369,13 @@ function App() {
                         require("./components/boatowners/requests/EditRequestScreen").default
                       }
                     />
+                    <Stack.Screen
+                      name="WinterStorageRequest"
+                      options={{ headerShown: false }}
+                      getComponent={() =>
+                        require("./components/boatowners/requests/WinterStorageRequestScreen").default
+                      }
+                    />
 
                     {/* ✅ BidDetail (owner klikker på bud) */}
                     <Stack.Screen

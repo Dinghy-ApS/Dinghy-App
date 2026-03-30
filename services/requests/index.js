@@ -12,3 +12,4 @@ export * from "./updates";
 export * from "./resolveRequestImageUri";
 export * from "./reviewFlags";
 export * from "./tables";
+export * from "./winterStorage";

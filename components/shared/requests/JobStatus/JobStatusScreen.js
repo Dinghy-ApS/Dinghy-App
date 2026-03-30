@@ -167,6 +167,7 @@ export default function JobStatusScreen() {
 
   const title = job?.service_name || job?.title || "Opgave";
   const createdLabel = formatRelativeTimeDa(jobRaw?.created_at ?? job?.created_at);
+  const winterStorage = useMemo(() => job?.winterStorage || null, [job?.winterStorage]);
 
   const acceptedPrice = moneyOrNull(jobRaw?.accepted_price ?? job?.accepted_price);
   const budget = moneyOrNull(jobRaw?.budget ?? job?.budget);
@@ -251,6 +252,157 @@ export default function JobStatusScreen() {
     const startedTs = pickTsLabel(startedAt);
     const completedTs = pickTsLabel(completedAt);
     const paidTs = pickTsLabel(paidAt || paymentSucceededAt);
+
+    if (winterStorage) {
+      const workflowOrder = [
+        {
+          key: "created",
+          title: "Oprettet",
+          subtitle: "Aftalen er oprettet og venter på næste planlægningsskridt.",
+          icon: "clipboard-outline",
+          ts: createdTs,
+        },
+        {
+          key: "awaiting_scheduling",
+          title: "Afventer planlægning",
+          subtitle: "Tid og praktiske detaljer for indlevering skal koordineres.",
+          icon: "calendar-outline",
+        },
+        {
+          key: "planned_for_intake",
+          title: "Planlagt til indlevering",
+          subtitle: "Indlevering eller afhentning er planlagt.",
+          icon: "time-outline",
+        },
+        {
+          key: "received",
+          title: "Modtaget",
+          subtitle: "Båden er modtaget hos vinteropbevaringen.",
+          icon: "download-outline",
+        },
+        {
+          key: "in_storage",
+          title: "I opbevaring",
+          subtitle: "Båden står nu i opbevaring for sæsonen.",
+          icon: "home-outline",
+        },
+        {
+          key: "under_service",
+          title: "Under service/reparation",
+          subtitle: "Service eller reparationer udføres under opholdet.",
+          icon: "construct-outline",
+        },
+        {
+          key: "ready_for_season",
+          title: "Klar til sæson",
+          subtitle: "Båden er klar til forår, søsætning eller næste skridt.",
+          icon: "sunny-outline",
+        },
+        {
+          key: "ready_for_handover",
+          title: "Klar til afhentning/levering",
+          subtitle: "Returlevering eller afhentning kan nu gennemføres.",
+          icon: "log-out-outline",
+        },
+        {
+          key: "completed",
+          title: "Afsluttet",
+          subtitle: "Vinteropbevaringen er afsluttet.",
+          icon: "checkmark-done-outline",
+          ts: completedTs,
+        },
+      ];
+
+      const workflowIndex = Math.max(
+        0,
+        workflowOrder.findIndex((step) => step.key === winterStorage.workflowStatus)
+      );
+      const resolvedWorkflowIndex = workflowIndex >= 0 ? workflowIndex : 0;
+
+      const winterSteps = workflowOrder.map((step, index) => {
+        const state =
+          index < resolvedWorkflowIndex
+            ? "done"
+            : index === resolvedWorkflowIndex
+            ? "current"
+            : "locked";
+
+        return {
+          ...step,
+          state,
+          action:
+            canChat && index === resolvedWorkflowIndex && index >= 1
+              ? { label: "Åbn chat", onPress: openChat, visible: true }
+              : { visible: false },
+        };
+      });
+
+      if (viewAs === "provider") {
+        winterSteps.push(
+          {
+            key: "payment",
+            title: isPaid ? "Betaling modtaget" : "Afventer betaling",
+            subtitle: isPaid
+              ? "Betalingen fra bådejeren er gennemført."
+              : "Betaling håndteres, når opbevaringsforløbet er afsluttet.",
+            ts: paidTs,
+            state: isPaid ? "done" : statusSlug === "completed" || statusSlug === "paid" || statusSlug === "reviewed" ? "current" : "locked",
+            icon: "card-outline",
+          },
+          {
+            key: "history",
+            title: "Afsluttede opgaver",
+            subtitle: "Du kan finde opgaven under Profil → Færdige opgaver.",
+            ts: "",
+            state: isCompleted ? "done" : "locked",
+            icon: "list-outline",
+            action: isCompleted
+              ? { label: "Se færdige opgaver", onPress: goToProviderHistory, visible: true }
+              : { visible: false },
+          }
+        );
+
+        return winterSteps;
+      }
+
+      winterSteps.push(
+        {
+          key: "payment",
+          title: isPaid ? "Betalt" : "Klar til betaling",
+          subtitle: isPaid
+            ? "Betalingen er gennemført."
+            : "Når du betaler, kan sæsonforløbet afsluttes helt.",
+          ts: paidTs,
+          state: isPaid ? "done" : isCompleted ? "current" : "locked",
+          icon: "card-outline",
+          action: canPay ? { label: "Betal nu", onPress: goToPayment, visible: true } : { visible: false },
+        },
+        {
+          key: "review",
+          title: isReviewed ? "Anmeldt" : "Klar til anmeldelse",
+          subtitle: isReviewed
+            ? "Tak for din anmeldelse."
+            : "Når forløbet er betalt, kan du anmelde samarbejdet.",
+          ts: "",
+          state: isReviewed ? "done" : isPaid ? "current" : "locked",
+          icon: "star-outline",
+          action: canReview ? { label: "Giv anmeldelse", onPress: goToReview, visible: true } : { visible: false },
+        },
+        {
+          key: "history",
+          title: "Afsluttede opgaver",
+          subtitle: "Du kan finde denne opgave under Profil → Afsluttede opgaver.",
+          ts: "",
+          state: isCompleted ? "done" : "locked",
+          icon: "list-outline",
+          action: isCompleted
+            ? { label: "Se afsluttede opgaver", onPress: goToHistory, visible: true }
+            : { visible: false },
+        }
+      );
+
+      return winterSteps;
+    }
 
     const openSubtitle = isOpenPhase
       ? "Mekanikere kan nu byde. Du kan sammenligne bud og vælge den bedste."
@@ -447,6 +599,7 @@ export default function JobStatusScreen() {
     goToHistory,
     goToProviderHistory,
     goToServiceBook,
+    winterStorage,
   ]);
 
   if (loading) {
@@ -501,6 +654,20 @@ export default function JobStatusScreen() {
               : "Opgaven bevæger sig automatisk fremad, når du og mekanikeren handler."}
           </Text>
         </View>
+
+        {!!winterStorage && (
+          <View style={styles.noteCard}>
+            <Ionicons name="snow-outline" size={18} color={styles._iconPrimary.color} />
+            <Text style={styles.noteText}>
+              Vinteropbevaring: {winterStorage.workflowStatusLabel}. {winterStorage.storageTypeLabel}.
+              {" "}
+              {winterStorage.logistics.intakeMethodLabel} / {winterStorage.logistics.returnMethodLabel}.
+              {winterStorage.pricing.totalEstimate != null
+                ? ` Estimat ${DKK(winterStorage.pricing.totalEstimate)}.`
+                : ""}
+            </Text>
+          </View>
+        )}
 
         <View style={styles.timeline}>
           {steps.map((s, idx) => {

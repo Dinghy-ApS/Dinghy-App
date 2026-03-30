@@ -3,6 +3,7 @@ import { Linking, Platform } from "react-native";
 import { supabase } from "../../supabase";
 import { toFiniteOrNull, moneyOrNull } from "./helpers";
 import { normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
+import { normalizeWinterStorageDetails } from "./winterStorage";
 export { resolveRequestImageUri } from "./resolveRequestImageUri";
 
 /** ---------- format helpers ---------- */
@@ -309,7 +310,11 @@ function normalizeMedia(raw, imageFallback) {
           ? "image"
           : inferTypeFromPath(path);
 
-      out.push({ path, type });
+      out.push({
+        ...item,
+        path,
+        type,
+      });
     }
   }
 
@@ -504,6 +509,7 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
 
     deadlineLabel: formatDeadline({ ...sr, payload }),
     locationParsed: extractLocation({ ...sr, payload }),
+    winterStorage: normalizeWinterStorageDetails({ ...sr, payload }),
   };
 }
 

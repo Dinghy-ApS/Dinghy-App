@@ -536,6 +536,38 @@ export default function NewRequestScreen({ navigation, route }) {
           </View>
         </View>
 
+        <TouchableOpacity
+          style={[styles.card, { paddingVertical: 14 }]}
+          onPress={() => navigation.navigate("WinterStorageRequest")}
+          activeOpacity={0.92}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                backgroundColor: "#EFF6FF",
+                borderWidth: 1,
+                borderColor: "#BFDBFE",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Ionicons name="snow-outline" size={20} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontSize: 15, fontWeight: "900" }}>
+                Opret Vinteropbevaring
+              </Text>
+              <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 2 }}>
+                Brug et separat flow til sæsonopbevaring, logistik, priser og dokumentation.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={styles._iconMuted.color} />
+          </View>
+        </TouchableOpacity>
+
         {/* Stepper */}
         <RequestStepper steps={steps} step={step} onJumpTo={jumpBackTo} />
 

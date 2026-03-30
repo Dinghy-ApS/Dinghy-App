@@ -14,6 +14,7 @@ import { searchAddressSuggestions } from "../../../../services/maps/addressAutoc
 import {
   DKK,
   formatRelativeTimeDa,
+  isWinterStorageRequest,
   normalizeServiceRequest,
   openMapsRoute,
   placeBid,
@@ -909,8 +910,10 @@ const onPrimaryPress = useCallback(() => {
   // ✅ NY: redigér opgave (kun owner + open + ikke tildelt -> styres af P.canEditRequest)
   const onEditRequest = useCallback(() => {
     if (!jobId) return;
-    navigation.navigate("EditRequest", { jobId });
-  }, [navigation, jobId]);
+    navigation.navigate(isWinterStorageRequest(job) ? "WinterStorageRequest" : "EditRequest", {
+      jobId,
+    });
+  }, [job, navigation, jobId]);
 
   const onProposeTime = useCallback(async (time, proposedBy) => {
     const requestId = job?.id ?? jobId;
