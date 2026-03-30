@@ -38,7 +38,7 @@ const toIntOrNull = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
-const STEPS = ["Grundlæggende", "Mål & specs", "Motor", "Identifikation"];
+const STEPS = ["Grundlæggende", "Mål & specs", "Motor", "Gem"];
 
 /* ---- Step progress bar ---- */
 function StepBar({ step, total }) {
@@ -871,44 +871,13 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
             </View>
           )}
 
-          {/* ── STEP 3: Identifikation ── */}
+          {/* ── STEP 3: Gem ── */}
           {step === 3 && (
             <View>
-              <Text style={styles.title}>Identifikation</Text>
-              <Text style={{ color: "#6B7280", fontSize: 14, marginBottom: 16, marginTop: -4 }}>
-                Valgfrit — bruges til automatisk opslag hos Søfartsstyrelsen.
+              <Text style={styles.title}>{isEdit ? "Gem ændringer" : "Klar til at gemme"}</Text>
+              <Text style={{ color: "#6B7280", fontSize: 14, marginBottom: 24, marginTop: -4 }}>
+                {isEdit ? "Tryk nedenfor for at gemme dine ændringer." : "Alt ser godt ud — tryk nedenfor for at tilføje båden."}
               </Text>
-
-              <SectionLabel text="Kaldssignal" />
-              <TextInput
-                style={styles.input}
-                placeholder="fx OX1234"
-                placeholderTextColor="#9CA3AF"
-                value={callSign}
-                onChangeText={setCallSign}
-                autoCapitalize="characters"
-                editable={!saving}
-                returnKeyType="next"
-              />
-
-              <SectionLabel text="MMSI-nummer" />
-              <TextInput
-                style={styles.input}
-                placeholder="fx 219123456"
-                placeholderTextColor="#9CA3AF"
-                value={mmsi}
-                onChangeText={setMmsi}
-                keyboardType="number-pad"
-                editable={!saving}
-                returnKeyType="done"
-              />
-
-              <View style={{ backgroundColor: "#F0F7FF", borderRadius: 10, padding: 12, marginTop: 8, marginBottom: 20, flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
-                <Ionicons name="sparkles-outline" size={18} color="#2563EB" style={{ marginTop: 1 }} />
-                <Text style={{ color: "#1D4ED8", fontSize: 13, flex: 1 }}>
-                  Kaldssignal og MMSI bruges automatisk til opslag hos Søfartsstyrelsen, når du genererer AI-serviceforslag til din båd.
-                </Text>
-              </View>
 
               {/* Save button on last step */}
               <TouchableOpacity

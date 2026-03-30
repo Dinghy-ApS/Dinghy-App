@@ -23,8 +23,10 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import { ensureProfileRow } from "../../../services/auth/profiles";
+import { saveProviderProfile } from "../../../services/providers/profile";
 import { cleanStr, throwIfError } from "../../../services/auth/helpers";
 import { AUTH_METHODS } from "../../../constants/authProviders";
+import { PhoneNumberInput } from "react-native-paper-phone-number-input";
 import AppAlert from "../AppAlert";
 import useAppAlert from "../../../hooks/useAppAlert";
 
@@ -51,8 +53,8 @@ export default function CompleteProfileScreen({ route }) {
   // ── Felter ─────────────────────────────────────────────────────────────────
   const [name,    setName]    = useState(cleanStr(prefillName)  || "");
   const [email,   setEmail]   = useState(cleanStr(prefillEmail) || "");
-  const [phone,   setPhone]   = useState("");
-  const [cvr,     setCvr]     = useState("");
+  const [phone,       setPhone]       = useState("");
+  const [countryCode, setCountryCode] = useState("DK");
   const [company, setCompany] = useState("");
 
   // ── Rolle ──────────────────────────────────────────────────────────────────
@@ -72,9 +74,7 @@ export default function CompleteProfileScreen({ route }) {
   // Vis felter der MANGLER
   const needName  = !nameReadOnly;
   const needEmail = !emailReadOnly;
-  // Telefon er altid valgfrit kontaktfelt — aldrig login-metode
-  const needPhone = true;
-  const needCvr   = role === "provider";
+  const needCompany = role === "provider";
 
   // ── Gem ────────────────────────────────────────────────────────────────────
   const handleSave = useCallback(async () => {
@@ -82,7 +82,6 @@ export default function CompleteProfileScreen({ route }) {
     const cleanEmail   = cleanStr(email);
     const cleanPhone   = cleanStr(phone);
     const cleanRole    = role;
-    const cleanCvr     = cleanStr(cvr);
     const cleanCompany = cleanStr(company);
 
     // Validering
@@ -94,10 +93,6 @@ export default function CompleteProfileScreen({ route }) {
     }
     if (needEmail && !cleanEmail) {
       showAlert("Manglende info", "Indtast din e-mail.", { type: "warning" }); return;
-    }
-    // Telefonnummer er valgfrit
-    if (needCvr && !cleanCvr) {
-      showAlert("Manglende info", "Indtast dit CVR-nummer.", { type: "warning" }); return;
     }
 
     setSaving(true);
@@ -112,17 +107,14 @@ export default function CompleteProfileScreen({ route }) {
         role:                  cleanRole,
         full_name:             cleanName,
         onboarding_completed:  true,
-        ...(cleanPhone  ? { phone: cleanPhone }           : {}),
-        ...(cleanEmail  ? { email: cleanEmail }           : {}),
-        ...(cleanCvr    ? { cvr: cleanCvr }               : {}),
-        ...(cleanCompany? { company_name: cleanCompany }  : {}),
+        ...(cleanPhone   ? { phone: cleanPhone }           : {}),
+        ...(cleanEmail   ? { email: cleanEmail }           : {}),
+        ...(cleanCompany ? { company_name: cleanCompany }  : {}),
       };
 
-      // Opdatér auth metadata
-      const { error: updErr } = await supabase.auth.updateUser({ data: metadata });
-      throwIfError(updErr);
-
-      // Sørg for profiles row
+      // 1. Skriv rolle til profiles-tabellen FØR updateUser fyrer USER_UPDATED-event.
+      //    App.js's onAuthStateChange kalder getUserRole() der læser herfra —
+      //    hvis rollen ikke er her endnu router den ikke videre.
       await ensureProfileRow(u.id, {
         fullName: cleanName,
         role:     cleanRole,
@@ -130,13 +122,23 @@ export default function CompleteProfileScreen({ route }) {
         email:    cleanEmail  || u.email || null,
       });
 
+      // Gem firmanavn direkte i providers-tabellen så det vises i appen
+      if (cleanRole === "provider" && cleanCompany) {
+        await saveProviderProfile(u.id, { company_name: cleanCompany });
+      }
+
+      // 2. Opdatér auth metadata — fyrer USER_UPDATED → App.js router til OwnerRoot/ProviderRoot.
+      //    Profiles-rækken er nu klar, så getUserRole() returnerer korrekt rolle.
+      const { error: updErr } = await supabase.auth.updateUser({ data: metadata });
+      throwIfError(updErr);
+
       // App.js lytter på USER_UPDATED og router automatisk til OwnerRoot/ProviderRoot
     } catch (e) {
       showAlert("Fejl", e?.message || "Noget gik galt. Prøv igen.", { type: "danger" });
     } finally {
       setSaving(false);
     }
-  }, [name, email, phone, role, cvr, company, needEmail, needPhone, needCvr, showAlert]);
+  }, [name, email, phone, role, company, needEmail, needCompany, showAlert]);
 
   // ── Render helpers ─────────────────────────────────────────────────────────
   const renderField = ({ label, value, onChange, placeholder, readOnly, keyboardType = "default", icon }) => (
@@ -206,15 +208,24 @@ export default function CompleteProfileScreen({ route }) {
             })}
 
             {/* ── Telefon (valgfrit kontaktfelt) ── */}
-            {renderField({
-              label: "Telefonnummer (valgfrit)",
-              value: phone,
-              onChange: setPhone,
-              placeholder: "+45 12 34 56 78",
-              readOnly: false,
-              keyboardType: "phone-pad",
-              icon: "call-outline",
-            })}
+            <View style={s.fieldGroup}>
+              <Text style={s.fieldLabel}>Telefonnummer (valgfrit)</Text>
+              <PhoneNumberInput
+                code={countryCode}
+                setCode={setCountryCode}
+                phoneNumber={phone}
+                setPhoneNumber={setPhone}
+                limitMaxLength
+                mode="outlined"
+                placeholder="12 34 56 78"
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                editable={!saving}
+                outlineColor={BORDER}
+                activeOutlineColor={BRAND}
+                style={s.phoneInput}
+              />
+            </View>
 
             {/* ── Rolle ── */}
             <Text style={[s.fieldLabel, { marginTop: 8 }]}>Jeg er</Text>
@@ -240,31 +251,15 @@ export default function CompleteProfileScreen({ route }) {
               </TouchableOpacity>
             </View>
 
-            {/* ── Mekaniker-ekstra ── */}
-            {needCvr && (
-              <View style={s.extraSection}>
-                <Text style={s.extraTitle}>Virksomhedsoplysninger</Text>
-
-                {renderField({
-                  label: "CVR-nummer",
-                  value: cvr,
-                  onChange: setCvr,
-                  placeholder: "12345678",
-                  readOnly: false,
-                  keyboardType: "number-pad",
-                  icon: "business-outline",
-                })}
-
-                {renderField({
-                  label: "Firmanavn",
-                  value: company,
-                  onChange: setCompany,
-                  placeholder: "Jensens Marine ApS",
-                  readOnly: false,
-                  icon: "storefront-outline",
-                })}
-              </View>
-            )}
+            {/* ── Mekaniker-ekstra: firmanavn ── */}
+            {needCompany && renderField({
+              label: "Firmanavn (valgfrit)",
+              value: company,
+              onChange: setCompany,
+              placeholder: "Jensens Marine ApS",
+              readOnly: false,
+              icon: "storefront-outline",
+            })}
 
             {/* ── Gem-knap ── */}
             <TouchableOpacity
@@ -355,6 +350,10 @@ const s = StyleSheet.create({
     fontWeight: "500",
     color: TEXT,
   },
+  phoneInput: {
+    backgroundColor: CARD_BG,
+  },
+
   readOnlyHint: {
     fontSize: 11,
     color: TEXT_MUTED,

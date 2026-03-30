@@ -20,6 +20,7 @@ import { Feather, Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { sliderColors } from "../../../styles/mechanics/requests/startTakingJobsStyles";
 import { saveProviderProfile, setUserRole } from "../../../services/providersService";
+import { getProviderProfile } from "../../../services/providers/profile";
 import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 import OnboardingHeader from "../../mechanics/onboarding/OnboardingHeader";
 
@@ -47,11 +48,11 @@ export default function StartTakingJobs({ navigation, route }) {
   const [addressSuggestions, setAddressSuggestions] = useState([]);
   const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
   const [addressSuggestError, setAddressSuggestError] = useState("");
-  const [resolvingAddress, setResolvingAddress] = useState(false);
 
   const [inlineError, setInlineError] = useState("");
   const suppressAddressSuggestRef = useRef(false);
   const addressSuggestReqRef = useRef(0);
+  const addressInputRef = useRef(null);
 
   const kmLabel = useMemo(() => `${Math.round(km)} km`, [km]);
 
@@ -73,6 +74,18 @@ export default function StartTakingJobs({ navigation, route }) {
         }
 
         if (alive) setUid(sessionUserId);
+
+        // Hvis profilen allerede er komplet (geo + services), gå direkte til JobsFeed
+        try {
+          const profile = await getProviderProfile(sessionUserId);
+          const hasGeo = !!(profile?.geo?.lat && profile?.geo?.lng);
+          const hasServices = Array.isArray(profile?.services) && profile.services.length > 0;
+          if (alive && hasGeo && hasServices) {
+            navigation.replace("JobsFeed");
+          }
+        } catch {
+          // Ignorer fejl — vis onboarding som fallback
+        }
       } catch (e) {
         console.warn("StartTakingJobs: kunne ikke hente supabase user:", e?.message);
         if (alive) setUid(null);
@@ -82,7 +95,7 @@ export default function StartTakingJobs({ navigation, route }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [navigation]);
 
   const applyAddressSuggestion = useCallback((suggestion) => {
     const lat = toFiniteOrNull(suggestion?.lat);
@@ -96,6 +109,7 @@ export default function StartTakingJobs({ navigation, route }) {
     setAddressSuggestions([]);
     setAddressSuggestError("");
     setInlineError("");
+    addressInputRef.current?.blur();
     return true;
   }, []);
 
@@ -240,27 +254,6 @@ export default function StartTakingJobs({ navigation, route }) {
       returnKey: route?.key,
     });
   }, [navigation, picked, address, route?.name, route?.key]);
-
-  const useTypedAddress = useCallback(async () => {
-    const query = String(address || "").trim();
-    if (!query) {
-      setInlineError("Skriv din adresse eller vælg din placering på kortet.");
-      return;
-    }
-
-    setResolvingAddress(true);
-    setInlineError("");
-    try {
-      const resolved = await resolveAddress(query);
-      if (!resolved || !applyAddressSuggestion(resolved)) {
-        setInlineError("Kunne ikke finde adressen. Vælg placeringen på kortet i stedet.");
-        openMap();
-        return;
-      }
-    } finally {
-      setResolvingAddress(false);
-    }
-  }, [address, resolveAddress, applyAddressSuggestion, openMap]);
 
   // Luk onboarding-flow og gå til jobs feed. Onboarding vises igen ved næste login,
   // hvis profil-data (geo/services) stadig er ufuldstændige.
@@ -484,6 +477,7 @@ export default function StartTakingJobs({ navigation, route }) {
             <View style={styles.inputRow}>
               <Ionicons name="search-outline" size={18} color={styles._primary.color} />
               <TextInput
+                ref={addressInputRef}
                 value={address}
                 onChangeText={onChangeAddress}
                 autoCapitalize="none"
@@ -538,42 +532,14 @@ export default function StartTakingJobs({ navigation, route }) {
               </View>
             ) : null}
 
-            <View style={styles.mapBtnRow}>
-              <TouchableOpacity
-                onPress={useTypedAddress}
-                disabled={saving || resolvingAddress}
-                style={[styles.outlineBtn, styles.btnBig]}
-                activeOpacity={0.9}
-              >
-                <View style={styles.btnRow}>
-                  {resolvingAddress ? (
-                    <ActivityIndicator size="small" color={styles._primary.color} />
-                  ) : (
-                    <Ionicons name="pin-outline" size={18} color={styles._primary.color} />
-                  )}
-                  <Text style={styles.outlineBtnText}>
-                    {resolvingAddress ? "Finder adresse..." : "Brug adressen"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity onPress={openMap} style={[styles.mapBtn, styles.btnBig]} disabled={saving}>
-                <View style={styles.btnRow}>
-                  <Ionicons name="map-outline" size={18} color="#fff" />
-                  <Text style={styles.mapBtnText}>
-                    {picked ? "Redigér på kort" : "Vælg på kort"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            {(picked?.label || address) ? (
-              <View style={styles.pickedRow}>
-                <Text style={styles.pickedLabel}>
-                  {picked?.label ? `Valgt: ${picked.label}` : `Adresse: ${address}`}
+            <TouchableOpacity onPress={openMap} style={[styles.mapBtn, styles.btnBig, { marginTop: 14 }]} disabled={saving}>
+              <View style={styles.btnRow}>
+                <Ionicons name="map-outline" size={18} color="#fff" />
+                <Text style={styles.mapBtnText}>
+                  {picked ? "Redigér på kort" : "Vælg på kort"}
                 </Text>
               </View>
-            ) : null}
+            </TouchableOpacity>
 
             {geocoding && (
               <View style={styles.geoRow}>

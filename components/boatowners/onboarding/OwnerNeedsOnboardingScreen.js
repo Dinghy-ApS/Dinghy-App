@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -22,7 +22,22 @@ import {
   saveOwnerOnboardingPatch,
 } from "../../../services/profile/ownerOnboardingService";
 import DinghyAlert from "../../../services/DinghyAlert";
-import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../../constants/transportModes";
+import {
+  TRANSPORT_MODES,
+  TRANSPORT_MODE_LABELS,
+  TRANSPORT_MODE_DESCRIPTIONS,
+  TRANSPORT_MODE_ICONS,
+  normalizeTransportMode,
+  ownerTransports,
+} from "../../../constants/transportModes";
+
+const TRANSPORT_CARD_ORDER = [
+  TRANSPORT_MODES.PICKUP,
+  TRANSPORT_MODES.ONSITE,
+  TRANSPORT_MODES.DROPOFF,
+  TRANSPORT_MODES.SAILING,
+];
+import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
 
 const TOTAL_STEPS = 3;
 const DISTANCE_PRESETS = [10, 30, 50, 100];
@@ -40,6 +55,12 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
   const [geocoding, setGeocoding] = useState(false);
   const [picked, setPicked] = useState(null); // {lat,lng,label}
   const [inlineError, setInlineError] = useState("");
+  const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
+  const [addressSuggestError, setAddressSuggestError] = useState("");
+  const suppressSuggestRef = useRef(false);
+  const suggestReqRef = useRef(0);
+  const addressInputRef = useRef(null);
   const [loadingPrefill, setLoadingPrefill] = useState(true);
   const [transportMode, setTransportMode] = useState(TRANSPORT_MODES.PICKUP);
   const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(30);
@@ -94,6 +115,57 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
       navigation.setParams?.({ pickedLocation: undefined, _pickedTs: undefined });
     }
   }, [pickedTs, pickedLocation, navigation]);
+
+  const applyAddressSuggestion = useCallback((suggestion) => {
+    const lat = toFiniteOrNull(suggestion?.lat);
+    const lng = toFiniteOrNull(suggestion?.lng);
+    if (lat == null || lng == null) return;
+    const label = String(suggestion?.label || "").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    suppressSuggestRef.current = true;
+    setAddress(label);
+    setPicked({ lat, lng, label });
+    setAddressSuggestions([]);
+    setAddressSuggestError("");
+    setInlineError("");
+    addressInputRef.current?.blur();
+  }, []);
+
+  const onChangeAddress = useCallback((text) => {
+    setAddress(text);
+    setAddressSuggestError("");
+    if (inlineError) setInlineError("");
+    if (picked && text.trim() !== String(picked?.label || "").trim()) setPicked(null);
+    if (!text.trim()) setAddressSuggestions([]);
+  }, [picked, inlineError]);
+
+  useEffect(() => {
+    const q = String(address || "").trim();
+    if (suppressSuggestRef.current) {
+      suppressSuggestRef.current = false;
+      return;
+    }
+    if (q.length < 3) {
+      setAddressSuggestions([]);
+      setAddressSuggestLoading(false);
+      return;
+    }
+    const reqId = ++suggestReqRef.current;
+    setAddressSuggestLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchAddressSuggestions(q, { limit: 6, preferDenmark: true });
+        if (suggestReqRef.current !== reqId) return;
+        setAddressSuggestions(results);
+      } catch {
+        if (suggestReqRef.current !== reqId) return;
+        setAddressSuggestions([]);
+        setAddressSuggestError("Kunne ikke hente adresseforslag.");
+      } finally {
+        if (suggestReqRef.current === reqId) setAddressSuggestLoading(false);
+      }
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [address]);
 
   const geocodeAddress = useCallback(async (addr) => {
     try {
@@ -246,13 +318,12 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
 
             <Text style={[styles.label, { marginTop: 14 }]}>Adresse</Text>
             <View style={styles.inputRow}>
+              <Ionicons name="search-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
               <TextInput
+                ref={addressInputRef}
                 placeholder="Fx Skovshoved Havn, 2920 Charlottenlund"
                 value={address}
-                onChangeText={(t) => {
-                  setAddress(t);
-                  if (inlineError) setInlineError("");
-                }}
+                onChangeText={onChangeAddress}
                 autoCapitalize="none"
                 style={styles.input}
                 returnKeyType="done"
@@ -260,17 +331,43 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
               />
             </View>
 
-            <TouchableOpacity onPress={openMap} style={styles.mapBtn} disabled={saving}>
+            {addressSuggestLoading && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
+                <ActivityIndicator size="small" color="#2563EB" />
+                <Text style={{ fontSize: 13, color: "#6B7280" }}>Søger adresser…</Text>
+              </View>
+            )}
+
+            {!!addressSuggestError && (
+              <Text style={{ fontSize: 13, color: "#EF4444", marginTop: 4 }}>{addressSuggestError}</Text>
+            )}
+
+            {addressSuggestions.length > 0 && (
+              <View style={suggestionS.list}>
+                {addressSuggestions.map((item, idx) => (
+                  <TouchableOpacity
+                    key={item.id ?? idx}
+                    style={[suggestionS.row, idx === addressSuggestions.length - 1 && suggestionS.rowLast]}
+                    onPress={() => applyAddressSuggestion(item)}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="location-outline" size={14} color="#2563EB" style={{ marginRight: 8 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={suggestionS.title} numberOfLines={1}>
+                        {item.shortLabel || item.label}
+                      </Text>
+                      {item.secondaryLabel ? (
+                        <Text style={suggestionS.subtitle} numberOfLines={1}>{item.secondaryLabel}</Text>
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
+            <TouchableOpacity onPress={openMap} style={[styles.mapBtn, { marginTop: 14 }]} disabled={saving}>
               <Text style={styles.mapBtnText}>{picked ? "Redigér placering på kort" : "Vælg på kort"}</Text>
             </TouchableOpacity>
-
-            {(picked?.label || address) ? (
-              <View style={styles.pickedRow}>
-                <Text style={styles.pickedLabel}>
-                  {picked?.label ? `Valgt: ${picked.label}` : `Adresse: ${address}`}
-                </Text>
-              </View>
-            ) : null}
 
             {geocoding && (
               <View style={styles.geoRow}>
@@ -291,71 +388,41 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
             </View>
             <Text style={styles.sectionSub}>Vælg hvordan opgaven typisk håndteres. Det kan ændres per opgave.</Text>
 
-            <View style={transportS.modeGrid}>
-              <TouchableOpacity
-                onPress={() => {
-                  setTransportMode(TRANSPORT_MODES.PICKUP);
-                  if (inlineError) setInlineError("");
-                }}
-                style={[
-                  transportS.modeCard,
-                  !ownerTransports(transportMode) && transportS.modeCardOn,
-                ]}
-                disabled={saving}
-                activeOpacity={0.85}
-              >
-                <View style={transportS.modeIconWrap}>
-                  <Ionicons
-                    name="home-outline"
-                    size={18}
-                    color={!ownerTransports(transportMode) ? "#0A84FF" : "#64748B"}
-                  />
-                </View>
-                <View style={transportS.modeTextWrap}>
-                  <Text style={[transportS.modeTitle, !ownerTransports(transportMode) && transportS.modeTitleOn]}>
-                    Mekaniker kommer
-                  </Text>
-                  <Text style={transportS.modeSub}>Mekanikeren kommer til bådens lokation.</Text>
-                </View>
-                {!ownerTransports(transportMode) ? (
-                  <Ionicons name="checkmark-circle" size={20} color="#0A84FF" />
-                ) : null}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => {
-                  setTransportMode(TRANSPORT_MODES.DROPOFF);
-                  if (inlineError) setInlineError("");
-                }}
-                style={[
-                  transportS.modeCard,
-                  ownerTransports(transportMode) && transportS.modeCardOn,
-                ]}
-                disabled={saving}
-                activeOpacity={0.85}
-              >
-                <View style={transportS.modeIconWrap}>
-                  <Ionicons
-                    name="car-outline"
-                    size={18}
-                    color={ownerTransports(transportMode) ? "#0A84FF" : "#64748B"}
-                  />
-                </View>
-                <View style={transportS.modeTextWrap}>
-                  <Text style={[transportS.modeTitle, ownerTransports(transportMode) && transportS.modeTitleOn]}>
-                    Jeg afleverer båden
-                  </Text>
-                  <Text style={transportS.modeSub}>Du kører båden til værksted efter behov.</Text>
-                </View>
-                {ownerTransports(transportMode) ? (
-                  <Ionicons name="checkmark-circle" size={20} color="#0A84FF" />
-                ) : null}
-              </TouchableOpacity>
+            <View style={transportS.grid}>
+              {TRANSPORT_CARD_ORDER.map((mode) => {
+                const active = transportMode === mode;
+                return (
+                  <TouchableOpacity
+                    key={mode}
+                    style={[transportS.card, active && transportS.cardActive]}
+                    onPress={() => setTransportMode(mode)}
+                    disabled={saving}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons
+                      name={TRANSPORT_MODE_ICONS[mode]}
+                      size={26}
+                      color={active ? "#1E6FD9" : "#64748B"}
+                    />
+                    <Text style={[transportS.label, active && transportS.labelActive]}>
+                      {TRANSPORT_MODE_LABELS[mode]}
+                    </Text>
+                    <Text style={transportS.description}>
+                      {TRANSPORT_MODE_DESCRIPTIONS[mode]}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             {ownerTransports(transportMode) && (
               <>
-                <Text style={[styles.sectionSub, { marginTop: 12 }]}>Hvor langt vil du typisk aflevere båden?</Text>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
+                  <Text style={styles.sectionSub}>Hvor langt vil du typisk aflevere båden?</Text>
+                  <View style={{ backgroundColor: "#EFF6FF", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4 }}>
+                    <Text style={{ fontSize: 15, fontWeight: "800", color: "#1E6FD9" }}>{Math.round(deliveryDistanceKm)} km</Text>
+                  </View>
+                </View>
 
                 <Slider
                   value={deliveryDistanceKm}
@@ -403,48 +470,73 @@ export default function OwnerNeedsOnboardingScreen({ navigation, route }) {
   );
 }
 
-const transportS = StyleSheet.create({
-  modeGrid: {
-    marginTop: 12,
-    gap: 10,
-  },
-  modeCard: {
-    borderRadius: 16,
+const suggestionS = StyleSheet.create({
+  list: {
+    marginTop: 4,
+    marginBottom: 4,
     borderWidth: 1,
     borderColor: "#E5E7EB",
+    borderRadius: 12,
+    overflow: "hidden",
     backgroundColor: "#FFFFFF",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+  },
+  row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
   },
-  modeCardOn: {
-    borderColor: "#BFDBFE",
-    backgroundColor: "#EFF6FF",
+  rowLast: {
+    borderBottomWidth: 0,
   },
-  modeIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modeTextWrap: { flex: 1 },
-  modeTitle: {
-    fontSize: 15,
-    fontWeight: "900",
+  title: {
+    fontSize: 14,
+    fontWeight: "600",
     color: "#111827",
   },
-  modeTitleOn: { color: "#0A84FF" },
-  modeSub: {
-    marginTop: 2,
+  subtitle: {
     fontSize: 12,
-    fontWeight: "700",
     color: "#6B7280",
-    lineHeight: 17,
+    marginTop: 1,
+  },
+});
+
+const transportS = StyleSheet.create({
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  card: {
+    width: "48%",
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    padding: 14,
+    gap: 6,
+  },
+  cardActive: {
+    borderColor: "#1E6FD9",
+    backgroundColor: "#EFF6FF",
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: "#0F172A",
+    lineHeight: 18,
+  },
+  labelActive: {
+    color: "#1E6FD9",
+  },
+  description: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: "#64748B",
+    lineHeight: 16,
   },
 });

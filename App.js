@@ -52,6 +52,7 @@ import { linking as linkingConfig } from "./navigation/linking";
 /* Shared (auth) — nyt OTP-flow */
 import AuthLandingScreen from "./components/shared/profile/AuthLandingScreen";
 import AuthOTPScreen from "./components/shared/profile/AuthOTPScreen";
+import EmailConfirmScreen from "./components/shared/profile/EmailConfirmScreen";
 import CompleteProfileScreen from "./components/shared/profile/CompleteProfileScreen";
 
 /* Legacy screens (beholdes til deep-link password reset) */
@@ -269,8 +270,7 @@ function App() {
                         prefillEmail: user.email || null,
                       }}
                       options={{
-                        title: "Fuldfør profil",
-                        headerBackVisible: false, // undgå "tilbage" til login i dette flow
+                        headerShown: false,
                       }}
                     />
                   </>
@@ -637,6 +637,11 @@ function App() {
                   <Stack.Screen
                     name="AuthOTP"
                     component={AuthOTPScreen}
+                    options={{ headerShown: false }}
+                  />
+                  <Stack.Screen
+                    name="EmailConfirm"
+                    component={EmailConfirmScreen}
                     options={{ headerShown: false }}
                   />
                   <Stack.Screen

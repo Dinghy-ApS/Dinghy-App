@@ -15,6 +15,7 @@ import {
 import DinghyAlert from "../../../services/DinghyAlert";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "../../../supabase";
 import styles from "../../../styles/mechanics/requests/chooseWorkStyles";
@@ -125,6 +126,7 @@ function iconForCategoryFeather(name) {
 
 export default function ChooseWorkScreen({ navigation }) {
   const [uid, setUid] = useState(null);
+  const queryClient = useQueryClient();
 
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState([]);
@@ -230,11 +232,12 @@ export default function ChooseWorkScreen({ navigation }) {
   }, [anyExpanded, catalog]);
 
   const finishToProviderRoot = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["providerProfile", uid] });
     navigation.reset({
       index: 0,
       routes: [{ name: "ProviderRoot" }],
     });
-  }, [navigation]);
+  }, [navigation, queryClient, uid]);
 
   const onDone = useCallback(async () => {
     if (!uid) {

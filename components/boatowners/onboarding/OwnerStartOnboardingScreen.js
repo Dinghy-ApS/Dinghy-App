@@ -184,7 +184,7 @@ export default function OwnerStartOnboardingScreen({ navigation, route }) {
         step={1}
         total={TOTAL_STEPS}
         title="Opret din første båd"
-        subtitle="Du skal have mindst én båd, før du kan gå videre."
+        subtitle="Du skal oprette en båd, før du kan gå videre."
         onBack={backToIntro}
         onClose={exitToOwnerHome}
         helpText="Har du spørgsmål?"

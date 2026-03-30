@@ -275,6 +275,19 @@ export function isEmailVerified(user) {
 // ─── Email OTP ────────────────────────────────────────────────────────────────
 
 /**
+ * Gensend bekræftelsesmail (bruges hvis "Confirm email" er slået til i Supabase).
+ */
+export async function resendConfirmation(email) {
+  const clean = cleanStr(email);
+  if (!clean) throw new Error("Email mangler.");
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email: clean,
+  });
+  if (error) throw error;
+}
+
+/**
  * Send OTP-kode til email.
  */
 export async function sendOtp(email) {
