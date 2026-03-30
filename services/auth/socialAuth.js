@@ -117,7 +117,14 @@ export async function signInWithGoogle() {
 
   const result = await WebBrowser.openAuthSessionAsync(url, redirectUrl);
 
-  if (result.type === "cancel" || result.type === "dismiss") return false;
+  console.log("[GoogleAuth] openAuthSessionAsync result:", result.type, result.url ?? "");
+
+  if (result.type === "cancel" || result.type === "dismiss") {
+    // iOS kan lukke browseren og åbne appen via deep link i stedet.
+    // App.js's Linking-handler tager sig af det — returner false her.
+    console.log("[GoogleAuth] Browseren lukket (dismiss/cancel) – afventer evt. deep link.");
+    return false;
+  }
   if (result.type !== "success") {
     throw new Error(
       `Google-login blev afbrudt (${result.type}). Hvis du tester i iOS Simulator, prøv på en rigtig iPhone i stedet.`

@@ -255,9 +255,22 @@ function App() {
                     <Stack.Screen
                       name="CompleteProfile"
                       component={CompleteProfileScreen}
+                      initialParams={{
+                        fromMethod:
+                          user.app_metadata?.provider === "google"
+                            ? "google"
+                            : user.app_metadata?.provider === "apple"
+                            ? "apple"
+                            : "email",
+                        prefillName:
+                          user.user_metadata?.full_name ||
+                          user.user_metadata?.name ||
+                          null,
+                        prefillEmail: user.email || null,
+                      }}
                       options={{
                         title: "Fuldfør profil",
-                        headerBackVisible: false, // undgå “tilbage” til login i dette flow
+                        headerBackVisible: false, // undgå "tilbage" til login i dette flow
                       }}
                     />
                   </>
