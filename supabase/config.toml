@@ -1,21 +1,21 @@
 [functions.chat]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/chat/index.ts"
 
 [functions.delete-user-data]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/delete-user-data/index.ts"
 
 [functions.notifications-send]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/notifications-send/index.ts"
 
 [functions.chat-send-message]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/chat-send-message/index.ts"
 
 [functions.detect-bypass]
@@ -25,42 +25,42 @@ entrypoint = "./functions/detect-bypass/index.ts"
 
 [functions.notify-owner-new-bid]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/notify-owner-new-bid/index.ts"
 
 [functions.notify-owner-job-started]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/notify-owner-job-started/index.ts"
 
 [functions.notify-owner-job-completed]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/notify-owner-job-completed/index.ts"
 
 [functions.notify-owner-job-deadline-expired]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/notify-owner-job-deadline-expired/index.ts"
 
 [functions.notify-owner-service-reminders]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/notify-owner-service-reminders/index.ts"
 
 [functions.notify-providers-job-match]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/notify-providers-job-match/index.ts"
 
 [functions.servicebook-finalize-entry]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/servicebook-finalize-entry/index.ts"
 
 [functions.create-payment-intent]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/create-payment-intent/index.ts"
 
 [functions.stripe-webhook]
@@ -100,10 +100,10 @@ entrypoint = "./functions/auth-provider-confirm-email/index.ts"
 
 [functions.connect-account-status]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/connect-account-status/index.ts"
 
 [functions.suggest-service-tasks]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/suggest-service-tasks/index.ts"
