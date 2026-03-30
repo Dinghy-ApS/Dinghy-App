@@ -157,33 +157,6 @@ export default function ServiceStep({
         </View>
       )}
 
-      {/* AI suggestions */}
-      {hasBoatSelected && !suggestionsButtonHidden && (
-        <TouchableOpacity
-          style={[
-            localStyles.suggestionButton,
-            !canRequestSuggestions && localStyles.suggestionButtonDisabled,
-          ]}
-          onPress={onRequestSuggestions}
-          activeOpacity={0.85}
-          disabled={!canRequestSuggestions}
-        >
-          {suggestionsLoading ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Ionicons name="sparkles-outline" size={16} color="#FFFFFF" />
-          )}
-          <Text style={localStyles.suggestionButtonText}>
-            {suggestions.length > 0 ? "Hent nye forslag" : "Få forslag til din båd"}
-          </Text>
-        </TouchableOpacity>
-      )}
-
-      {hasBoatSelected && suggestionsButtonHidden && (
-        <Text style={localStyles.suggestionHint}>
-          Forslag er midlertidigt skjult. Prøv igen om et øjeblik.
-        </Text>
-      )}
 
       {(suggestionsLoading || suggestions.length > 0) && (
         <View style={{ marginTop: 14 }}>

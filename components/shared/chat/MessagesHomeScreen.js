@@ -629,7 +629,7 @@ export default function MessagesHomeScreen({
   const activeEmptyTitle = filter === "archived" ? "Ingen arkiverede samtaler" : emptyTitle;
   const activeEmptySubtitle =
     filter === "archived"
-      ? "Samtaler uden aktivitet i over 1 måned arkiveres automatisk. Hold nede på en samtale for at arkivere manuelt."
+      ? "Annullerede, færdige og inaktive samtaler arkiveres automatisk. Hold nede på en samtale for at arkivere/gendanne manuelt."
       : emptySubtitle;
 
   const Body = (
