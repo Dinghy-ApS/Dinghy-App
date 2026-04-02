@@ -18,6 +18,7 @@ import * as Location from "expo-location";
 
 import { placeBid, updateBid } from "../../../../services/requestsService";
 import DinghyAlert from "../../../../services/DinghyAlert";
+import { BidSchema, extractZodErrors } from "../../../../lib/schemas/bidSchema";
 import { supabase } from "../../../../supabase";
 import { searchAddressSuggestions } from "../../../../services/maps/addressAutocomplete";
 import { normalizeTransportMode } from "../../../../constants/transportModes";
@@ -152,7 +153,7 @@ function SectionCard({ icon, title, children, style }) {
 }
 
 /* ─── BidAddon (transport / materialer) ─── */
-function BidAddon({ label, icon, value, onChangeValue, saving }) {
+function BidAddon({ label, icon, value, onChangeValue, saving, error }) {
   const enabled = String(value || "").trim() !== "" || value === "__enabled";
   const [open, setOpen] = useState(!!value && String(value).trim() !== "");
 
@@ -181,15 +182,18 @@ function BidAddon({ label, icon, value, onChangeValue, saving }) {
         <Text style={[ss.addonLabel, open && ss.addonLabelActive]}>{label}</Text>
       </TouchableOpacity>
       {open && (
-        <TextInput
-          style={ss.addonInput}
-          placeholder={`${label} (DKK)`}
-          keyboardType="numeric"
-          value={value === "__enabled" ? "" : value}
-          onChangeText={onChangeValue}
-          editable={!saving}
-          returnKeyType="done"
-        />
+        <>
+          <TextInput
+            style={ss.addonInput}
+            placeholder={`${label} (DKK)`}
+            keyboardType="numeric"
+            value={value === "__enabled" ? "" : value}
+            onChangeText={onChangeValue}
+            editable={!saving}
+            returnKeyType="done"
+          />
+          {!!error && <Text style={ss.fieldError}>{error}</Text>}
+        </>
       )}
     </View>
   );
@@ -297,6 +301,7 @@ export default function PlaceBidScreen() {
   const [materialsCost, setMaterialsCost] = useState(initialMaterialsCost);
   const [message, setMessage] = useState(initialMessage);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({});
 
   /* ─── delivery address state ─── */
   const [deliveryLocation, setDeliveryLocation] = useState(
@@ -427,15 +432,21 @@ export default function PlaceBidScreen() {
       return;
     }
 
-    const hasPrice =
-      priceType === "hourly"
-        ? String(hourlyRate || "").trim() && String(estimatedHours || "").trim()
-        : String(fixedPrice || "").trim();
+    const bidValidation = BidSchema.safeParse({
+      priceType,
+      fixedPrice,
+      hourlyRate,
+      estimatedHours,
+      transportCost: ownerDeliversBoat ? "" : transportCost,
+      materialsCost,
+      message,
+    });
 
-    if (!hasPrice) {
-      DinghyAlert.show("Pris mangler", "Udfyld venligst en pris for at sende dit bud.", { type: "danger" });
+    if (!bidValidation.success) {
+      setErrors(extractZodErrors(bidValidation.error));
       return;
     }
+    setErrors({});
 
     let deliveryLocationPayload = null;
     let deliveryDistanceKmPayload = null;
@@ -710,38 +721,43 @@ export default function PlaceBidScreen() {
 
           {/* Fixed price */}
           {priceType === "fixed" && (
-            <TextInput
-              style={ss.input}
-              placeholder="Fast pris (DKK)"
-              keyboardType="numeric"
-              value={fixedPrice}
-              onChangeText={setFixedPrice}
-              editable={!saving}
-              returnKeyType="done"
-            />
+            <>
+              <TextInput
+                style={[ss.input, !!errors.fixedPrice && ss.inputError]}
+                placeholder="Fast pris (DKK)"
+                keyboardType="numeric"
+                value={fixedPrice}
+                onChangeText={(v) => { setFixedPrice(v); setErrors((e) => ({ ...e, fixedPrice: undefined })); }}
+                editable={!saving}
+                returnKeyType="done"
+              />
+              {!!errors.fixedPrice && <Text style={ss.fieldError}>{errors.fixedPrice}</Text>}
+            </>
           )}
 
           {/* Hourly */}
           {priceType === "hourly" && (
             <>
               <TextInput
-                style={ss.input}
+                style={[ss.input, !!errors.hourlyRate && ss.inputError]}
                 placeholder="Timepris (DKK/time)"
                 keyboardType="numeric"
                 value={hourlyRate}
-                onChangeText={setHourlyRate}
+                onChangeText={(v) => { setHourlyRate(v); setErrors((e) => ({ ...e, hourlyRate: undefined })); }}
                 editable={!saving}
                 returnKeyType="next"
               />
+              {!!errors.hourlyRate && <Text style={ss.fieldError}>{errors.hourlyRate}</Text>}
               <TextInput
-                style={ss.input}
+                style={[ss.input, !!errors.estimatedHours && ss.inputError]}
                 placeholder="Estimeret antal timer"
                 keyboardType="decimal-pad"
                 value={estimatedHours}
-                onChangeText={setEstimatedHours}
+                onChangeText={(v) => { setEstimatedHours(v); setErrors((e) => ({ ...e, estimatedHours: undefined })); }}
                 editable={!saving}
                 returnKeyType="done"
               />
+              {!!errors.estimatedHours && <Text style={ss.fieldError}>{errors.estimatedHours}</Text>}
               {!!hourlyRate && !!estimatedHours && Number(hourlyRate) > 0 && Number(estimatedHours) > 0 && (
                 <Text style={ss.estimateText}>
                   Estimeret arbejdspris: {DKK(Math.round(Number(hourlyRate) * Number(estimatedHours)))}
@@ -763,16 +779,18 @@ export default function PlaceBidScreen() {
               label="Transport-tillæg"
               icon="car-outline"
               value={transportCost}
-              onChangeValue={setTransportCost}
+              onChangeValue={(v) => { setTransportCost(v); setErrors((e) => ({ ...e, transportCost: undefined })); }}
               saving={saving}
+              error={errors.transportCost}
             />
           ) : null}
           <BidAddon
             label="Materialer"
             icon="construct-outline"
             value={materialsCost}
-            onChangeValue={setMaterialsCost}
+            onChangeValue={(v) => { setMaterialsCost(v); setErrors((e) => ({ ...e, materialsCost: undefined })); }}
             saving={saving}
+            error={errors.materialsCost}
           />
         </SectionCard>
 
@@ -1142,6 +1160,8 @@ const ss = StyleSheet.create({
   suggestStateRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
   suggestStateText: { color: C.muted, fontWeight: "700", fontSize: 13 },
   errorText: { color: "#EF4444", fontWeight: "700", fontSize: 13, marginBottom: 8 },
+  fieldError: { color: "#DC2626", fontSize: 12, fontWeight: "700", marginTop: 4, marginBottom: 4 },
+  inputError: { borderColor: "#DC2626" },
   suggestionsList: {
     borderRadius: 12,
     borderWidth: 1,

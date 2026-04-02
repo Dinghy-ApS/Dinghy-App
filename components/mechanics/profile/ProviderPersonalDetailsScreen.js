@@ -18,6 +18,7 @@ import { useSessionUserId } from "../../../stores/useSessionStore";
 import ScreenLoader from "../../shared/ScreenLoader";
 import DinghyAlert from "../../../services/DinghyAlert";
 import { saveProviderPersonalDetails } from "../../../services/profile/personalDetailsService";
+import { ProviderProfileSchema, extractZodErrors } from "../../../lib/schemas/userProfileSchema";
 
 function buildFormState(profile) {
   return {
@@ -34,6 +35,7 @@ export default function ProviderPersonalDetailsScreen({ navigation }) {
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(buildFormState(null));
+  const [errors, setErrors] = useState({});
 
   const { data: profile, isPending, refetch } = useQuery({
     queryKey: ["providerProfile", uid],
@@ -77,6 +79,18 @@ export default function ProviderPersonalDetailsScreen({ navigation }) {
 
   const onSave = useCallback(async () => {
     if (!uid) return;
+
+    const validation = ProviderProfileSchema.safeParse({
+      fullName: form.fullName,
+      phone: form.phone,
+      companyName: form.companyName,
+      vatNumber: form.vatNumber,
+    });
+    if (!validation.success) {
+      setErrors(extractZodErrors(validation.error));
+      return;
+    }
+    setErrors({});
 
     setSaving(true);
     try {
@@ -130,12 +144,13 @@ export default function ProviderPersonalDetailsScreen({ navigation }) {
               <Text style={local.fieldLabel}>Navn</Text>
               <TextInput
                 value={form.fullName}
-                onChangeText={(value) => onChangeField("fullName", value)}
-                style={local.input}
+                onChangeText={(value) => { onChangeField("fullName", value); setErrors((e) => ({ ...e, fullName: undefined })); }}
+                style={[local.input, !!errors.fullName && local.inputError]}
                 placeholder="Dit navn"
                 placeholderTextColor="#94A3B8"
                 editable={!saving}
               />
+              {!!errors.fullName && <Text style={local.fieldError}>{errors.fullName}</Text>}
             </View>
 
             <View style={local.fieldBlock}>
@@ -150,38 +165,41 @@ export default function ProviderPersonalDetailsScreen({ navigation }) {
               <Text style={local.fieldLabel}>Telefon</Text>
               <TextInput
                 value={form.phone}
-                onChangeText={(value) => onChangeField("phone", value)}
-                style={local.input}
+                onChangeText={(value) => { onChangeField("phone", value); setErrors((e) => ({ ...e, phone: undefined })); }}
+                style={[local.input, !!errors.phone && local.inputError]}
                 placeholder="Telefonnummer"
                 placeholderTextColor="#94A3B8"
                 keyboardType="phone-pad"
                 editable={!saving}
               />
+              {!!errors.phone && <Text style={local.fieldError}>{errors.phone}</Text>}
             </View>
 
             <View style={local.fieldBlock}>
               <Text style={local.fieldLabel}>Firma</Text>
               <TextInput
                 value={form.companyName}
-                onChangeText={(value) => onChangeField("companyName", value)}
-                style={local.input}
+                onChangeText={(value) => { onChangeField("companyName", value); setErrors((e) => ({ ...e, companyName: undefined })); }}
+                style={[local.input, !!errors.companyName && local.inputError]}
                 placeholder="Firmanavn"
                 placeholderTextColor="#94A3B8"
                 editable={!saving}
               />
+              {!!errors.companyName && <Text style={local.fieldError}>{errors.companyName}</Text>}
             </View>
 
             <View style={local.fieldBlock}>
               <Text style={local.fieldLabel}>CVR</Text>
               <TextInput
                 value={form.vatNumber}
-                onChangeText={(value) => onChangeField("vatNumber", value)}
-                style={local.input}
+                onChangeText={(value) => { onChangeField("vatNumber", value); setErrors((e) => ({ ...e, vatNumber: undefined })); }}
+                style={[local.input, !!errors.vatNumber && local.inputError]}
                 placeholder="CVR-nummer"
                 placeholderTextColor="#94A3B8"
                 keyboardType="number-pad"
                 editable={!saving}
               />
+              {!!errors.vatNumber && <Text style={local.fieldError}>{errors.vatNumber}</Text>}
             </View>
           </View>
 
@@ -351,5 +369,14 @@ const local = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.65,
+  },
+  fieldError: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#DC2626",
+    marginTop: 4,
+  },
+  inputError: {
+    borderColor: "#DC2626",
   },
 });

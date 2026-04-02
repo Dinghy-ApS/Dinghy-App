@@ -1,7 +1,18 @@
 // supabase/functions/create-payment-intent/index.ts
 import { Stripe } from "https://esm.sh/stripe@14.25.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { z } from "https://esm.sh/zod@3.23.8";
 import { enforceUserRateLimit } from "../_shared/rate-limit.ts";
+
+// Validates the computed payment amounts before they are sent to Stripe.
+// Stripe's minimum charge for DKK is 50 øre.
+const PaymentAmountsSchema = z.object({
+  amountMinor: z.number().int("Beløb skal være et heltal i øre").min(50, "Beløb skal mindst være 50 øre (Stripes minimum)"),
+  serviceFeeMinor: z.number().int("Servicegebyr skal være et heltal i øre").min(0),
+  jobPriceMinor: z.number().int("Jobpris skal være et heltal i øre").positive("Jobpris skal være positiv"),
+  currency: z.literal("dkk"),
+  stripeAccountId: z.string().regex(/^acct_/, "Ugyldig Stripe Connect-konto (skal starte med acct_)"),
+});
 
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const SUPABASE_URL      = Deno.env.get("HARBORHUB_SUPABASE_URL") ?? "";
@@ -199,6 +210,19 @@ Deno.serve(async (req) => {
           .update({ status: "canceled", updated_at: new Date().toISOString() })
           .eq("id", existing.id);
       }
+    }
+
+    // ── Validate computed amounts before sending to Stripe ────────────────────
+    const amountValidation = PaymentAmountsSchema.safeParse({
+      amountMinor,
+      serviceFeeMinor,
+      jobPriceMinor,
+      currency: "dkk",
+      stripeAccountId: provider.stripe_account_id,
+    });
+    if (!amountValidation.success) {
+      const msg = amountValidation.error.issues[0]?.message ?? "Ugyldigt beløb";
+      return json({ error: `Payment validation failed: ${msg}` }, 400);
     }
 
     // ── Opret nyt PaymentIntent ───────────────────────────────────────────────
