@@ -12,6 +12,7 @@ import { useNavigation } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import { listenOwnerRequestsSafe } from "../../../services/requestsService";
+import { getReviewEligibilityFromJob } from "../../../lib/reviews/reviewRules";
 import styles from "../../../styles/boatowners/profile/ownerHistoryStyles";
 import ScreenLoader from "../../shared/ScreenLoader";
 import DinghyAlert from "../../../services/DinghyAlert";
@@ -239,9 +240,12 @@ export default function OwnerHistoryScreen() {
       Number.isFinite(acceptedPrice) &&
       acceptedPrice > 0;
 
-    // ✅ Kun anmeld hvis IKKE anmeldt endnu
-    const canReview =
-      !reviewed && (slug === "completed" || isPaid) && !!providerId;
+    const reviewEligibility = getReviewEligibilityFromJob(job, {
+      ownerId: uid || job?.owner_id,
+      providerId,
+      hasExistingReview: reviewed,
+    });
+    const canReview = !reviewed && reviewEligibility.allowed;
 
     // ✅ Override pill-status: hvis reviewed → vis "Anmeldt" selvom DB stadig siger "paid"
     const pillStatus = reviewed ? "reviewed" : job?.status;

@@ -6,14 +6,27 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "development",
+      "env": {
+        "APP_ENV": "development"
+      }
+    },
+    "staging": {
+      "distribution": "internal",
+      "channel": "staging",
+      "env": {
+        "APP_ENV": "staging"
+      }
     },
     "preview": {
-      "distribution": "internal"
+      "extends": "staging"
     },
     "production": {
       "autoIncrement": true,
+      "channel": "production",
       "env": {
+        "APP_ENV": "production",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
         "SENTRY_SKIP_AUTO_RELEASE": "true"
       }

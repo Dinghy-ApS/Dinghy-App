@@ -5,10 +5,7 @@ import { enforceUserRateLimit } from "../_shared/rate-limit.ts";
 import {
   buildPaymentIntentInput,
 } from "../_shared/payment-intent-core.js";
-
-const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
-const SUPABASE_URL      = Deno.env.get("HARBORHUB_SUPABASE_URL") ?? "";
-const SERVICE_ROLE_KEY  = Deno.env.get("HARBORHUB_SUPABASE_SERVICE_ROLE_KEY") ?? "";
+import { getFunctionEnv } from "../_shared/runtime-env.ts";
 
 /**
  * Prismodel:
@@ -21,8 +18,6 @@ const SERVICE_ROLE_KEY  = Deno.env.get("HARBORHUB_SUPABASE_SERVICE_ROLE_KEY") ??
  *  - application_fee_amount = serviceFeeMinor   (Dinghy beholder dette)
  *  - transfer_data.destination = stripe_account_id → provider modtager amountMinor - serviceFeeMinor = jobPriceMinor
  */
-const stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
-
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
@@ -44,9 +39,12 @@ Deno.serve(async (req) => {
   try {
     if (req.method !== "POST") return json({ error: "Method Not Allowed" }, 405);
 
-    if (!STRIPE_SECRET_KEY) return json({ error: "Missing STRIPE_SECRET_KEY" }, 500);
-    if (!SUPABASE_URL)       return json({ error: "Missing HARBORHUB_SUPABASE_URL" }, 500);
-    if (!SERVICE_ROLE_KEY)   return json({ error: "Missing HARBORHUB_SUPABASE_SERVICE_ROLE_KEY" }, 500);
+    const env = getFunctionEnv({
+      requireAppEnv: true,
+      requireSupabaseServiceRoleKey: true,
+      requireStripeSecretKey: true,
+    });
+    const stripe = new Stripe(env.stripeSecretKey, { apiVersion: "2024-06-20" });
 
     const authHeader = req.headers.get("authorization") || req.headers.get("Authorization") || "";
     if (!authHeader.toLowerCase().startsWith("bearer ")) {
@@ -54,7 +52,7 @@ Deno.serve(async (req) => {
     }
     const token = authHeader.slice(7).trim();
 
-    const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+    const supabase = createClient(env.supabaseUrl, env.supabaseServiceRoleKey);
 
     // Verify user
     const { data: userData, error: userErr } = await supabase.auth.getUser(token);

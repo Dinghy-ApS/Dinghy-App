@@ -1,4 +1,4 @@
-import Constants from "expo-constants";
+import { runtimeEnv } from "../../config/runtimeEnv";
 
 function toBool(v) {
   if (typeof v === "boolean") return v;
@@ -11,19 +11,9 @@ function toBool(v) {
 }
 
 export function isOwnerEmailVerificationRequired() {
-  const extra = Constants.expoConfig?.extra ?? {};
-  const raw =
-    extra.EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION ??
-    process.env.EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION ??
-    "true";
-  return toBool(raw);
+  return toBool(runtimeEnv.requireOwnerEmailVerification, true);
 }
 
 export function isProviderEmailVerificationRequired() {
-  const extra = Constants.expoConfig?.extra ?? {};
-  const raw =
-    extra.EXPO_PUBLIC_REQUIRE_PROVIDER_EMAIL_VERIFICATION ??
-    process.env.EXPO_PUBLIC_REQUIRE_PROVIDER_EMAIL_VERIFICATION ??
-    "true";
-  return toBool(raw);
+  return toBool(runtimeEnv.requireProviderEmailVerification, true);
 }

@@ -24,6 +24,26 @@ export default StyleSheet.create({
   title: { fontSize: 22, fontWeight: "800", color: colors.text },
   subtitle: { color: colors.muted },
 
+  infoBox: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: "#F8FAFC",
+    padding: 12,
+  },
+  infoBoxMuted: {
+    backgroundColor: "#F9FAFB",
+  },
+  infoTitle: {
+    color: colors.text,
+    fontWeight: "700",
+  },
+  infoText: {
+    marginTop: 4,
+    color: colors.muted,
+    lineHeight: 20,
+  },
+
   starsRow: { flexDirection: "row", alignItems: "center" },
   starTouch: { padding: 4 },
   starIcon: { lineHeight: 30 }, // base; fontSize og farve sættes i komponenten
@@ -41,6 +61,14 @@ export default StyleSheet.create({
     textAlignVertical: "top",
     color: colors.text,
     backgroundColor: colors.white,
+  },
+  counterRow: {
+    alignItems: "flex-end",
+    marginTop: -8,
+  },
+  counterText: {
+    color: colors.muted,
+    fontSize: 12,
   },
 
   button: {

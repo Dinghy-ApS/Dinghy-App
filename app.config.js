@@ -1,5 +1,34 @@
 // app.config.js
-require("dotenv").config();
+const {
+  normalizeAppEnv,
+  loadEnvironmentFile,
+  validateBuildEnvironment,
+} = require("./config/buildEnv");
+
+const appEnv = normalizeAppEnv(
+  process.env.APP_ENV || process.env.EXPO_PUBLIC_APP_ENV,
+  process.env.EAS_BUILD_PROFILE
+);
+const loadedEnvironmentFile = loadEnvironmentFile(appEnv, __dirname);
+
+process.env.APP_ENV = appEnv;
+process.env.EXPO_PUBLIC_APP_ENV = appEnv;
+
+const { errors, warnings, values } = validateBuildEnvironment(appEnv);
+
+if (loadedEnvironmentFile) {
+  console.log(`[env] Loaded ${loadedEnvironmentFile} for APP_ENV=${appEnv}.`);
+} else {
+  console.log(`[env] No local env file found for APP_ENV=${appEnv}; using process.env only.`);
+}
+
+if (warnings.length) {
+  console.warn(`[env] ${warnings.join(" ")}`);
+}
+
+if (errors.length) {
+  throw new Error(`[env] ${errors.join(" ")}`);
+}
 
 module.exports = {
   name: "Dinghy",
@@ -82,22 +111,26 @@ module.exports = {
 
   extra: {
     EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY:
-      process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+      values.stripePublishableKey,
 
-    EXPO_PUBLIC_CRIIPTO_DOMAIN: process.env.EXPO_PUBLIC_CRIIPTO_DOMAIN,
-    EXPO_PUBLIC_CRIIPTO_CLIENT_ID: process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID,
+    EXPO_PUBLIC_APP_ENV: appEnv,
 
-    SENTRY_DSN: process.env.SENTRY_DSN || process.env.EXPO_PUBLIC_SENTRY_DSN,
-    EXPO_PUBLIC_SENTRY_ENV:
-      process.env.EXPO_PUBLIC_SENTRY_ENV || (process.env.NODE_ENV === "production" ? "production" : "development"),
+    EXPO_PUBLIC_CRIIPTO_DOMAIN: values.criiptoDomain,
+    EXPO_PUBLIC_CRIIPTO_CLIENT_ID: values.criiptoClientId,
+
+    EXPO_PUBLIC_SENTRY_DSN: values.sentryDsn,
+    SENTRY_DSN: values.sentryDsn,
+    EXPO_PUBLIC_SENTRY_ENV: values.sentryEnvironment,
     EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION:
-      process.env.EXPO_PUBLIC_REQUIRE_OWNER_EMAIL_VERIFICATION || "true",
+      values.requireOwnerEmailVerification,
     EXPO_PUBLIC_REQUIRE_PROVIDER_EMAIL_VERIFICATION:
-      process.env.EXPO_PUBLIC_REQUIRE_PROVIDER_EMAIL_VERIFICATION || "true",
+      values.requireProviderEmailVerification,
 
-    EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
-    EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-    AUTH_WEB_BASE: "https://dinghy.dk",
+    EXPO_PUBLIC_SUPABASE_URL: values.supabaseUrl,
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: values.supabaseAnonKey,
+    EXPO_PUBLIC_SUPABASE_PROJECT_REF: values.supabaseProjectRef,
+    EXPO_PUBLIC_AUTH_WEB_BASE: values.authWebBase,
+    AUTH_WEB_BASE: values.authWebBase,
 
     eas: {
       projectId: "34750e06-4f99-4623-a5ed-c7743b954ece",

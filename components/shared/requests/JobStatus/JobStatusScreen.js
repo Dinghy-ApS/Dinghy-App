@@ -8,6 +8,7 @@ import styles from "../../../../styles/shared/requests/jobStatusStyles";
 import DinghyAlert from "../../../../services/DinghyAlert";
 
 import { normalizeServiceRequest, formatDateTimeDa, formatRelativeTimeDa, moneyOrNull, DKK } from "../../../../services/requestsService";
+import { getReviewEligibilityFromJob } from "../../../../lib/reviews/reviewRules";
 import ScreenLoader from "../../ScreenLoader";
 
 /* ---------- helpers ---------- */
@@ -180,10 +181,22 @@ export default function JobStatusScreen() {
   const amountToPay = acceptedPrice ?? budget ?? null;
 
   const ownerId = jobRaw?.owner_id ?? job?.owner_id ?? null;
+  const reviewEligibility = useMemo(
+    () =>
+      getReviewEligibilityFromJob(jobRaw || job, {
+        ownerId,
+        providerId,
+        hasExistingReview: reviewed,
+      }),
+    [jobRaw, job, ownerId, providerId, reviewed]
+  );
 
   // ✅ Permissions for knapper i status
   const canPay = useMemo(() => viewAs === "owner" && isCompleted && !isPaid, [viewAs, isCompleted, isPaid]);
-  const canReview = useMemo(() => viewAs === "owner" && isPaid && !isReviewed, [viewAs, isPaid, isReviewed]);
+  const canReview = useMemo(
+    () => viewAs === "owner" && reviewEligibility.allowed,
+    [viewAs, reviewEligibility.allowed]
+  );
   const canChat = useMemo(() => Boolean(providerId && ownerId) && !isReviewed, [providerId, ownerId, isReviewed]);
 
   const onBack = useCallback(() => navigation.goBack(), [navigation]);
@@ -228,18 +241,16 @@ export default function JobStatusScreen() {
   }, [navigation, isPaid, isCompleted, providerId, amountToPay, jobId, ownerId]);
 
   const goToReview = useCallback(() => {
-    if (isReviewed) {
-      return DinghyAlert.show("Allerede anmeldt", "Du har allerede anmeldt denne opgave.", { type: "info" });
-    }
-    if (!isPaid) {
-      return DinghyAlert.show("Ikke klar", "Du kan først anmelde efter betalingen er gennemført.", { type: "info" });
-    }
-    if (!providerId || !ownerId) {
-      return DinghyAlert.show("Manglende info", "Mangler mekaniker eller owner på opgaven.", { type: "danger" });
+    if (!reviewEligibility.allowed) {
+      return DinghyAlert.show(
+        "Ikke klar",
+        reviewEligibility.message || "Du kan ikke anmelde denne opgave endnu.",
+        { type: "info" }
+      );
     }
 
     navigation.navigate("LeaveReview", { jobId, providerId, ownerId });
-  }, [navigation, isReviewed, isPaid, providerId, ownerId, jobId]);
+  }, [navigation, reviewEligibility, providerId, ownerId, jobId]);
 
   const goToHistory = useCallback(() => navigation.navigate("OwnerHistory"), [navigation]);
   const goToProviderHistory = useCallback(

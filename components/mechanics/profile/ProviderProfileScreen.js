@@ -117,6 +117,7 @@ export default function ProviderProfileScreen({ navigation }) {
   const [jobs, setJobs] = useState([]);
   const [payouts, setPayouts] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [reviewSummary, setReviewSummary] = useState(null);
 
   const [error, setError] = useState(null);
 
@@ -286,11 +287,25 @@ export default function ProviderProfileScreen({ navigation }) {
 
   /* live reviews */
   useEffect(() => {
-    if (!uid) return;
+    if (!uid) {
+      setReviews([]);
+      setReviewSummary(null);
+      return;
+    }
 
     const unsub = listenProviderReviews(
       uid,
-      (arr) => setReviews(Array.isArray(arr) ? arr : []),
+      (payload) => {
+        setReviews(Array.isArray(payload?.reviews) ? payload.reviews : []);
+        setReviewSummary(
+          payload
+            ? {
+                avgRating: Number(payload?.avgRating) || 0,
+                reviewCount: Number(payload?.reviewCount) || 0,
+              }
+            : null
+        );
+      },
       (e) => {
         console.warn("[reviews]", e?.message || e);
         showToast("error", "Kunne ikke opdatere anmeldelser live. Prøver igen…");
@@ -329,16 +344,12 @@ export default function ProviderProfileScreen({ navigation }) {
     };
   }, [payouts]);
 
-  const { avgRating, reviewCount } = useMemo(() => {
-    const valid = (reviews || []).filter(
-      (r) => typeof r?.rating === "number" && !Number.isNaN(r.rating)
-    );
-    const count = valid.length;
-    const avg = count
-      ? Math.round((valid.reduce((s, r) => s + Number(r.rating), 0) / count) * 10) / 10
-      : 0;
-    return { avgRating: avg, reviewCount: count };
-  }, [reviews]);
+  const avgRating = reviewSummary?.avgRating ?? Number(prov?.avgRating ?? 0);
+  const reviewCount = reviewSummary?.reviewCount ?? Number(prov?.reviewCount ?? 0);
+  const previewReviews = useMemo(
+    () => (Array.isArray(reviews) ? reviews.slice(0, 2) : []),
+    [reviews]
+  );
 
   const hasStripe = !!(prov?.stripe_account_id || prov?.stripeAccountId);
   const chargesEnabled = !!(prov?.charges_enabled ?? prov?.chargesEnabled);
@@ -637,6 +648,59 @@ export default function ProviderProfileScreen({ navigation }) {
         onPress={() => navigation.navigate("ProviderReviews")}
         right={avgRating ? avgRating.toFixed(1) : "—"}
       />
+
+      <Text style={styles.sectionTitle}>Seneste anmeldelser</Text>
+      <View style={styles.card}>
+        <View style={styles.rowBetween}>
+          <View style={styles.flex1}>
+            <Text style={styles.cardTitle}>Det siger bådejerne</Text>
+            <Text style={styles.cardMeta}>
+              {reviewCount > 0
+                ? `★ ${avgRating.toFixed(1)} · ${reviewCount} ${reviewCount === 1 ? "anmeldelse" : "anmeldelser"}`
+                : "Ingen anmeldelser endnu"}
+            </Text>
+          </View>
+
+          <Pressable onPress={() => navigation.navigate("ProviderReviews")}>
+            <Text style={styles.menuRightText}>Se alle</Text>
+          </Pressable>
+        </View>
+
+        {previewReviews.length === 0 ? (
+          <View style={[styles.emptyBox, { marginTop: 14, marginBottom: 0 }]}>
+            <Text style={styles.emptyTitle}>Ingen anmeldelser endnu</Text>
+            <Text style={styles.emptyText}>Når bådejere anmelder dine færdige opgaver, dukker de op her.</Text>
+          </View>
+        ) : (
+          previewReviews.map((review) => {
+            const dateLabel = review?.createdAt
+              ? new Date(review.createdAt).toLocaleDateString("da-DK")
+              : null;
+
+            return (
+              <View key={String(review?.id)} style={[styles.reviewCard, { marginTop: 14, marginBottom: 0 }]}>
+                <View style={styles.reviewTopRow}>
+                  <View style={styles.flex1}>
+                    <Text style={styles.reviewTitle} numberOfLines={1}>
+                      {review?.serviceTitle || "Serviceopgave"}
+                    </Text>
+                    <Text style={styles.reviewMeta}>
+                      {dateLabel ? `${dateLabel} · ` : ""}Rating: {(Number(review?.rating) || 0).toFixed(1)}
+                    </Text>
+                  </View>
+                  <Feather name="star" size={18} color={COLORS.star} />
+                </View>
+
+                {review?.comment ? (
+                  <Text style={styles.reviewText}>{review.comment}</Text>
+                ) : (
+                  <Text style={styles.reviewTextMuted}>Ingen kommentar.</Text>
+                )}
+              </View>
+            );
+          })
+        )}
+      </View>
 
       {/* Konto */}
       <Text style={styles.sectionTitle}>Konto</Text>

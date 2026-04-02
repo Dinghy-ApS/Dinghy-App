@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { getReviewEligibilityFromJob } from "../../../lib/reviews/reviewRules";
 
 // ✅ KORREKT sti (RequestImage ligger her)
 import RequestImage from "../../shared/requests/RequestImage";
@@ -42,11 +43,8 @@ export default function OwnerJobTile({
     Number.isFinite(acceptedPrice) &&
     acceptedPrice > 0;
 
-  const canReview =
-    isPaid &&
-    !job?.reviewGiven &&
-    !job?.review_given &&
-    !job?.isReviewed;
+  const reviewEligibility = useMemo(() => getReviewEligibilityFromJob(job), [job]);
+  const canReview = reviewEligibility.allowed;
 
   const payLabel = useMemo(() => {
     if (!canPay) return "";

@@ -1,10 +1,11 @@
 // components/mechanics/profile/ProviderReviewsScreen.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, RefreshControl } from "react-native";
+import { useRoute } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
-import { listenProviderReviews } from "../../../services/providersService";
+import { getProviderReviewFeed, listenProviderReviews } from "../../../services/providersService";
 import ScreenLoader from "../../shared/ScreenLoader";
 
 function Stars({ rating = 0 }) {
@@ -29,15 +30,26 @@ function pickTitle(r) {
 }
 
 export default function ProviderReviewsScreen() {
-  const [uid, setUid] = useState(null);
+  const route = useRoute();
+  const requestedProviderId = route?.params?.providerId || null;
+  const providerName = route?.params?.providerName || "mekanikeren";
+  const isPublicView = Boolean(requestedProviderId);
+
+  const [uid, setUid] = useState(requestedProviderId);
   const [loading, setLoading] = useState(true);
   const [reviews, setReviews] = useState([]);
+  const [summary, setSummary] = useState({ avgRating: 0, reviewCount: 0 });
   const [error, setError] = useState(null);
 
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState("all"); // all | 5 | 4 | 3 | 2 | 1
 
   useEffect(() => {
+    if (requestedProviderId) {
+      setUid(requestedProviderId);
+      return undefined;
+    }
+
     let alive = true;
     (async () => {
       try {
@@ -52,12 +64,13 @@ export default function ProviderReviewsScreen() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [requestedProviderId]);
 
   useEffect(() => {
     if (!uid) {
       setLoading(false);
       setReviews([]);
+      setSummary({ avgRating: 0, reviewCount: 0 });
       return;
     }
     setLoading(true);
@@ -65,25 +78,23 @@ export default function ProviderReviewsScreen() {
 
     const unsub = listenProviderReviews(
       uid,
-      (arr) => {
-        setReviews(Array.isArray(arr) ? arr : []);
+      (payload) => {
+        setReviews(Array.isArray(payload?.reviews) ? payload.reviews : []);
+        setSummary({
+          avgRating: Number(payload?.avgRating) || 0,
+          reviewCount: Number(payload?.reviewCount) || 0,
+        });
         setLoading(false);
       },
       (e) => {
         setError(e?.message || String(e));
         setLoading(false);
-      }
+      },
+      { limit: 500 }
     );
 
     return () => unsub?.();
   }, [uid]);
-
-  const stats = useMemo(() => {
-    const valid = (reviews || []).filter((r) => typeof r?.rating === "number" && !Number.isNaN(r.rating));
-    const count = valid.length;
-    const avg = count ? Math.round((valid.reduce((s, r) => s + Number(r.rating), 0) / count) * 10) / 10 : 0;
-    return { avg, count };
-  }, [reviews]);
 
   const filtered = useMemo(() => {
     const arr = [...(reviews || [])].sort(
@@ -95,9 +106,23 @@ export default function ProviderReviewsScreen() {
   }, [reviews, filter]);
 
   const onRefresh = useCallback(async () => {
+    if (!uid) return;
+
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 500);
-  }, []);
+    try {
+      const payload = await getProviderReviewFeed(uid, { limit: 500 });
+      setReviews(Array.isArray(payload?.reviews) ? payload.reviews : []);
+      setSummary({
+        avgRating: Number(payload?.avgRating) || 0,
+        reviewCount: Number(payload?.reviewCount) || 0,
+      });
+      setError(null);
+    } catch (e) {
+      setError(e?.message || String(e));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [uid]);
 
   const chips = [
     { key: "all", label: "Alle" },
@@ -128,16 +153,20 @@ export default function ProviderReviewsScreen() {
     >
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Anmeldelser</Text>
-        <Text style={styles.pageSubtitle}>Se dine ratings og feedback fra bådejere.</Text>
+        <Text style={styles.pageSubtitle}>
+          {isPublicView
+            ? `Se hvad bådejere siger om ${providerName}.`
+            : "Se dine ratings og feedback fra bådejere."}
+        </Text>
       </View>
 
       <View style={styles.card}>
         <View style={styles.rowBetween}>
           <Text style={styles.cardTitle}>Overblik</Text>
-          <Stars rating={stats.avg} />
+          <Stars rating={summary.avgRating} />
         </View>
         <Text style={styles.cardMeta}>
-          {stats.count} {stats.count === 1 ? "anmeldelse" : "anmeldelser"}
+          {summary.reviewCount} {summary.reviewCount === 1 ? "anmeldelse" : "anmeldelser"}
         </Text>
       </View>
 
@@ -160,14 +189,18 @@ export default function ProviderReviewsScreen() {
 
       {filtered.length === 0 ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyTitle}>Ingen anmeldelser her</Text>
-          <Text style={styles.emptyText}>Prøv en anden filter-knap, eller vent på nye anmeldelser.</Text>
+          <Text style={styles.emptyTitle}>Ingen anmeldelser endnu</Text>
+          <Text style={styles.emptyText}>
+            {isPublicView
+              ? "Når denne mekaniker får anmeldelser, dukker de op her."
+              : "Når bådejere anmelder dine afsluttede opgaver, dukker de op her."}
+          </Text>
         </View>
       ) : (
         filtered.map((r, idx) => {
           const rating = Number(r?.rating) || 0;
           const text = normalizeText(r);
-          const title = pickTitle(r);
+          const title = pickTitle(r) || r?.serviceTitle;
           const date = r?.created_at ? new Date(r.created_at).toLocaleDateString("da-DK") : null;
 
           return (

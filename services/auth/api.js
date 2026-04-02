@@ -2,8 +2,8 @@
 import { supabase } from "../../supabase";
 import { cleanStr, getRedirectTo, throwIfError } from "./helpers";
 import { ensureProfileRow } from "./profiles";
-import Constants from "expo-constants";
 import { isProviderEmailVerificationRequired } from "./verification";
+import { runtimeEnv } from "../../config/runtimeEnv";
 
 const PROVIDER_SIGNUP_FUNCTION = "auth-provider-signup";
 const PROVIDER_CONFIRM_EMAIL_FUNCTION = "auth-provider-confirm-email";
@@ -217,11 +217,8 @@ export async function sendPasswordReset(email) {
   const cleanEmail = cleanStr(email);
   if (!cleanEmail) throw new Error("Email mangler.");
 
-  const extra = Constants.expoConfig?.extra ?? {};
-  const webBase = extra.AUTH_WEB_BASE ?? "https://www.dinghy.dk";
-
   // ✅ Mail-link åbner ALTID en HTTPS side (fungerer på mobil + desktop)
-  const redirectTo = `${webBase}/auth/reset`;
+  const redirectTo = `${runtimeEnv.authWebBase}/auth/reset`;
 
   const { data, error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
     redirectTo,

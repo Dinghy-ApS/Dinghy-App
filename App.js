@@ -13,7 +13,7 @@ import GlobalAlertHost from "./components/shared/GlobalAlertHost";
 import ErrorBoundary from "./components/shared/ErrorBoundary";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import Constants from "expo-constants";
+import { runtimeEnv } from "./config/runtimeEnv";
 
 /* ✅ React Native Paper Provider (NØDVENDIG for PhoneNumberInput/Portal) */
 import { Provider as PaperProvider } from "react-native-paper";
@@ -67,19 +67,10 @@ import PaymentPendingScreen from "./components/boatowners/payments/PaymentPendin
 /* Onboarding help */
 import OnboardingHelpScreen from "./components/mechanics/onboarding/OnboardingHelpScreen";
 
-/* ---- env/extra ---- */
-const extra = Constants.expoConfig?.extra ?? {};
-
-const STRIPE_PUBLISHABLE_KEY =
-  extra.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ||
-  process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ||
-  "";
-
-const CRIIPTO_DOMAIN =
-  extra.EXPO_PUBLIC_CRIIPTO_DOMAIN || process.env.EXPO_PUBLIC_CRIIPTO_DOMAIN || "";
-
-const CRIIPTO_CLIENT_ID =
-  extra.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || process.env.EXPO_PUBLIC_CRIIPTO_CLIENT_ID || "";
+/* ---- validated runtime env ---- */
+const STRIPE_PUBLISHABLE_KEY = runtimeEnv.stripePublishableKey;
+const CRIIPTO_DOMAIN = runtimeEnv.criiptoDomain;
+const CRIIPTO_CLIENT_ID = runtimeEnv.criiptoClientId;
 
 const Stack = createNativeStackNavigator();
 const navigationRef = createNavigationContainerRef();

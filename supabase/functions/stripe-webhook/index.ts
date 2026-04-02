@@ -5,15 +5,9 @@ import {
   persistPaymentIntentFailed,
   persistPaymentIntentSucceeded,
 } from "../_shared/stripe-webhook-core.js";
-
-const STRIPE_SECRET_KEY      = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
-const STRIPE_WEBHOOK_SECRET  = Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "";
-const SUPABASE_URL           = Deno.env.get("HARBORHUB_SUPABASE_URL") ?? "";
-const SERVICE_ROLE_KEY       = Deno.env.get("HARBORHUB_SUPABASE_SERVICE_ROLE_KEY") ?? "";
+import { getFunctionEnv } from "../_shared/runtime-env.ts";
 const EXPO_PUSH_URL          = "https://exp.host/--/api/v2/push/send";
 const EXPO_MAX_CHUNK         = 100;
-
-const stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
 
 function corsHeaders() {
   return {
@@ -187,10 +181,13 @@ Deno.serve(async (req) => {
   try {
     if (req.method !== "POST") return json({ error: "Method Not Allowed" }, 405);
 
-    if (!STRIPE_SECRET_KEY)     return json({ error: "Missing STRIPE_SECRET_KEY" }, 500);
-    if (!STRIPE_WEBHOOK_SECRET) return json({ error: "Missing STRIPE_WEBHOOK_SECRET" }, 500);
-    if (!SUPABASE_URL)          return json({ error: "Missing HARBORHUB_SUPABASE_URL" }, 500);
-    if (!SERVICE_ROLE_KEY)      return json({ error: "Missing HARBORHUB_SUPABASE_SERVICE_ROLE_KEY" }, 500);
+    const env = getFunctionEnv({
+      requireAppEnv: true,
+      requireSupabaseServiceRoleKey: true,
+      requireStripeSecretKey: true,
+      requireStripeWebhookSecret: true,
+    });
+    const stripe = new Stripe(env.stripeSecretKey, { apiVersion: "2024-06-20" });
 
     const signature = req.headers.get("stripe-signature");
     if (!signature) return json({ error: "Missing stripe-signature header" }, 400);
@@ -200,12 +197,16 @@ Deno.serve(async (req) => {
 
     let event: Stripe.Event;
     try {
-      event = await stripe.webhooks.constructEventAsync(rawBody, signature, STRIPE_WEBHOOK_SECRET);
+      event = await stripe.webhooks.constructEventAsync(
+        rawBody,
+        signature,
+        env.stripeWebhookSecret
+      );
     } catch (err: any) {
       return json({ error: `Webhook signature verification failed: ${err?.message || String(err)}` }, 400);
     }
 
-    const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+    const supabase = createClient(env.supabaseUrl, env.supabaseServiceRoleKey);
 
     // ── Global idempotency: log the event, skip if already processed ──────────
     // Uses INSERT ... ON CONFLICT DO NOTHING on the unique stripe_event_id index.

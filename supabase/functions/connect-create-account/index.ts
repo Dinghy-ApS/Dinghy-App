@@ -1,6 +1,7 @@
 // supabase/functions/connect-create-account/index.ts
 import { Stripe } from "https://esm.sh/stripe@14.25.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getFunctionEnv } from "../_shared/runtime-env.ts";
 
 function json(data: any, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -9,37 +10,30 @@ function json(data: any, status = 200) {
   });
 }
 
-const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
-const SUPABASE_URL = Deno.env.get("HARBORHUB_SUPABASE_URL") ?? "";
-const SERVICE_ROLE_KEY = Deno.env.get("HARBORHUB_SUPABASE_SERVICE_ROLE_KEY") ?? "";
-
-const stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
-
 Deno.serve(async (req) => {
   try {
     if (req.method !== "POST") return json({ error: "Method Not Allowed" }, 405);
 
-    if (!STRIPE_SECRET_KEY) return json({ error: "Missing STRIPE_SECRET_KEY" }, 500);
-    if (!SUPABASE_URL) return json({ error: "Missing HARBORHUB_SUPABASE_URL" }, 500);
-    if (!SERVICE_ROLE_KEY) return json({ error: "Missing HARBORHUB_SUPABASE_SERVICE_ROLE_KEY" }, 500);
+    const env = getFunctionEnv({
+      requireAppEnv: true,
+      requireSupabaseServiceRoleKey: true,
+      requireStripeSecretKey: true,
+    });
+    const stripe = new Stripe(env.stripeSecretKey, { apiVersion: "2024-06-20" });
 
     const authHeader = req.headers.get("Authorization") || "";
+    if (!authHeader.toLowerCase().startsWith("bearer ")) {
+      return json({ error: "Missing Authorization Bearer token" }, 401);
+    }
 
-if (!authHeader.toLowerCase().startsWith("bearer ")) {
-  return json({ error: "Missing Authorization Bearer token" }, 401);
-}
+    const token = authHeader.slice(7).trim(); // ✅ kun JWT, uden "Bearer "
+    const supabase = createClient(env.supabaseUrl, env.supabaseServiceRoleKey);
+    const { data: userData, error: userErr } = await supabase.auth.getUser(token);
+    const user = userData?.user;
 
-const token = authHeader.slice(7).trim(); // ✅ kun JWT, uden "Bearer "
-
-const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
-
-const { data: userData, error: userErr } = await supabase.auth.getUser(token);
-const user = userData?.user;
-
-
-if (userErr || !user) {
-  return json({ error: `Unauthorized: ${userErr?.message || "no user"}` }, 401);
-}
+    if (userErr || !user) {
+      return json({ error: `Unauthorized: ${userErr?.message || "no user"}` }, 401);
+    }
 
     const providerId = user.id;
 

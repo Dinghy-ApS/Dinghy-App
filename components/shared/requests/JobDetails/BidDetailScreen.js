@@ -13,9 +13,12 @@ import { supabase } from "../../../../supabase";
 import ProfileAvatar from "../ProfileAvatar";
 import MechanicPortfolioSection from "./MechanicPortfolioSection";
 import DinghyAlert from "../../../../services/DinghyAlert";
-import { listProviderPortfolioPreview } from "../../../../services/providersService";
+import {
+  getProviderReviewFeed,
+  listProviderPortfolioPreview,
+} from "../../../../services/providersService";
 import { notifyProvidersBidRejected } from "../../../../services/requestsService";
-import s from "../../../../styles/shared/requests/bidDetailStyles";
+import s, { colors } from "../../../../styles/shared/requests/bidDetailStyles";
 import ScreenLoader from "../../ScreenLoader";
 import { normalizeTransportMode, ownerTransports } from "../../../../constants/transportModes";
 import { FLOW_STEPS } from "../../../../constants/flowSteps";
@@ -343,6 +346,8 @@ export default function BidDetailScreen() {
   const [provider, setProvider] = useState(null);
   const [portfolioItems, setPortfolioItems] = useState([]);
   const [portfolioLoading, setPortfolioLoading] = useState(false);
+  const [providerReviews, setProviderReviews] = useState([]);
+  const [providerReviewsLoading, setProviderReviewsLoading] = useState(false);
 
   const jobIsOpen = useMemo(
     () => String(job?.status || "open").toLowerCase() === "open",
@@ -519,6 +524,44 @@ export default function BidDetailScreen() {
         setPortfolioItems([]);
       } finally {
         if (alive) setPortfolioLoading(false);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [provider?.id]);
+
+  useEffect(() => {
+    const providerId = provider?.id;
+    if (!providerId) {
+      setProviderReviews([]);
+      setProviderReviewsLoading(false);
+      return;
+    }
+
+    let alive = true;
+    (async () => {
+      setProviderReviewsLoading(true);
+      try {
+        const feed = await getProviderReviewFeed(providerId, { limit: 3 });
+        if (!alive) return;
+
+        setProviderReviews(Array.isArray(feed?.reviews) ? feed.reviews : []);
+        setProvider((prev) =>
+          prev && prev.id === providerId
+            ? {
+                ...prev,
+                avgRating: Number(feed?.avgRating) || 0,
+                reviewCount: Number(feed?.reviewCount) || 0,
+              }
+            : prev
+        );
+      } catch {
+        if (!alive) return;
+        setProviderReviews([]);
+      } finally {
+        if (alive) setProviderReviewsLoading(false);
       }
     })();
 
@@ -761,6 +804,74 @@ export default function BidDetailScreen() {
             navigation.navigate("MechanicPortfolioList", { providerId: provider.id });
           }}
         />
+
+        <View style={s.sectionCard}>
+          <View style={s.sectionHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.sectionTitle}>Anmeldelser</Text>
+              <Text style={s.sectionSubtitle}>
+                {provider?.reviewCount > 0
+                  ? `★ ${Number(provider?.avgRating || 0).toFixed(1)} · ${provider.reviewCount} ${provider.reviewCount === 1 ? "anmeldelse" : "anmeldelser"}`
+                  : "Ingen anmeldelser endnu"}
+              </Text>
+            </View>
+
+            {provider?.id ? (
+              <TouchableOpacity
+                onPress={() =>
+                  navigation.navigate("ProviderReviews", {
+                    providerId: provider.id,
+                    providerName: provider.name,
+                  })
+                }
+                activeOpacity={0.85}
+              >
+                <Text style={s.sectionLink}>Se alle</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {providerReviewsLoading ? (
+            <View style={s.sectionLoading}>
+              <ActivityIndicator size="small" color={colors.primary} />
+            </View>
+          ) : providerReviews.length === 0 ? (
+            <View style={s.reviewEmptyBox}>
+              <Text style={s.reviewEmptyTitle}>Ingen anmeldelser endnu</Text>
+              <Text style={s.reviewEmptyText}>
+                De første anmeldelser dukker op her, når bådejere deler deres oplevelse.
+              </Text>
+            </View>
+          ) : (
+            providerReviews.map((review) => {
+              const dateLabel = review?.createdAt
+                ? new Date(review.createdAt).toLocaleDateString("da-DK")
+                : null;
+
+              return (
+                <View key={String(review?.id)} style={s.reviewCard}>
+                  <View style={s.reviewHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.reviewTitle} numberOfLines={1}>
+                        {review?.serviceTitle || "Serviceopgave"}
+                      </Text>
+                      <Text style={s.reviewMeta}>
+                        {dateLabel ? `${dateLabel} · ` : ""}Rating: {(Number(review?.rating) || 0).toFixed(1)}
+                      </Text>
+                    </View>
+                    <Ionicons name="star" size={16} color="#F59E0B" />
+                  </View>
+
+                  {review?.comment ? (
+                    <Text style={s.reviewText}>{review.comment}</Text>
+                  ) : (
+                    <Text style={s.reviewTextMuted}>Ingen kommentar.</Text>
+                  )}
+                </View>
+              );
+            })
+          )}
+        </View>
       </ScrollView>
 
       {/* Sticky actions bottom */}
