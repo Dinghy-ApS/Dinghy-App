@@ -1,6 +1,13 @@
 # Node / JS
 .env
+.env.local
+.env.production
+.env.*
+!.env.example
 .expo/
 ios/
 node_modules
 android/
+
+# Supabase local state (contains project URLs and connection strings)
+supabase/.temp/
