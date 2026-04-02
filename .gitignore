@@ -8,6 +8,7 @@
 ios/
 node_modules
 android/
+coverage/
 
 # Supabase local state (contains project URLs and connection strings)
 supabase/.temp/

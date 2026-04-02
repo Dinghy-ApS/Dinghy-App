@@ -1,6 +1,10 @@
 // supabase/functions/stripe-webhook/index.ts
 import { Stripe } from "https://esm.sh/stripe@14.25.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  persistPaymentIntentFailed,
+  persistPaymentIntentSucceeded,
+} from "../_shared/stripe-webhook-core.js";
 
 const STRIPE_SECRET_KEY      = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const STRIPE_WEBHOOK_SECRET  = Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "";
@@ -279,70 +283,11 @@ async function handlePaymentIntentSucceeded(
   supabase: ReturnType<typeof createClient>,
   event: Stripe.Event,
 ) {
-  const pi      = event.data.object as Stripe.PaymentIntent;
-  const srId    = pi.metadata?.service_request_id ?? null;
-  const payerId = pi.metadata?.payer_id ?? null;
-  const payeeId = pi.metadata?.payee_id ?? null;
-  const amount  = (pi.amount_received ?? pi.amount) ?? null;
-  const currency = pi.currency ?? "dkk";
-  const feeMinor = pi.application_fee_amount ?? null;
-  const netMinor = (feeMinor != null && amount != null) ? (amount as number) - feeMinor : null;
-  const paidAt  = new Date().toISOString();
-
-  // Upsert payments row
-  const { error: upsertErr } = await supabase
-    .from("payments")
-    .upsert(
-      {
-        service_request_id: srId,
-        payer_id:    payerId,
-        payee_id:    payeeId,
-        provider:    "stripe",
-        external_id: pi.id,
-        amount,
-        ...(feeMinor != null ? { fee_amount: feeMinor } : {}),
-        ...(netMinor != null ? { net_amount: netMinor } : {}),
-        currency,
-        status:      "succeeded",
-        event_id:    event.id,
-        updated_at:  paidAt,
-      },
-      { onConflict: "provider,external_id" },
-    );
-
-  if (upsertErr) {
-    console.error("[stripe-webhook] payments upsert failed:", upsertErr.message);
-    throw new Error(`payments upsert failed: ${upsertErr.message}`);
-  }
+  const pi = event.data.object as Stripe.PaymentIntent;
+  const { srId, payerId, payeeId, amount, currency, paidAt } =
+    await persistPaymentIntentSucceeded({ supabase, event });
 
   if (!srId) return;
-
-  // Update service_request
-  const { error: srErr } = await supabase
-    .from("service_requests")
-    .update({
-      status:    "paid",
-      paid_at:   paidAt,
-      flow_step: "completed",
-      payment: {
-        succeededAt:     paidAt,
-        paymentIntentId: pi.id,
-        grossAmount:     amount,
-        currency,
-        payerId,
-        payeeId,
-      },
-      documentation_locked:       false,
-      documentation_released_at:  paidAt,
-      payment_completed_at:       paidAt,
-      updated_at:                 paidAt,
-    })
-    .eq("id", srId);
-
-  if (srErr) {
-    console.error("[stripe-webhook] service_requests update failed:", srErr.message);
-    throw new Error(`service_requests update failed: ${srErr.message}`);
-  }
 
   // Verify service_entries (best-effort)
   try {
@@ -401,53 +346,10 @@ async function handlePaymentIntentFailed(
   supabase: ReturnType<typeof createClient>,
   event: Stripe.Event,
 ) {
-  const pi      = event.data.object as Stripe.PaymentIntent;
-  const srId    = pi.metadata?.service_request_id ?? null;
-  const payerId = pi.metadata?.payer_id ?? null;
-  const payeeId = pi.metadata?.payee_id ?? null;
-  const amount  = pi.amount ?? null;
-  const currency = pi.currency ?? "dkk";
-  const feeMinor = pi.application_fee_amount ?? null;
-  const netMinor = (feeMinor != null && amount != null) ? (amount as number) - feeMinor : null;
-  const now     = new Date().toISOString();
-
-  // Upsert payments row with failed status
-  const { error: upsertErr } = await supabase
-    .from("payments")
-    .upsert(
-      {
-        service_request_id: srId,
-        payer_id:    payerId,
-        payee_id:    payeeId,
-        provider:    "stripe",
-        external_id: pi.id,
-        amount,
-        ...(feeMinor != null ? { fee_amount: feeMinor } : {}),
-        ...(netMinor != null ? { net_amount: netMinor } : {}),
-        currency,
-        status:      "failed",
-        event_id:    event.id,
-        updated_at:  now,
-      },
-      { onConflict: "provider,external_id" },
-    );
-
-  if (upsertErr) {
-    console.error("[stripe-webhook] payments upsert (failed) error:", upsertErr.message);
-    throw new Error(`payments upsert failed: ${upsertErr.message}`);
-  }
+  const pi = event.data.object as Stripe.PaymentIntent;
+  const { srId, payerId } = await persistPaymentIntentFailed({ supabase, event });
 
   if (!srId) return;
-
-  // Update service_request status to payment_failed
-  // Keep flow_step=awaiting_payment so owner can retry
-  const { error: srErr } = await supabase
-    .from("service_requests")
-    .update({ status: "payment_failed", updated_at: now })
-    .eq("id", srId)
-    .in("status", ["completed", "payment_failed"]); // guard: only update if in a payable state
-
-  if (srErr) console.warn("[stripe-webhook] service_requests payment_failed update:", srErr.message);
 
   // Notify the owner about the failure (best-effort)
   try {

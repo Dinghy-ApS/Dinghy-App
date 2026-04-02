@@ -1,18 +1,10 @@
 // supabase/functions/create-payment-intent/index.ts
 import { Stripe } from "https://esm.sh/stripe@14.25.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { z } from "https://esm.sh/zod@3.23.8";
 import { enforceUserRateLimit } from "../_shared/rate-limit.ts";
-
-// Validates the computed payment amounts before they are sent to Stripe.
-// Stripe's minimum charge for DKK is 50 øre.
-const PaymentAmountsSchema = z.object({
-  amountMinor: z.number().int("Beløb skal være et heltal i øre").min(50, "Beløb skal mindst være 50 øre (Stripes minimum)"),
-  serviceFeeMinor: z.number().int("Servicegebyr skal være et heltal i øre").min(0),
-  jobPriceMinor: z.number().int("Jobpris skal være et heltal i øre").positive("Jobpris skal være positiv"),
-  currency: z.literal("dkk"),
-  stripeAccountId: z.string().regex(/^acct_/, "Ugyldig Stripe Connect-konto (skal starte med acct_)"),
-});
+import {
+  buildPaymentIntentInput,
+} from "../_shared/payment-intent-core.js";
 
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const SUPABASE_URL      = Deno.env.get("HARBORHUB_SUPABASE_URL") ?? "";
@@ -29,8 +21,6 @@ const SERVICE_ROLE_KEY  = Deno.env.get("HARBORHUB_SUPABASE_SERVICE_ROLE_KEY") ??
  *  - application_fee_amount = serviceFeeMinor   (Dinghy beholder dette)
  *  - transfer_data.destination = stripe_account_id → provider modtager amountMinor - serviceFeeMinor = jobPriceMinor
  */
-const SERVICE_FEE_RATE = 0.01;
-
 const stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
 
 function corsHeaders() {
@@ -109,22 +99,6 @@ Deno.serve(async (req) => {
 
     if (!sr.accepted_provider_id) return json({ error: "No accepted provider" }, 400);
 
-    // ── Beregn beløb ────────────────────────────────────────────────────────────
-    const jobPriceMajor   = Number(sr.accepted_price);
-    if (!Number.isFinite(jobPriceMajor) || jobPriceMajor <= 0) {
-      return json({ error: "Invalid accepted_price (expected DKK major number > 0)" }, 400);
-    }
-    const jobPriceMinor   = Math.round(jobPriceMajor * 100);
-    const serviceFeeMinor = Math.round(jobPriceMinor * SERVICE_FEE_RATE);
-    const amountMinor     = jobPriceMinor + serviceFeeMinor;
-
-    // Breakdown til response (DKK)
-    const breakdown = {
-      jobPriceDKK:  jobPriceMajor,
-      serviceFeeDKK: serviceFeeMinor / 100,
-      totalDKK:     amountMinor / 100,
-    };
-
     // ── FK safety ────────────────────────────────────────────────────────────────
     const { data: ownerProfile } = await supabase
       .from("profiles").select("id").eq("id", sr.owner_id).maybeSingle();
@@ -147,6 +121,28 @@ Deno.serve(async (req) => {
 
     if (pErr)                         return json({ error: `Provider lookup failed: ${pErr.message}` }, 500);
     if (!provider?.stripe_account_id) return json({ error: "Provider not onboarded (missing stripe_account_id)" }, 400);
+
+    // ── Beregn og valider beløb før nogen Stripe-kald ─────────────────────────
+    let paymentIntentInput;
+    try {
+      paymentIntentInput = buildPaymentIntentInput({
+        serviceRequestId: sr.id,
+        payerId: sr.owner_id,
+        payeeId: sr.accepted_provider_id,
+        acceptedPriceMajor: sr.accepted_price,
+        stripeAccountId: provider.stripe_account_id,
+      });
+    } catch (e: any) {
+      return json({ error: e?.message || String(e) }, 400);
+    }
+
+    const {
+      amountMinor,
+      serviceFeeMinor,
+      jobPriceMinor,
+      breakdown,
+      stripeParams,
+    } = paymentIntentInput;
 
     // Tjek at connected account er aktiveret
     try {
@@ -212,39 +208,10 @@ Deno.serve(async (req) => {
       }
     }
 
-    // ── Validate computed amounts before sending to Stripe ────────────────────
-    const amountValidation = PaymentAmountsSchema.safeParse({
-      amountMinor,
-      serviceFeeMinor,
-      jobPriceMinor,
-      currency: "dkk",
-      stripeAccountId: provider.stripe_account_id,
-    });
-    if (!amountValidation.success) {
-      const msg = amountValidation.error.issues[0]?.message ?? "Ugyldigt beløb";
-      return json({ error: `Payment validation failed: ${msg}` }, 400);
-    }
-
     // ── Opret nyt PaymentIntent ───────────────────────────────────────────────
     let pi: Stripe.PaymentIntent;
     try {
-      pi = await stripe.paymentIntents.create({
-        amount:   amountMinor,          // hvad kunden betaler (job + 1%)
-        currency: "dkk",
-        automatic_payment_methods: { enabled: true },
-
-        // Dinghy beholder 1% som application_fee — provider modtager resten
-        application_fee_amount: serviceFeeMinor,
-        transfer_data: { destination: provider.stripe_account_id },
-
-        metadata: {
-          service_request_id:  String(sr.id),
-          payer_id:            String(sr.owner_id),
-          payee_id:            String(sr.accepted_provider_id),
-          job_price_minor:     String(jobPriceMinor),
-          service_fee_minor:   String(serviceFeeMinor),
-        },
-      });
+      pi = await stripe.paymentIntents.create(stripeParams);
     } catch (e: any) {
       return json({ error: `Stripe error: ${e?.message || String(e)}` }, 500);
     }
