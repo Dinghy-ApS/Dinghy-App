@@ -13,7 +13,58 @@ function debounce(fn, ms = 150) {
   };
 }
 
-export function listenOpenServiceRequests(callback, errorCallback) {
+// Shared retry-aware subscribe helper.
+// Returns a cleanup function. Mirrors the pattern in services/providers/jobs.js.
+function subscribeWithRetry({ channelName, buildChannel, onData, onError, onDisconnect, onReconnect }) {
+  let active = true;
+  let channel = null;
+  let retryTimer = null;
+  let attempt = 0;
+  const backoffMs = (n) => Math.min(30000, 1000 * Math.pow(2, n)); // 1s,2s,4s…30s
+
+  const stop = () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    if (channel) supabase.removeChannel(channel);
+    channel = null;
+  };
+
+  const start = () => {
+    if (!active) return;
+    stop();
+    channel = buildChannel(() => {
+      if (active) onData?.();
+    }).subscribe((status) => {
+      if (!active) return;
+      if (status === "SUBSCRIBED") {
+        if (attempt > 0) onReconnect?.();
+        attempt = 0;
+        return;
+      }
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        onDisconnect?.();
+        const delay = backoffMs(attempt);
+        attempt = Math.min(attempt + 1, 6);
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => {
+          if (!active) return;
+          onData?.(); // re-fetch on reconnect attempt
+          start();
+        }, delay);
+        onError?.(new Error(`Realtime afbrudt (${channelName}) — forsøger igen om ${Math.round(delay / 1000)}s`));
+      }
+    });
+  };
+
+  start();
+
+  return () => {
+    active = false;
+    stop();
+  };
+}
+
+export function listenOpenServiceRequests(callback, errorCallback, { onDisconnect, onReconnect } = {}) {
   let active = true;
 
   const fetchOnce = debounce(async () => {
@@ -27,22 +78,25 @@ export function listenOpenServiceRequests(callback, errorCallback) {
 
   fetchOnce();
 
-  const channel = supabase
-    .channel("sr_open_feed")
-    .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests }, () => fetchOnce())
-    .subscribe((status) => {
-      if (status === "CHANNEL_ERROR" && active) {
-        errorCallback?.(new Error("Realtime channel fejl"));
-      }
-    });
+  const stopRetry = subscribeWithRetry({
+    channelName: "sr_open_feed",
+    buildChannel: (onChange) =>
+      supabase
+        .channel("sr_open_feed")
+        .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests }, onChange),
+    onData: fetchOnce,
+    onError: errorCallback,
+    onDisconnect,
+    onReconnect: () => { fetchOnce(); onReconnect?.(); },
+  });
 
   return () => {
     active = false;
-    supabase.removeChannel(channel);
+    stopRetry();
   };
 }
 
-export function listenOwnerRequests(ownerId, callback, errorCallback) {
+export function listenOwnerRequests(ownerId, callback, errorCallback, { onDisconnect, onReconnect } = {}) {
   if (!ownerId) return () => {};
 
   let active = true;
@@ -58,36 +112,34 @@ export function listenOwnerRequests(ownerId, callback, errorCallback) {
 
   fetchOnce();
 
-  const srChannel = supabase
-    .channel(`sr_owner_${ownerId}`)
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: T.serviceRequests, filter: `owner_id=eq.${ownerId}` },
-      () => fetchOnce()
-    )
-    .subscribe((status) => {
-      if (status === "CHANNEL_ERROR" && active) {
-        errorCallback?.(new Error("Realtime channel fejl (service_requests)"));
-      }
-    });
+  const stopSr = subscribeWithRetry({
+    channelName: `sr_owner_${ownerId}`,
+    buildChannel: (onChange) =>
+      supabase
+        .channel(`sr_owner_${ownerId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests, filter: `owner_id=eq.${ownerId}` }, onChange),
+    onData: fetchOnce,
+    onError: errorCallback,
+    onDisconnect,
+    onReconnect: () => { fetchOnce(); onReconnect?.(); },
+  });
 
-  const reviewsChannel = supabase
-    .channel(`reviews_owner_${ownerId}`)
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: T.reviews, filter: `owner_id=eq.${ownerId}` },
-      () => fetchOnce()
-    )
-    .subscribe((status) => {
-      if (status === "CHANNEL_ERROR" && active) {
-        errorCallback?.(new Error("Realtime channel fejl (reviews)"));
-      }
-    });
+  const stopReviews = subscribeWithRetry({
+    channelName: `reviews_owner_${ownerId}`,
+    buildChannel: (onChange) =>
+      supabase
+        .channel(`reviews_owner_${ownerId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: T.reviews, filter: `owner_id=eq.${ownerId}` }, onChange),
+    onData: fetchOnce,
+    onError: errorCallback,
+    onDisconnect,
+    onReconnect: () => { fetchOnce(); onReconnect?.(); },
+  });
 
   return () => {
     active = false;
-    supabase.removeChannel(srChannel);
-    supabase.removeChannel(reviewsChannel);
+    stopSr();
+    stopReviews();
   };
 }
 
@@ -106,7 +158,7 @@ export function listenOwnerRequestsByStatus(ownerId, statuses, callback, errorCa
   );
 }
 
-export function listenOpenServiceRequestsForProvider(providerId, callback, errorCallback) {
+export function listenOpenServiceRequestsForProvider(providerId, callback, errorCallback, { onDisconnect, onReconnect } = {}) {
   let active = true;
 
   const fetchOnce = debounce(async () => {
@@ -121,22 +173,26 @@ export function listenOpenServiceRequestsForProvider(providerId, callback, error
 
   fetchOnce();
 
-  const channel = supabase
-    .channel(`sr_open_for_provider_${providerId || "anon"}`)
-    .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests }, () => fetchOnce())
-    .subscribe((status) => {
-      if (status === "CHANNEL_ERROR" && active) {
-        errorCallback?.(new Error("Realtime channel fejl"));
-      }
-    });
+  const channelName = `sr_open_for_provider_${providerId || "anon"}`;
+  const stopRetry = subscribeWithRetry({
+    channelName,
+    buildChannel: (onChange) =>
+      supabase
+        .channel(channelName)
+        .on("postgres_changes", { event: "*", schema: "public", table: T.serviceRequests }, onChange),
+    onData: fetchOnce,
+    onError: errorCallback,
+    onDisconnect,
+    onReconnect: () => { fetchOnce(); onReconnect?.(); },
+  });
 
   return () => {
     active = false;
-    supabase.removeChannel(channel);
+    stopRetry();
   };
 }
 
-export function listenBids(jobId, callback, errorCallback) {
+export function listenBids(jobId, callback, errorCallback, { onDisconnect, onReconnect } = {}) {
   if (!jobId) return () => {};
   let active = true;
 
@@ -151,22 +207,21 @@ export function listenBids(jobId, callback, errorCallback) {
 
   fetchOnce();
 
-  const channel = supabase
-    .channel(`bids_${jobId}`)
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: T.bids, filter: `service_request_id=eq.${jobId}` },
-      () => fetchOnce()
-    )
-    .subscribe((status) => {
-      if (status === "CHANNEL_ERROR" && active) {
-        errorCallback?.(new Error("Realtime channel fejl"));
-      }
-    });
+  const stopRetry = subscribeWithRetry({
+    channelName: `bids_${jobId}`,
+    buildChannel: (onChange) =>
+      supabase
+        .channel(`bids_${jobId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: T.bids, filter: `service_request_id=eq.${jobId}` }, onChange),
+    onData: fetchOnce,
+    onError: errorCallback,
+    onDisconnect,
+    onReconnect: () => { fetchOnce(); onReconnect?.(); },
+  });
 
   return () => {
     active = false;
-    supabase.removeChannel(channel);
+    stopRetry();
   };
 }
 
@@ -186,18 +241,19 @@ export function listenBidsCount(jobId, callback, errorCallback) {
 
   fetchOnce();
 
-  const channel = supabase
-    .channel(`bids_count_${jobId}`)
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: T.bids, filter: `service_request_id=eq.${jobId}` },
-      () => fetchOnce()
-    )
-    .subscribe();
+  const stopRetry = subscribeWithRetry({
+    channelName: `bids_count_${jobId}`,
+    buildChannel: (onChange) =>
+      supabase
+        .channel(`bids_count_${jobId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: T.bids, filter: `service_request_id=eq.${jobId}` }, onChange),
+    onData: fetchOnce,
+    onError: errorCallback,
+  });
 
   return () => {
     active = false;
-    supabase.removeChannel(channel);
+    stopRetry();
   };
 }
 

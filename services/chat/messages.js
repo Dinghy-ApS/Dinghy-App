@@ -17,7 +17,7 @@ export async function sendMessage(conversationId, _senderId, text) {
   return true;
 }
 
-export function listenMessages(conversationId, callback, errorCallback) {
+export function listenMessages(conversationId, callback, errorCallback, { onDisconnect, onReconnect } = {}) {
   if (!conversationId) return () => {};
 
   let alive = true;
@@ -64,7 +64,17 @@ export function listenMessages(conversationId, callback, errorCallback) {
         callback?.(current);
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (!alive) return;
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        onDisconnect?.();
+        errorCallback?.(new Error("Chat-forbindelsen blev afbrudt"));
+      } else if (status === "SUBSCRIBED") {
+        onReconnect?.();
+        // Re-fetch to catch any messages missed during disconnect
+        fetchOnce();
+      }
+    });
 
   return () => {
     alive = false;

@@ -22,6 +22,27 @@ import { normalizeTransportMode, ownerTransports } from "../../../constants/tran
 
 const FEE_RATE = 0.01;
 
+// Maps Stripe decline codes / PaymentSheet error codes to Danish user-facing messages.
+function stripeErrorMessage(error) {
+  if (!error) return "Betalingen mislykkedes. Prøv igen eller kontakt support.";
+
+  // User deliberately cancelled — not an error worth surfacing as danger
+  if (error.code === "Canceled" || error.code === "canceled") return null;
+
+  const code = error.declineCode || error.code || "";
+  const msg  = String(error.message || "").toLowerCase();
+
+  if (code === "card_declined"       || msg.includes("card_declined"))       return "Dit kort blev afvist. Prøv et andet kort.";
+  if (code === "insufficient_funds"  || msg.includes("insufficient_funds"))  return "Utilstrækkelig dækning på kortet.";
+  if (code === "expired_card"        || msg.includes("expired_card"))        return "Kortet er udløbet. Prøv et andet kort.";
+  if (code === "incorrect_cvc"       || msg.includes("incorrect_cvc"))       return "Forkert sikkerhedskode (CVC). Tjek kortet og prøv igen.";
+  if (code === "lost_card"           || msg.includes("lost_card"))           return "Dette kort er spærret. Kontakt din bank.";
+  if (code === "stolen_card"         || msg.includes("stolen_card"))         return "Dette kort er spærret. Kontakt din bank.";
+  if (code === "do_not_honor"        || msg.includes("do_not_honor"))        return "Din bank afviste betalingen. Kontakt din bank for hjælp.";
+
+  return "Betalingen mislykkedes. Prøv igen eller kontakt support.";
+}
+
 const DKK = (n) =>
   Number.isFinite(Number(n))
     ? new Intl.NumberFormat("da-DK", {
@@ -212,7 +233,10 @@ export default function OwnerCheckoutScreen() {
       setPaying(true);
       const { error } = await presentPaymentSheet();
       if (error) {
-        DinghyAlert.show("Betaling afbrudt", error.message || "Betaling blev ikke gennemført.", { type: "info" });
+        const danish = stripeErrorMessage(error);
+        if (danish) {
+          DinghyAlert.show("Betaling mislykkedes", danish, { type: "danger" });
+        }
         return;
       }
       navigation.replace("PaymentPending", { jobId, providerId, ownerId });

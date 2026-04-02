@@ -10,6 +10,7 @@ import { Linking as RNLinking, Modal, StyleSheet, Text, TouchableOpacity, View }
 import { supabase } from "./supabase";
 import ScreenLoader from "./components/shared/ScreenLoader";
 import GlobalAlertHost from "./components/shared/GlobalAlertHost";
+import ErrorBoundary from "./components/shared/ErrorBoundary";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import Constants from "expo-constants";
@@ -252,6 +253,7 @@ function App() {
   }
 
   return (
+    <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
     <PaperProvider>
       <CriiptoVerifyProvider domain={CRIIPTO_DOMAIN} clientID={CRIIPTO_CLIENT_ID}>
@@ -793,6 +795,7 @@ function App() {
       </Modal>
     </PaperProvider>
     </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

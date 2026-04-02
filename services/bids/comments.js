@@ -81,7 +81,7 @@ export async function addBidComment(bidId, requestId, message, authorRole) {
   return comment;
 }
 
-export function listenBidComments(bidId, callback) {
+export function listenBidComments(bidId, callback, errorCallback) {
   if (!bidId) return () => {};
 
   const channel = supabase
@@ -96,7 +96,11 @@ export function listenBidComments(bidId, callback) {
       },
       (payload) => callback(payload.new)
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        errorCallback?.(new Error("Bud-kommentar forbindelsen blev afbrudt"));
+      }
+    });
 
   return () => supabase.removeChannel(channel);
 }
