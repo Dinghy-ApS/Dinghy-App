@@ -26,6 +26,9 @@ export default function DetailsStep({
             onChangeText={setDescription}
             multiline
           />
+          <Text style={{ fontSize: 12, color: (description || "").length > 2000 ? "#DC2626" : "#94A3B8", textAlign: "right", marginTop: 4 }}>
+            {(description || "").length} / 2000
+          </Text>
         </View>
       </View>
 

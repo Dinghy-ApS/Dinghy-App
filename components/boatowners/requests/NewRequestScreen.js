@@ -28,6 +28,7 @@ import useNewRequestForm from "./newRequest/useNewRequestForm";
 import { startOfDay, isPastDay } from "./newRequest/useDeadlinePicker";
 import { compressImage, compressVideo } from "../../../services/media/compress";
 import DinghyAlert from "../../../services/DinghyAlert";
+import { JobSchema } from "../../../lib/schemas/jobSchema";
 import {
   TRANSPORT_MODES,
   getTransportModeDisplayLabel,
@@ -395,6 +396,11 @@ export default function NewRequestScreen({ navigation, route }) {
 
   /* Submit */
   const handleSave = async () => {
+    const jobValidation = JobSchema.safeParse({ description: description?.trim() || "" });
+    if (!jobValidation.success) {
+      return DinghyAlert.show("Tjek beskrivelse", jobValidation.error.issues[0]?.message, { type: "warning" });
+    }
+
     if (!boatId) return DinghyAlert.show("Fejl", "Vælg en båd først.", { type: "danger" });
     if (selectedServices.length === 0) return DinghyAlert.show("Fejl", "Vælg mindst én service.", { type: "danger" });
     const pickedLat = toFiniteOrNull(picked?.lat);
