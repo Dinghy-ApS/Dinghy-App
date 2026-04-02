@@ -425,6 +425,13 @@ function App() {
                         require("./components/boatowners/reviews/LeaveReviewScreen").default
                       }
                     />
+                    <Stack.Screen
+                      name="ProviderReviews"
+                      options={{ title: "" }}
+                      getComponent={() =>
+                        require("./components/mechanics/profile/ProviderReviewsScreen").default
+                      }
+                    />
 
                     {/* ===== Owner: settings/help ===== */}
                     <Stack.Screen
