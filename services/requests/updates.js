@@ -203,33 +203,6 @@ export async function updateServiceRequestAsOwner({ jobId, ownerId, patch }) {
   return data.id;
 }
 
-export async function markRequestPaid(jobId, amountMinor) {
-  if (!jobId) return;
-
-  const payment = {
-    clientMarkedPaid: true,
-    amount: typeof amountMinor === "number" ? amountMinor : null,
-    currency: "dkk",
-    updatedAt: new Date().toISOString(),
-    succeededAt: new Date().toISOString(),
-  };
-
-  const { error } = await supabase
-    .from(T.serviceRequests)
-    .update({
-      status: "paid",
-      paid_at: new Date().toISOString(),
-      payment,
-    })
-    .eq("id", jobId);
-
-  throwIfError(error, "Kunne ikke markere som betalt");
-}
-
-export async function markJobPaid(jobId, amountMinor) {
-  return await markRequestPaid(jobId, amountMinor);
-}
-
 export async function markJobReviewed(jobId) {
   if (!jobId) return;
 
