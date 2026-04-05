@@ -22,6 +22,7 @@ import s, { colors } from "../../../../styles/shared/requests/bidDetailStyles";
 import ScreenLoader from "../../ScreenLoader";
 import { normalizeTransportMode, ownerTransports } from "../../../../constants/transportModes";
 import { FLOW_STEPS } from "../../../../constants/flowSteps";
+import { captureBidAccepted } from "../../../../lib/analytics";
 
 /* ---------- helpers ---------- */
 const DKK = (n) =>
@@ -590,6 +591,10 @@ export default function BidDetailScreen() {
         try {
           setBusy(true);
           await acceptBidSafe(jobId, bidId);
+          const time_to_accept_hours = bid?.created_at
+            ? (Date.now() - new Date(bid.created_at).getTime()) / 3_600_000
+            : null;
+          captureBidAccepted({ job_id: jobId, time_to_accept_hours });
           navigation.navigate("JobDetail", {
             jobId,
             viewAs: "owner",

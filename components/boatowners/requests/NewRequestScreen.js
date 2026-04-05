@@ -17,6 +17,7 @@ import { geohashForLocation } from "geofire-common";
 
 import { supabase } from "../../../supabase";
 import { addRequest } from "../../../services/requestsService";
+import { captureJobCreated } from "../../../lib/analytics";
 
 import styles, { colors } from "../../../styles/boatowners/requests/newRequestStyles";
 import RequestStepper from "./newRequest/RequestStepper";
@@ -464,6 +465,11 @@ export default function NewRequestScreen({ navigation, route }) {
 
       const requestId = await addRequest(ownerId, boatId, reqPayload);
       if (!requestId) throw new Error("Kunne ikke få requestId tilbage fra addRequest.");
+
+      captureJobCreated({
+        transport_mode: transportMode,
+        category: primaryService?.name || primaryService?.id || null,
+      });
 
       // Upload medier
       let uploaded = [];

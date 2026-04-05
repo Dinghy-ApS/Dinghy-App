@@ -43,6 +43,10 @@ import {
   useSetSessionUser,
 } from "./stores/useSessionStore";
 
+/* PostHog */
+import { PostHogProvider } from "posthog-react-native";
+import { posthogClient, identifyUser } from "./lib/analytics";
+
 /* Stripe */
 import { StripeProvider } from "@stripe/stripe-react-native";
 
@@ -212,6 +216,13 @@ function App() {
     return () => { cancelled = true; };
   }, [user?.id, user?.role]);
 
+  // Identify user in PostHog when session is established
+  useEffect(() => {
+    if (user?.id) {
+      identifyUser(user);
+    }
+  }, [user?.id, user?.role]);
+
   // Registrer push-token globalt, så vi ikke afhænger af at brugeren åbner beskedskærmen.
   useEffect(() => {
     if (!user?.id) return;
@@ -244,6 +255,7 @@ function App() {
   }
 
   return (
+    <PostHogProvider client={posthogClient} autocapture={{ captureLifecycleEvents: true, captureDeepLinks: true }}>
     <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
     <PaperProvider>
@@ -794,6 +806,7 @@ function App() {
     </PaperProvider>
     </QueryClientProvider>
     </ErrorBoundary>
+    </PostHogProvider>
   );
 }
 

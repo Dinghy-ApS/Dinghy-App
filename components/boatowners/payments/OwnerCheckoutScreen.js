@@ -19,6 +19,7 @@ import { createPaymentIntentForServiceRequest } from "../../../services/payments
 import styles, { C } from "../../../styles/boatowners/payments/ownerCheckoutStyles";
 import DinghyAlert from "../../../services/DinghyAlert";
 import { normalizeTransportMode, ownerTransports } from "../../../constants/transportModes";
+import { capturePaymentCompleted } from "../../../lib/analytics";
 
 const FEE_RATE = 0.01;
 
@@ -239,6 +240,7 @@ export default function OwnerCheckoutScreen() {
         }
         return;
       }
+      capturePaymentCompleted({ job_id: jobId, amount: amounts?.total ?? null });
       navigation.replace("PaymentPending", { jobId, providerId, ownerId });
     } catch (e) {
       DinghyAlert.show("Fejl", e?.message || "Noget gik galt under betalingen.", { type: "danger" });

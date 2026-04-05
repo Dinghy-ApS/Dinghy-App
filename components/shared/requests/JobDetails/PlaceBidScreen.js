@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 
 import { placeBid, updateBid } from "../../../../services/requestsService";
+import { captureBidReceived } from "../../../../lib/analytics";
 import DinghyAlert from "../../../../services/DinghyAlert";
 import { BidSchema, extractZodErrors } from "../../../../lib/schemas/bidSchema";
 import { supabase } from "../../../../supabase";
@@ -521,6 +522,13 @@ export default function PlaceBidScreen() {
           deliveryLocation: ownerDeliversBoat ? deliveryLocationPayload : null,
           deliveryDistanceKm: ownerDeliversBoat ? deliveryDistanceKmPayload : null,
         });
+
+        const transportInt = ownerDeliversBoat ? 0 : Math.max(0, Math.round(Number(transportCost || 0)) || 0);
+        const materialsInt = Math.max(0, Math.round(Number(materialsCost || 0)) || 0);
+        const base = priceType === "hourly"
+          ? Math.round(parseInt(String(hourlyRate || "").replace(/[^\d]/g, ""), 10) * parseFloat(String(estimatedHours || "").replace(",", ".")))
+          : parseInt(String(fixedPrice || "").replace(/[^\d]/g, ""), 10);
+        captureBidReceived({ job_id: jobId, provider_id: uid, amount: (base || 0) + transportInt + materialsInt });
       }
       navigation.goBack();
     } catch (e) {

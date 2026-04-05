@@ -4,6 +4,7 @@ import { cleanStr, getRedirectTo, throwIfError } from "./helpers";
 import { ensureProfileRow } from "./profiles";
 import { isProviderEmailVerificationRequired } from "./verification";
 import { runtimeEnv } from "../../config/runtimeEnv";
+import { resetUser } from "../../lib/analytics";
 
 const PROVIDER_SIGNUP_FUNCTION = "auth-provider-signup";
 const PROVIDER_CONFIRM_EMAIL_FUNCTION = "auth-provider-confirm-email";
@@ -203,6 +204,7 @@ export async function signIn(email, password) {
 export async function logout() {
   const { error } = await supabase.auth.signOut();
   throwIfError(error);
+  resetUser();
   return true;
 }
 

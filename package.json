@@ -47,6 +47,7 @@
     "expo-video-thumbnails": "~10.0.8",
     "expo-web-browser": "~15.0.10",
     "geofire-common": "^6.0.0",
+    "posthog-react-native": "^4.39.4",
     "promise": "8.3.0",
     "react": "19.1.0",
     "react-dom": "^19.1.0",
@@ -66,6 +67,7 @@
     "react-native-web": "^0.21.1",
     "stripe": "^18.5.0",
     "tslib": "^2.8.1",
+    "undefined": "posthog-react-native/session-replay",
     "uuid": "^13.0.0",
     "zod": "^3.25.76",
     "zustand": "^5.0.12"

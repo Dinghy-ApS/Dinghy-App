@@ -33,6 +33,7 @@ import {
   getOwnerCancellationPreview,
   getProviderCancellationPreview,
 } from "../../../../constants/cancellationPolicy";
+import { captureAppointmentConfirmed } from "../../../../lib/analytics";
 
 const ADDRESS_SUGGEST_MIN_QUERY = 3;
 const ADDRESS_SUGGEST_DEBOUNCE_MS = 320;
@@ -1004,6 +1005,7 @@ const onPrimaryPress = useCallback(() => {
     setSaving(true);
     try {
       await confirmTime(requestId);
+      captureAppointmentConfirmed({ job_id: requestId });
       await Promise.all([reload({ silent: true }), invalidateRequestQueries()]);
       showFlashMessage("Tidspunkt bekræftet");
     } catch (e) {
