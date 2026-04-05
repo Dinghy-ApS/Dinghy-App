@@ -117,3 +117,38 @@ entrypoint = "./functions/connect-account-status/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/suggest-service-tasks/index.ts"
+
+[functions.connect-create-account]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/connect-create-account/index.ts"
+
+[functions.notify-time-proposal]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notify-time-proposal/index.ts"
+
+[functions.connect-account-link]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/connect-account-link/index.ts"
+
+[functions.lookup-vessel]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/lookup-vessel/index.ts"
+
+[functions.suggest-next-service]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/suggest-next-service/index.ts"
+
+[functions.notify-provider-bid-rejected]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/notify-provider-bid-rejected/index.ts"
+
+[functions.send-payment-reminders]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-payment-reminders/index.ts"
