@@ -255,7 +255,7 @@ function App() {
   }
 
   return (
-    <PostHogProvider client={posthogClient} autocapture={{ captureLifecycleEvents: true, captureDeepLinks: true }}>
+    <PostHogProvider client={posthogClient} autocapture={{ captureScreens: false, captureTouches: false }}>
     <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
     <PaperProvider>
