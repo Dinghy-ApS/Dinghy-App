@@ -121,8 +121,9 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
   // Vessel lookup
   const [lookupQuery, setLookupQuery] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
-  const [lookupResult, setLookupResult] = useState(null); // { found, vessel?, reason? }
+  const [lookupResult, setLookupResult] = useState(null); // { found, vessels?, reason? }
   const [lookupApplied, setLookupApplied] = useState(false);
+  const [selectedVesselIdx, setSelectedVesselIdx] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -393,6 +394,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
     setLookupLoading(true);
     setLookupResult(null);
     setLookupApplied(false);
+    setSelectedVesselIdx(0);
     try {
       const { data, error } = await supabase.functions.invoke("lookup-vessel", {
         body: { query: q },
@@ -406,8 +408,8 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
     }
   }, [lookupQuery]);
 
-  const applyLookupResult = useCallback(() => {
-    const v = lookupResult?.vessel;
+  const applyLookupResult = useCallback((vessel) => {
+    const v = vessel ?? lookupResult?.vessels?.[selectedVesselIdx];
     if (!v) return;
     if (v.name)         setName(v.name);
     if (v.model)        setModel(v.model);
@@ -423,7 +425,7 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
     if (v.engine_type)  setEngineType(v.engine_type);
     if (v.fuel_type)    setFuelType(v.fuel_type);
     setLookupApplied(true);
-  }, [lookupResult]);
+  }, [lookupResult, selectedVesselIdx]);
 
   const closeAndGoBack = () => {
     setSuccessVisible(false);
@@ -537,33 +539,74 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
                     </View>
                   )}
 
-                  {/* Result — found (DMA confirmed or inferred) */}
-                  {lookupResult?.found && lookupResult.vessel && (() => {
-                    const isInferred = lookupResult.source === "inferred";
+                  {/* Result — multiple vessels: pick list */}
+                  {lookupResult?.found && lookupResult.vessels?.length > 1 && (
+                    <View style={{ marginTop: 12 }}>
+                      <Text style={{ color: "#374151", fontSize: 13, fontWeight: "600", marginBottom: 6 }}>
+                        {lookupResult.vessels.length} fartøjer fundet — vælg det rigtige:
+                      </Text>
+                      {lookupResult.vessels.map((v, i) => {
+                        const selected = i === selectedVesselIdx;
+                        return (
+                          <TouchableOpacity
+                            key={i}
+                            onPress={() => setSelectedVesselIdx(i)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              backgroundColor: selected ? "#EFF6FF" : "#fff",
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: selected ? "#2563EB" : "#E5E7EB",
+                              paddingHorizontal: 12,
+                              paddingVertical: 10,
+                              marginBottom: 6,
+                            }}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ fontWeight: "600", fontSize: 13, color: "#111827" }}>
+                                {v.name ?? "—"}
+                              </Text>
+                              {v.call_sign ? (
+                                <Text style={{ fontSize: 12, color: "#6B7280" }}>{v.call_sign}</Text>
+                              ) : null}
+                            </View>
+                            {selected && (
+                              <Ionicons name="checkmark-circle" size={18} color="#2563EB" />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                      <TouchableOpacity
+                        onPress={() => applyLookupResult(lookupResult.vessels[selectedVesselIdx])}
+                        style={{ backgroundColor: "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 4 }}
+                        activeOpacity={0.9}
+                      >
+                        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Anvend oplysninger</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* Result — single vessel found */}
+                  {lookupResult?.found && lookupResult.vessels?.length === 1 && (() => {
+                    const vessel = lookupResult.vessels[0];
                     return (
-                      <View style={{ marginTop: 12, backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: isInferred ? "#FDE68A" : "#BFDBFE" }}>
+                      <View style={{ marginTop: 12, backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#BFDBFE" }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                          <Ionicons name={isInferred ? "information-circle" : "checkmark-circle"} size={17} color={isInferred ? "#D97706" : "#16A34A"} />
-                          <Text style={{ fontWeight: "700", fontSize: 14, color: isInferred ? "#92400E" : "#15803D" }}>
-                            {isInferred ? "Delvist udledt" : "Fartøj fundet i register"}
+                          <Ionicons name="checkmark-circle" size={17} color="#16A34A" />
+                          <Text style={{ fontWeight: "700", fontSize: 14, color: "#15803D" }}>
+                            Fartøj fundet i register
                           </Text>
                         </View>
 
-                        {isInferred && lookupResult.vessel.note && (
-                          <Text style={{ color: "#92400E", fontSize: 12, marginBottom: 8 }}>
-                            {lookupResult.vessel.note}
-                          </Text>
-                        )}
-
                         {[
-                          ["Navn",        lookupResult.vessel.name],
-                          ["Model",       lookupResult.vessel.model],
-                          ["Type",        lookupResult.vessel.type === "sailboat" ? "Sejlbåd" : lookupResult.vessel.type === "motorboat" ? "Motorbåd" : null],
-                          ["Byggeår",     lookupResult.vessel.year],
-                          ["Længde",      lookupResult.vessel.length ? `${lookupResult.vessel.length} m` : null],
-                          ["Kaldssignal", lookupResult.vessel.call_sign],
-                          ["MMSI",        lookupResult.vessel.mmsi],
-                          ["Motor",       lookupResult.vessel.engine_brand],
+                          ["Navn",        vessel.name],
+                          ["Byggeår",     vessel.year],
+                          ["Længde",      vessel.length ? `${vessel.length} m` : null],
+                          ["Kaldssignal", vessel.call_sign],
+                          ["MMSI",        vessel.mmsi],
                         ]
                           .filter(([, v]) => v)
                           .map(([label, val]) => (
@@ -574,13 +617,11 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
                           ))}
 
                         <TouchableOpacity
-                          onPress={applyLookupResult}
-                          style={{ backgroundColor: isInferred ? "#D97706" : "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 10 }}
+                          onPress={() => applyLookupResult(vessel)}
+                          style={{ backgroundColor: "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 10 }}
                           activeOpacity={0.9}
                         >
-                          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>
-                            {isInferred ? "Anvend det udledte" : "Anvend oplysninger"}
-                          </Text>
+                          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Anvend oplysninger</Text>
                         </TouchableOpacity>
                       </View>
                     );
