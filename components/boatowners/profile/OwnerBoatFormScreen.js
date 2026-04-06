@@ -121,9 +121,12 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
   // Vessel lookup
   const [lookupQuery, setLookupQuery] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
-  const [lookupResult, setLookupResult] = useState(null); // { found, vessels?, reason? }
+  const [lookupMoreLoading, setLookupMoreLoading] = useState(false);
+  const [lookupResult, setLookupResult] = useState(null); // { found, vessels?, total, hasMore, reason? }
   const [lookupApplied, setLookupApplied] = useState(false);
   const [selectedVesselIdx, setSelectedVesselIdx] = useState(0);
+  const [vesselDetails, setVesselDetails] = useState(null);   // enriched details for selected vessel
+  const [detailsLoading, setDetailsLoading] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -395,12 +398,24 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
     setLookupResult(null);
     setLookupApplied(false);
     setSelectedVesselIdx(0);
+    setLookupMoreLoading(false);
+    setVesselDetails(null);
     try {
       const { data, error } = await supabase.functions.invoke("lookup-vessel", {
         body: { query: q },
       });
       if (error) throw error;
-      setLookupResult(data ?? { ok: false, found: false, reason: "Intet svar" });
+      const result = data ?? { ok: false, found: false, reason: "Intet svar" };
+      setLookupResult(result);
+      // Auto-fetch details for first result
+      if (result.found && result.vessels?.[0]?.skibId) {
+        const firstId = result.vessels[0].skibId;
+        setDetailsLoading(true);
+        supabase.functions.invoke("lookup-vessel", { body: { skibId: firstId } })
+          .then(({ data: det }) => { if (det?.ok && det?.details) setVesselDetails(det.details); })
+          .catch(() => {})
+          .finally(() => setDetailsLoading(false));
+      }
     } catch (e) {
       setLookupResult({ ok: false, found: false, reason: e?.message || "Kunne ikke kontakte serveren" });
     } finally {
@@ -408,24 +423,73 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
     }
   }, [lookupQuery]);
 
+  const selectVessel = useCallback(async (idx) => {
+    setSelectedVesselIdx(idx);
+    const vessel = lookupResult?.vessels?.[idx];
+    if (!vessel?.skibId) return;
+    setDetailsLoading(true);
+    setVesselDetails(null);
+    try {
+      const { data } = await supabase.functions.invoke("lookup-vessel", {
+        body: { skibId: vessel.skibId },
+      });
+      if (data?.ok && data?.details) setVesselDetails(data.details);
+    } catch {
+      // silently ignore — search data is still shown
+    } finally {
+      setDetailsLoading(false);
+    }
+  }, [lookupResult]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (!lookupResult?.hasMore || lookupMoreLoading) return;
+    setLookupMoreLoading(true);
+    try {
+      const nextSkip = lookupResult.vessels?.length ?? 0;
+      const { data, error } = await supabase.functions.invoke("lookup-vessel", {
+        body: { query: lookupQuery.trim(), skip: nextSkip },
+      });
+      if (error) throw error;
+      if (data?.found && data?.vessels?.length) {
+        setLookupResult((prev) => ({
+          ...prev,
+          ...data,
+          vessels: [...(prev?.vessels ?? []), ...data.vessels],
+        }));
+      }
+    } catch {
+      // silently ignore load-more errors
+    } finally {
+      setLookupMoreLoading(false);
+    }
+  }, [lookupResult, lookupMoreLoading, lookupQuery]);
+
   const applyLookupResult = useCallback((vessel) => {
     const v = vessel ?? lookupResult?.vessels?.[selectedVesselIdx];
     if (!v) return;
-    if (v.name)         setName(v.name);
-    if (v.model)        setModel(v.model);
-    if (v.type === "sailboat" || v.type === "motorboat") setType(v.type);
-    if (v.year)         setYear(String(v.year));
-    if (v.length)       setLength(String(v.length));
-    if (v.width)        setWidth(String(v.width));
-    if (v.draft)        setDraft(String(v.draft));
-    if (v.hull_material) setHullMaterial(v.hull_material);
-    if (v.call_sign)    setCallSign(v.call_sign);
-    if (v.mmsi)         setMmsi(v.mmsi);
-    if (v.engine_brand) setEngineBrand(v.engine_brand);
-    if (v.engine_type)  setEngineType(v.engine_type);
-    if (v.fuel_type)    setFuelType(v.fuel_type);
+    // Merge details (richer) on top of search data
+    const d = vesselDetails ?? {};
+    if (d.name ?? v.name)              setName(d.name ?? v.name);
+    if (v.model)                       setModel(v.model);
+    const boatType = d.type ?? v.type;
+    if (boatType === "sailboat" || boatType === "motorboat") setType(boatType);
+    const yr = d.year ?? v.year;
+    if (yr)                            setYear(String(yr));
+    const len = d.length ?? v.length;
+    if (len)                           setLength(String(len));
+    const wid = d.width ?? v.width;
+    if (wid)                           setWidth(String(wid));
+    const dft = d.draft ?? v.draft;
+    if (dft)                           setDraft(String(dft));
+    const hull = d.hull_material ?? v.hull_material;
+    if (hull)                          setHullMaterial(hull);
+    if (d.call_sign ?? v.call_sign)    setCallSign(d.call_sign ?? v.call_sign);
+    if (v.mmsi)                        setMmsi(v.mmsi);
+    if (d.engine_brand ?? v.engine_brand) setEngineBrand(d.engine_brand ?? v.engine_brand);
+    if (d.engine_type  ?? v.engine_type)  setEngineType(d.engine_type  ?? v.engine_type);
+    if (d.fuel_type    ?? v.fuel_type)    setFuelType(d.fuel_type    ?? v.fuel_type);
     setLookupApplied(true);
-  }, [lookupResult, selectedVesselIdx]);
+  }, [lookupResult, selectedVesselIdx, vesselDetails]);
 
   const closeAndGoBack = () => {
     setSuccessVisible(false);
@@ -539,90 +603,127 @@ export default function OwnerBoatFormScreen({ navigation, route }) {
                     </View>
                   )}
 
-                  {/* Result — multiple vessels: pick list */}
-                  {lookupResult?.found && lookupResult.vessels?.length > 1 && (
-                    <View style={{ marginTop: 12 }}>
-                      <Text style={{ color: "#374151", fontSize: 13, fontWeight: "600", marginBottom: 6 }}>
-                        {lookupResult.vessels.length} fartøjer fundet — vælg det rigtige:
-                      </Text>
-                      {lookupResult.vessels.map((v, i) => {
-                        const selected = i === selectedVesselIdx;
-                        return (
-                          <TouchableOpacity
-                            key={i}
-                            onPress={() => setSelectedVesselIdx(i)}
-                            activeOpacity={0.8}
-                            style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              backgroundColor: selected ? "#EFF6FF" : "#fff",
-                              borderRadius: 8,
-                              borderWidth: 1,
-                              borderColor: selected ? "#2563EB" : "#E5E7EB",
-                              paddingHorizontal: 12,
-                              paddingVertical: 10,
-                              marginBottom: 6,
-                            }}
-                          >
-                            <View style={{ flex: 1 }}>
-                              <Text style={{ fontWeight: "600", fontSize: 13, color: "#111827" }}>
-                                {v.name ?? "—"}
-                              </Text>
-                              {v.call_sign ? (
-                                <Text style={{ fontSize: 12, color: "#6B7280" }}>{v.call_sign}</Text>
-                              ) : null}
-                            </View>
-                            {selected && (
-                              <Ionicons name="checkmark-circle" size={18} color="#2563EB" />
-                            )}
-                          </TouchableOpacity>
-                        );
-                      })}
-                      <TouchableOpacity
-                        onPress={() => applyLookupResult(lookupResult.vessels[selectedVesselIdx])}
-                        style={{ backgroundColor: "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 4 }}
-                        activeOpacity={0.9}
-                      >
-                        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Anvend oplysninger</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                  {/* Result — vessel list (1 or more) */}
+                  {lookupResult?.found && lookupResult.vessels?.length > 0 && (() => {
+                    const vessels = lookupResult.vessels;
+                    const selectedVessel = vessels[selectedVesselIdx] ?? vessels[0];
+                    const multipleResults = lookupResult.total > 1;
 
-                  {/* Result — single vessel found */}
-                  {lookupResult?.found && lookupResult.vessels?.length === 1 && (() => {
-                    const vessel = lookupResult.vessels[0];
+                    // Merge details (richer) on top of search data for display
+                    const d = vesselDetails ?? {};
+                    const displayFields = [
+                      ["Navn",           selectedVessel.name],
+                      ["Kaldssignal",    selectedVessel.call_sign],
+                      ["IMO-nummer",     selectedVessel.imo],
+                      ["Registernummer", selectedVessel.register_number],
+                      ["Havnenummer",    selectedVessel.harbour_number],
+                      ["Hjemsted",       d.homeport ?? selectedVessel.homeport],
+                      ["Byggeår",        d.year ?? selectedVessel.year],
+                      ["Byggenummer",    d.build_number],
+                      ["Værft",          d.shipyard],
+                      ["Længde overalt", (d.length ?? selectedVessel.length) != null ? `${d.length ?? selectedVessel.length} m` : null],
+                      ["Bredde",         (d.width  ?? selectedVessel.width)  != null ? `${d.width  ?? selectedVessel.width} m`  : null],
+                      ["Dybgang",        (d.draft  ?? selectedVessel.draft)  != null ? `${d.draft  ?? selectedVessel.draft} m`  : null],
+                      ["Skrogmateriale",   d.hull_material],
+                      ["Anvendelsestype", d.application_type],
+                      ["Bruttotonnage",   (d.gross_tonnage ?? selectedVessel.gross_tonnage) != null ? `${d.gross_tonnage ?? selectedVessel.gross_tonnage} BT` : null],
+                      ["Nettotonnage",    (d.net_tonnage   ?? selectedVessel.net_tonnage)   != null ? `${d.net_tonnage   ?? selectedVessel.net_tonnage} NT`   : null],
+                    ].filter(([, val]) => val != null && val !== "");
+
                     return (
-                      <View style={{ marginTop: 12, backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#BFDBFE" }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                          <Ionicons name="checkmark-circle" size={17} color="#16A34A" />
-                          <Text style={{ fontWeight: "700", fontSize: 14, color: "#15803D" }}>
-                            Fartøj fundet i register
-                          </Text>
-                        </View>
+                      <View style={{ marginTop: 12 }}>
+                        {/* Pick list — shown when multiple results */}
+                        {multipleResults && (
+                          <View style={{ marginBottom: 8 }}>
+                            <Text style={{ color: "#374151", fontSize: 13, fontWeight: "600", marginBottom: 6 }}>
+                              {lookupResult.total} fartøjer fundet — vælg det rigtige:
+                            </Text>
+                            {vessels.map((v, i) => {
+                              const sel = i === selectedVesselIdx;
+                              const isDeleted = v.status === "udslettet";
+                              return (
+                                <TouchableOpacity
+                                  key={i}
+                                  onPress={() => selectVessel(i)}
+                                  activeOpacity={0.8}
+                                  style={{
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    backgroundColor: sel ? "#EFF6FF" : "#fff",
+                                    borderRadius: 8,
+                                    borderWidth: 1,
+                                    borderColor: sel ? "#2563EB" : "#E5E7EB",
+                                    paddingHorizontal: 12,
+                                    paddingVertical: 10,
+                                    marginBottom: 6,
+                                    opacity: isDeleted ? 0.5 : 1,
+                                  }}
+                                >
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontWeight: "600", fontSize: 13, color: "#111827" }}>
+                                      {v.name ?? "—"}
+                                    </Text>
+                                    <Text style={{ fontSize: 12, color: "#6B7280" }}>
+                                      {[v.call_sign, v.imo ? `IMO ${v.imo}` : null, isDeleted ? "Udslettet" : null]
+                                        .filter(Boolean).join(" · ")}
+                                    </Text>
+                                  </View>
+                                  {sel && <Ionicons name="checkmark-circle" size={18} color="#2563EB" />}
+                                </TouchableOpacity>
+                              );
+                            })}
 
-                        {[
-                          ["Navn",        vessel.name],
-                          ["Byggeår",     vessel.year],
-                          ["Længde",      vessel.length ? `${vessel.length} m` : null],
-                          ["Kaldssignal", vessel.call_sign],
-                          ["MMSI",        vessel.mmsi],
-                        ]
-                          .filter(([, v]) => v)
-                          .map(([label, val]) => (
+                            {/* Load more */}
+                            {lookupResult.hasMore && (
+                              <TouchableOpacity
+                                onPress={handleLoadMore}
+                                disabled={lookupMoreLoading}
+                                style={{ alignItems: "center", paddingVertical: 8 }}
+                                activeOpacity={0.7}
+                              >
+                                {lookupMoreLoading
+                                  ? <ActivityIndicator size="small" color="#2563EB" />
+                                  : <Text style={{ color: "#2563EB", fontSize: 13, fontWeight: "600" }}>
+                                      Vis flere ({lookupResult.total - vessels.length} tilbage)
+                                    </Text>
+                                }
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        )}
+
+                        {/* Detail card for selected vessel */}
+                        <View style={{ backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#BFDBFE" }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+                            <Ionicons name="checkmark-circle" size={17} color="#16A34A" />
+                            <Text style={{ fontWeight: "700", fontSize: 14, color: "#15803D" }}>
+                              {multipleResults ? selectedVessel.name ?? "Valgt fartøj" : "Fartøj fundet i register"}
+                            </Text>
+                            {detailsLoading && <ActivityIndicator size="small" color="#2563EB" style={{ marginLeft: 4 }} />}
+                          </View>
+
+                          {displayFields.map(([label, val]) => (
                             <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}>
                               <Text style={{ color: "#6B7280", fontSize: 13 }}>{label}</Text>
-                              <Text style={{ color: "#111827", fontSize: 13, fontWeight: "500" }}>{String(val)}</Text>
+                              <Text style={{ color: "#111827", fontSize: 13, fontWeight: "500", flexShrink: 1, textAlign: "right", marginLeft: 12 }}>
+                                {String(val)}
+                              </Text>
                             </View>
                           ))}
 
-                        <TouchableOpacity
-                          onPress={() => applyLookupResult(vessel)}
-                          style={{ backgroundColor: "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 10 }}
-                          activeOpacity={0.9}
-                        >
-                          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Anvend oplysninger</Text>
-                        </TouchableOpacity>
+                          {displayFields.length === 0 && !detailsLoading && (
+                            <Text style={{ color: "#9CA3AF", fontSize: 13 }}>Ingen yderligere oplysninger i registret.</Text>
+                          )}
+
+                          <TouchableOpacity
+                            onPress={() => applyLookupResult(selectedVessel)}
+                            style={{ backgroundColor: "#2563EB", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 10 }}
+                            activeOpacity={0.9}
+                          >
+                            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Anvend oplysninger</Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
                     );
                   })()}
