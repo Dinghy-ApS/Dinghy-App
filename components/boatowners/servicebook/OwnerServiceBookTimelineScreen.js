@@ -30,21 +30,7 @@ const DKK = (minor) => {
   }).format(v / 100);
 };
 
-const CATEGORY_META = {
-  engine:     { label: "Motor",      icon: "speedometer-outline" },
-  hull:       { label: "Skrog",      icon: "boat-outline" },
-  electrical: { label: "El",         icon: "flash-outline" },
-  rigging:    { label: "Rig",        icon: "git-branch-outline" },
-  winter:     { label: "Vinter",     icon: "snow-outline" },
-  plumbing:   { label: "Vand & gas", icon: "water-outline" },
-  nav:        { label: "Elektronik", icon: "navigate-outline" },
-  cleaning:   { label: "Rengøring",  icon: "sparkles-outline" },
-  misc:       { label: "Diverse",    icon: "construct-outline" },
-};
-
-function getCategoryMeta(root) {
-  return CATEGORY_META[root] || CATEGORY_META.misc;
-}
+import { getCategoryMeta } from "../../../constants/serviceCategories";
 
 function monthKey(ts) {
   const d = new Date(ts);

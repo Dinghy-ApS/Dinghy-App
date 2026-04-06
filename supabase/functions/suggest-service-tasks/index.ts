@@ -198,7 +198,7 @@ Returner et JSON-array med objekter:
 [
   {
     "title": "Kort opgavetitel på dansk",
-    "category_key": "en af: engine_service | hull_antifouling | rigging_sails | electrical_electronics | winterization | plumbing_cooling | steering_rudder | safety_equipment | painting_cosmetic | trailer_transport | other",
+    "category_key": "en af: engine.oil_filter | engine.impeller | engine.cooling | engine.battery | engine.fuel_system | engine.anodes | engine.service | engine.troubleshoot | hull.antifoul | hull.polish | hull.repair | hull.propeller | hull.anodes | electrical.battery | electrical.lights | electrical.install | electrical.troubleshoot | nav.plotter | nav.nmea | nav.vhf | rigging.service | rigging.sails | rigging.mast | plumbing.fresh | plumbing.waste | plumbing.bilge | plumbing.gas | winter.layup | winter.commission | winter.storage | cleaning.interior | cleaning.exterior | safety.equipment | safety.survey | safety.fire | misc.transport | misc.repair | misc.custom",
     "reason": "Kort begrundelse, maks 1 sætning på dansk",
     "priority": "high | medium | low"
   }

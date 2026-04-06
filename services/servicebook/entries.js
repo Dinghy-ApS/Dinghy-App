@@ -30,6 +30,7 @@ export async function createManualServiceEntry({
   title,
   entryDate,
   categoryRoot,
+  serviceType,
   workNotes,
   nextDueDate,
   amountMinor,
@@ -37,18 +38,23 @@ export async function createManualServiceEntry({
 }) {
   if (!boatId || !ownerId || !title) throw new Error("boatId, ownerId og title er påkrævet");
 
+  // Derive category_root from serviceType if not explicitly given
+  const root = categoryRoot || (serviceType ? serviceType.split(".")[0] : "misc");
+
   const { data: entry, error } = await supabase
     .from("service_entries")
     .insert({
-      boat_id: boatId,
-      owner_id: ownerId,
-      title: title.trim(),
-      entry_date: entryDate,
-      category_root: categoryRoot || "misc",
-      work_notes: workNotes?.trim() || null,
+      boat_id:       boatId,
+      owner_id:      ownerId,
+      title:         title.trim(),
+      entry_date:    entryDate,
+      category_root: root,
+      category_key:  serviceType || null,
+      service_type:  serviceType || null,
+      work_notes:    workNotes?.trim() || null,
       next_due_date: nextDueDate || null,
-      amount_minor: amountMinor || null,
-      milestones: { source: { type: "owner_manual" } },
+      amount_minor:  amountMinor || null,
+      milestones:    { source: { type: "owner_manual" } },
     })
     .select()
     .single();

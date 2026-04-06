@@ -18,18 +18,15 @@ import { supabase } from "../../../supabase";
 import { createManualServiceEntry, suggestNextServiceDate } from "../../../services/servicebook";
 import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBookStyles";
 import DinghyAlert from "../../../services/DinghyAlert";
+import { SERVICE_CATALOG, isCustomCategory } from "../../../constants/serviceCategories";
 
-const CATEGORIES = [
-  { id: "engine",   label: "Motor",      icon: "speedometer-outline" },
-  { id: "hull",     label: "Skrog",      icon: "boat-outline" },
-  { id: "electrical", label: "El",       icon: "flash-outline" },
-  { id: "rigging",  label: "Rig",        icon: "git-branch-outline" },
-  { id: "winter",   label: "Vinter",     icon: "snow-outline" },
-  { id: "plumbing", label: "Vand & gas", icon: "water-outline" },
-  { id: "nav",      label: "Elektronik", icon: "navigate-outline" },
-  { id: "cleaning", label: "Rengøring",  icon: "sparkles-outline" },
-  { id: "misc",     label: "Diverse",    icon: "construct-outline" },
-];
+// Root categories + their children, driven by the shared catalog
+const CATEGORIES = SERVICE_CATALOG.map(({ id, name, icon, children }) => ({
+  id,
+  label: name,
+  icon,
+  children,
+}));
 
 const UNITS = ["stk", "liter", "kg", "m", "set", "par", "ml"];
 
@@ -121,13 +118,26 @@ export default function OwnerLogRepairScreen() {
   const [title,          setTitle]          = useState("");
   const [date,           setDate]           = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [category,       setCategory]       = useState("misc");
+  const [categoryRoot,   setCategoryRoot]   = useState("misc");
+  const [serviceType,    setServiceType]    = useState("misc.custom");
+  const [customLabel,    setCustomLabel]    = useState(""); // free text for misc.custom
   const [notes,          setNotes]          = useState("");
   const [amountStr,      setAmountStr]      = useState("");
   const [materials,      setMaterials]      = useState([newMat()]);
   const [showNextDue,    setShowNextDue]    = useState(false);
   const [nextDueDate,    setNextDueDate]    = useState(null); // Date | null
   const [saving,         setSaving]         = useState(false);
+
+  const selectedRootData = CATEGORIES.find((c) => c.id === categoryRoot);
+
+  const handleSelectRoot = useCallback((rootId) => {
+    setCategoryRoot(rootId);
+    const root = CATEGORIES.find((c) => c.id === rootId);
+    // Auto-select first child so there's always a valid service_type
+    const firstChild = root?.children?.[0];
+    setServiceType(firstChild?.id ?? `${rootId}.custom`);
+    setCustomLabel("");
+  }, []);
 
   const handleDateChange = useCallback((_event, selected) => {
     if (Platform.OS === "android") setShowDatePicker(false);
@@ -173,7 +183,10 @@ export default function OwnerLogRepairScreen() {
         ownerId:      user.id,
         title:        trimmedTitle,
         entryDate:    toYMD(date),
-        categoryRoot: category,
+        categoryRoot,
+        serviceType:  isCustomCategory(serviceType) && customLabel.trim()
+          ? "misc.custom"
+          : serviceType,
         workNotes:    notes.trim() || null,
         nextDueDate:  nextDueDate ? toYMD(nextDueDate) : null,
         amountMinor,
@@ -253,20 +266,63 @@ export default function OwnerLogRepairScreen() {
 
           {/* ── Kategori ── */}
           <Text style={fieldLabel}>Kategori</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
+          {/* Level 1: root categories */}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
             {CATEGORIES.map((c) => {
-              const active = category === c.id;
+              const active = categoryRoot === c.id;
               return (
                 <Pressable
                   key={c.id}
-                  onPress={() => setCategory(c.id)}
+                  onPress={() => handleSelectRoot(c.id)}
                   style={[styles.chip, active && styles.chipActive]}
                 >
+                  <Ionicons
+                    name={c.icon}
+                    size={13}
+                    color={active ? "#fff" : colors.muted}
+                    style={{ marginRight: 4 }}
+                  />
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
                 </Pressable>
               );
             })}
           </View>
+          {/* Level 2: sub-categories for selected root */}
+          {selectedRootData?.children?.length > 0 && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+              {selectedRootData.children.map((child) => {
+                const active = serviceType === child.id;
+                return (
+                  <Pressable
+                    key={child.id}
+                    onPress={() => { setServiceType(child.id); setCustomLabel(""); }}
+                    style={[
+                      styles.chip,
+                      active && styles.chipActive,
+                      { backgroundColor: active ? colors.primary : "#F3F4F6", borderColor: active ? colors.primary : "#E5E7EB" },
+                    ]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive, { fontSize: 12 }]}>
+                      {child.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          {/* Free-text input for "Andet — beskriv selv" */}
+          {isCustomCategory(serviceType) && (
+            <TextInput
+              value={customLabel}
+              onChangeText={setCustomLabel}
+              placeholder="Beskriv hvad det drejer sig om…"
+              placeholderTextColor={colors.muted}
+              style={[field, { marginBottom: 8 }]}
+              autoCapitalize="sentences"
+              maxLength={80}
+            />
+          )}
+          <View style={{ height: 8 }} />
 
           {/* ── Pris ── */}
           <Text style={fieldLabel}>Pris (kr) – valgfri</Text>
