@@ -32,6 +32,9 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 function extractRequestedServiceTypes(job: any): string[] {
   const out = new Set<string>();
 
+  const canonicalType = String(job?.category_key || "").trim();
+  if (canonicalType) out.add(canonicalType);
+
   const directType = String(job?.service_type || "").trim();
   if (directType) out.add(directType);
 
@@ -121,7 +124,7 @@ serve(async (req) => {
 
     const { data: job, error: jobErr } = await admin
       .from("service_requests")
-      .select("id, owner_id, status, title, service_name, service_type, payload, location")
+      .select("id, owner_id, status, title, service_name, category_key, service_type, payload, location")
       .eq("id", jobId)
       .single();
 

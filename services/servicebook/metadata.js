@@ -1,24 +1,32 @@
 // services/servicebook/metadata.js
+import { CATEGORY_KEYWORDS, LEGACY_COMPONENT_KEY_MAP } from "../../constants/serviceCategories";
 import {
-  CATALOG_LEAVES,
-  CATALOG_NAME_MAP,
-  CATEGORY_KEYWORDS,
-  LEGACY_COMPONENT_KEY_MAP,
-  categoryRootFromType,
-} from "../../constants/serviceCategories";
+  deriveCategoryRootKey,
+  getCachedCategoryLabel,
+  getCachedLeafOptions,
+  resolveCanonicalCategoryFields,
+} from "../categories";
 
-// Re-export the canonical leaf list under the old name so existing imports keep working.
-// Each item now has: { id, name, root } — "key" and "label" aliases added for compat.
-export const SERVICEBOOK_COMPONENT_OPTIONS = CATALOG_LEAVES.map((l) => ({
-  key:   l.id,          // new canonical key
-  label: l.name,        // display name
-  root:  l.root,        // parent category
-  // legacy aliases
-  id:    l.id,
-  name:  l.name,
-}));
+function getComponentLabel(key) {
+  return getCachedCategoryLabel(key) || String(key || "").trim() || "Ukendt";
+}
 
-// ─── internal helpers ────────────────────────────────────────────────────────
+function buildComponentOption(option) {
+  return {
+    key: option.key,
+    label: option.label,
+    root: option.root,
+    id: option.id,
+    name: option.name,
+  };
+}
+
+// Fallback-compatible export. Dynamic consumers should prefer getServiceBookComponentOptions().
+export const SERVICEBOOK_COMPONENT_OPTIONS = getCachedLeafOptions().map(buildComponentOption);
+
+export function getServiceBookComponentOptions() {
+  return getCachedLeafOptions().map(buildComponentOption);
+}
 
 function normalizeObject(value) {
   if (!value) return {};
@@ -42,17 +50,10 @@ function uniqueByKey(items, keyFn) {
   });
 }
 
-// ─── public API ──────────────────────────────────────────────────────────────
-
 export function normalizeServiceBookMilestones(value) {
   return normalizeObject(value);
 }
 
-/**
- * Normalise a raw component value (string, object, or array) into
- * { key, label } objects using the current catalog.
- * Handles legacy keys (old metadata.js component keys) transparently.
- */
 export function normalizeServiceBookComponents(value) {
   const arr = Array.isArray(value) ? value : [value];
 
@@ -63,21 +64,18 @@ export function normalizeServiceBookComponents(value) {
       if (typeof item === "string") {
         const raw = item.trim();
         if (!raw) return null;
-        // Resolve legacy key if needed
         const key = LEGACY_COMPONENT_KEY_MAP[raw] ?? raw;
-        return { key, label: CATALOG_NAME_MAP[key] || raw };
+        return { key, label: getComponentLabel(key) };
       }
 
       if (typeof item === "object") {
         const rawKey = String(item.key || item.id || "").trim();
         const key = LEGACY_COMPONENT_KEY_MAP[rawKey] ?? rawKey;
-        const label = String(
-          item.label || item.name || CATALOG_NAME_MAP[key] || ""
-        ).trim();
+        const label = String(item.label || item.name || getComponentLabel(key) || "").trim();
         if (!key && !label) return null;
         return {
-          key:   key   || label.toLowerCase().replace(/\s+/g, "_"),
-          label: label || CATALOG_NAME_MAP[key] || key,
+          key: key || label.toLowerCase().replace(/\s+/g, "_"),
+          label: label || getComponentLabel(key),
         };
       }
 
@@ -88,14 +86,11 @@ export function normalizeServiceBookComponents(value) {
   return uniqueByKey(out, (item) => item.key);
 }
 
-/**
- * Infer component categories from free text in an entry.
- * Matches against the unified CATEGORY_KEYWORDS map.
- */
 export function inferServiceBookComponents(entry) {
   const text = [
     entry?.title,
     entry?.service_name,
+    entry?.category_key,
     entry?.service_type,
     entry?.description,
     entry?.work_notes,
@@ -113,21 +108,21 @@ export function inferServiceBookComponents(entry) {
     .join(" ")
     .toLowerCase();
 
-  // If entry has a service_type, use that as the primary component
-  if (entry?.service_type && entry.service_type !== "misc.custom") {
-    const key  = entry.service_type;
-    const label = CATALOG_NAME_MAP[key];
-    if (label) {
-      return [{ key, label }];
-    }
+  const categoryFields = resolveCanonicalCategoryFields({
+    categoryKey: entry?.category_key,
+    serviceType: entry?.service_type,
+    categoryRoot: entry?.category_root,
+  });
+
+  if (categoryFields.categoryKey) {
+    return [{ key: categoryFields.categoryKey, label: getComponentLabel(categoryFields.categoryKey) }];
   }
 
-  // Otherwise infer from keywords
   const matched = Object.entries(CATEGORY_KEYWORDS)
     .filter(([, keywords]) => keywords.some((kw) => text.includes(kw)))
     .map(([leafId]) => ({
-      key:   leafId,
-      label: CATALOG_NAME_MAP[leafId] || leafId,
+      key: leafId,
+      label: getComponentLabel(leafId),
     }));
 
   return uniqueByKey(matched, (item) => item.key);
@@ -150,26 +145,26 @@ export function getServiceBookSourceMeta(entry) {
 
   if (sourceType === "dinghy_verified" || sourceType === "dinghy") {
     return {
-      key:      "dinghy_verified",
-      label:    "Dinghy Verified",
-      tone:     "verified",
+      key: "dinghy_verified",
+      label: "Dinghy Verified",
+      tone: "verified",
       sublabel: "Betaling og opgaveflow er bekræftet via Dinghy.",
     };
   }
 
   if (sourceType === "mechanic_registered" || entry?.provider_id) {
     return {
-      key:      "mechanic_registered",
-      label:    "Mekaniker registreret",
-      tone:     "registered",
+      key: "mechanic_registered",
+      label: "Mekaniker registreret",
+      tone: "registered",
       sublabel: "Registreret direkte fra en afsluttet opgave i appen.",
     };
   }
 
   return {
-    key:      "owner_added",
-    label:    "Ejer tilføjet",
-    tone:     "owner",
+    key: "owner_added",
+    label: "Ejer tilføjet",
+    tone: "owner",
     sublabel: "Tilføjet manuelt i servicebogen af bådejeren.",
   };
 }
@@ -197,7 +192,7 @@ export function hasServiceBookReminderDue(entry, { now = new Date() } = {}) {
   const recommendation = getServiceBookRecommendation(entry);
   if (!recommendation?.nextDueDate) return false;
 
-  const due   = new Date(`${recommendation.nextDueDate}T00:00:00`);
+  const due = new Date(`${recommendation.nextDueDate}T00:00:00`);
   const today = new Date(now);
   due.setHours(0, 0, 0, 0);
   today.setHours(0, 0, 0, 0);
@@ -206,5 +201,4 @@ export function hasServiceBookReminderDue(entry, { now = new Date() } = {}) {
   return due.getTime() <= today.getTime();
 }
 
-// Re-export helpers that other files may import from here
-export { categoryRootFromType };
+export const categoryRootFromType = deriveCategoryRootKey;

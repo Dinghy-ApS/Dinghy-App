@@ -12,9 +12,15 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 
 import styles, { colors } from "../../../../../styles/boatowners/requests/newRequestStyles";
+import { CUSTOM_CATEGORY_KEY } from "../../../../../services/categories";
 
 export default function ServiceStep({
   SectionHeader,
+  rootOptions,
+  selectedRootId,
+  onPickRoot,
+  customCategoryText,
+  setCustomCategoryText,
   serviceQuery,
   setServiceQuery,
   serviceSearchFocused,
@@ -35,6 +41,7 @@ export default function ServiceStep({
   requestTitle,
   setRequestTitle,
 }) {
+  const selectedService = selectedServices[0] || null;
   const visibleLeaves = useMemo(
     () => (serviceQuery.trim() ? filteredLeaves : leaves.slice(0, 8)),
     [filteredLeaves, leaves, serviceQuery]
@@ -51,6 +58,32 @@ export default function ServiceStep({
     <View style={styles.card}>
       <SectionHeader icon="construct-outline" title="Service & titel" />
 
+      <Text style={styles.titleSectionLabel}>Vælg kategori</Text>
+      <View style={[styles.serviceChipsRow, { marginBottom: 14 }]}>
+        {rootOptions.map((root) => {
+          const active = String(root.id) === String(selectedRootId || "");
+          return (
+            <TouchableOpacity
+              key={root.id}
+              style={[
+                styles.serviceChip,
+                active && { backgroundColor: colors.primary, borderColor: colors.primary },
+              ]}
+              onPress={() => onPickRoot(root.id)}
+              activeOpacity={0.85}
+            >
+              <Ionicons
+                name={root.icon || "construct-outline"}
+                size={14}
+                color={active ? "#FFFFFF" : colors.primary}
+                style={styles.serviceChipRemove}
+              />
+              <Text style={[styles.serviceChipText, active && { color: "#FFFFFF" }]}>{root.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {/* Problem 1: Transparent backdrop — closes dropdown on tap outside */}
       {showDropdown && (
         <Pressable
@@ -61,11 +94,12 @@ export default function ServiceStep({
 
       {/* Problem 2: Search field — always at top, above backdrop */}
       <View style={localStyles.searchLayer}>
+        <Text style={styles.titleSectionLabel}>Vælg underkategori</Text>
         <View style={styles.inputWrapper}>
           <View style={styles.inputRow}>
             <Ionicons name="search-outline" size={18} color={styles._iconMuted.color} />
             <TextInput
-              placeholder="Søg fx 'motor', 'polering'…"
+              placeholder="Søg fx 'impeller', 'bundmaling'…"
               value={serviceQuery}
               onChangeText={setServiceQuery}
               style={styles.input}
@@ -135,7 +169,7 @@ export default function ServiceStep({
       {/* Problem 2: Selected services chips with label */}
       {selectedServices.length > 0 && (
         <View style={styles.selectedServicesSection}>
-          <Text style={styles.selectedServicesLabel}>Valgte services:</Text>
+          <Text style={styles.selectedServicesLabel}>Valgt kategori:</Text>
           <View style={styles.serviceChipsRow}>
             {selectedServices.map((service) => (
               <TouchableOpacity
@@ -155,6 +189,24 @@ export default function ServiceStep({
             ))}
           </View>
         </View>
+      )}
+
+      {selectedService?.id === CUSTOM_CATEGORY_KEY && (
+        <>
+          <Text style={styles.titleSectionLabel}>Beskriv kategori</Text>
+          <View style={styles.inputWrapper}>
+            <View style={styles.inputRow}>
+              <Ionicons name="create-outline" size={18} color={styles._iconMuted.color} />
+              <TextInput
+                style={styles.input}
+                placeholder="Fx Andet elektrisk arbejde"
+                value={customCategoryText}
+                onChangeText={setCustomCategoryText}
+                returnKeyType="done"
+              />
+            </View>
+          </View>
+        </>
       )}
 
 

@@ -12,6 +12,7 @@ import {
   getServiceBookSourceMeta,
   notifyOwnerServiceReminders,
 } from "../../../services/servicebook";
+import { deriveCategoryRootKey, getCachedCategoryMeta } from "../../../services/categories";
 import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBookStyles";
 import DinghyAlert from "../../../services/DinghyAlert";
 
@@ -29,8 +30,6 @@ const DKK = (minor) => {
     maximumFractionDigits: 0,
   }).format(v / 100);
 };
-
-import { getCategoryMeta } from "../../../constants/serviceCategories";
 
 function monthKey(ts) {
   const d = new Date(ts);
@@ -157,7 +156,7 @@ function TimelineEntry({ entry, globalIdx, isLast, nowMs, currentEngineHours, op
 
   const dt = entry?.entry_date || entry?.created_at;
   const sourceMeta = getServiceBookSourceMeta(entry);
-  const { icon } = getCategoryMeta(entry?.category_root);
+  const { icon } = getCachedCategoryMeta(entry?.category_key || entry?.category_root);
   const matsCount = Array.isArray(entry?.service_entry_materials) ? entry.service_entry_materials.length : 0;
   const amount = DKK(entry?.amount_minor);
   const due = getDueForEntry(entry, nowMs, currentEngineHours);
@@ -314,7 +313,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
     const list = Array.isArray(rows) ? rows : [];
     if (!needle) return list;
     return list.filter((r) => {
-      const hay = [r?.title, r?.service_type, r?.service_name, r?.description, r?.work_notes, r?.review_comment]
+      const hay = [r?.title, r?.category_key, r?.service_type, r?.service_name, r?.description, r?.work_notes, r?.review_comment]
         .filter(Boolean).join(" ").toLowerCase();
       return hay.includes(needle);
     });
@@ -349,7 +348,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
     for (const e of all) {
       const due = getDueForEntry(e, nowMs, currentEngineHours);
       if (!due) continue;
-      const cat = String(e?.category_root || "misc");
+      const cat = deriveCategoryRootKey(e?.category_key) || String(e?.category_root || "misc");
       const existing = map.get(cat);
       if (!existing) {
         map.set(cat, { ...due, entry: e, cat });
@@ -433,7 +432,7 @@ export default function OwnerServiceBookTimelineScreen({ navigation }) {
               contentContainerStyle={{ gap: 10, paddingTop: 8, paddingBottom: 4 }}
             >
               {upcomingByCategory.map((item) => {
-                const meta    = getCategoryMeta(item.cat);
+                const meta = getCachedCategoryMeta(item.cat, { rootOnly: true });
                 const overdue = item.overdue;
                 const rel     = dueRelativeLabel(item);
                 const hint    = dueExactHint(item);

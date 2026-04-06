@@ -86,7 +86,7 @@ serve(async (req) => {
   // Hent den nye entry + dens båd
   const { data: entry, error: entryErr } = await admin
     .from("service_entries")
-    .select("id, title, category_root, work_notes, entry_date, next_due_date, boat_id, milestones, service_entry_materials(*)")
+    .select("id, title, category_key, category_root, work_notes, entry_date, next_due_date, boat_id, milestones, service_entry_materials(*)")
     .eq("id", entryId)
     .eq("owner_id", ownerId)
     .single();
@@ -108,7 +108,7 @@ serve(async (req) => {
   // Hent de seneste 10 serviceentries på båden (historik)
   const { data: history } = await admin
     .from("service_entries")
-    .select("title, category_root, entry_date, next_due_date, work_notes")
+    .select("title, category_key, category_root, entry_date, next_due_date, work_notes")
     .eq("boat_id", entry.boat_id)
     .neq("id", entryId)
     .order("entry_date", { ascending: false })
@@ -141,7 +141,7 @@ I dag er ${today}.`;
   const userPrompt = `Båd: ${boatDesc}
 Ny service udført: ${entry.title}${entry.work_notes ? ` — ${entry.work_notes}` : ""}${materials ? ` (materialer: ${materials})` : ""}
 Udført: ${String(entry.entry_date).slice(0, 10)}
-Kategori: ${entry.category_root ?? "ukendt"}
+Kategori: ${entry.category_key ?? entry.category_root ?? "ukendt"}
 
 Tidligere service på denne båd:
 ${historyDesc}

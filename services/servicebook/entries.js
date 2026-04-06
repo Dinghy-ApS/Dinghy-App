@@ -1,5 +1,6 @@
 // services/servicebook/entries.js
 import { supabase } from "../../supabase";
+import { resolveCanonicalCategoryFields } from "../categories/catalog";
 
 export async function listServiceBookEntries({ boatId, ownerId }) {
   if (!boatId) return [];
@@ -38,8 +39,11 @@ export async function createManualServiceEntry({
 }) {
   if (!boatId || !ownerId || !title) throw new Error("boatId, ownerId og title er påkrævet");
 
-  // Derive category_root from serviceType if not explicitly given
-  const root = categoryRoot || (serviceType ? serviceType.split(".")[0] : "misc");
+  const categoryFields = resolveCanonicalCategoryFields({
+    categoryKey: serviceType,
+    serviceType,
+    categoryRoot,
+  });
 
   const { data: entry, error } = await supabase
     .from("service_entries")
@@ -48,9 +52,9 @@ export async function createManualServiceEntry({
       owner_id:      ownerId,
       title:         title.trim(),
       entry_date:    entryDate,
-      category_root: root,
-      category_key:  serviceType || null,
-      service_type:  serviceType || null,
+      category_root: categoryFields.categoryRoot,
+      category_key:  categoryFields.categoryKey,
+      service_type:  categoryFields.serviceType,
       work_notes:    workNotes?.trim() || null,
       next_due_date: nextDueDate || null,
       amount_minor:  amountMinor || null,

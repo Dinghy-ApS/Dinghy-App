@@ -139,10 +139,27 @@ function normalizeMedia(values: unknown): RawMedia[] {
     .filter((item) => item.storage_path);
 }
 
-function rootFromServiceType(serviceType: unknown): string | null {
-  const raw = String(serviceType || "").trim();
+function deriveCategoryRoot(categoryKey: unknown): string | null {
+  const raw = String(categoryKey || "").trim();
   if (!raw) return null;
   return raw.split(".")[0] || raw;
+}
+
+function resolveCanonicalCategoryFields(input: {
+  category_key?: unknown;
+  service_type?: unknown;
+  category_root?: unknown;
+}) {
+  const explicitCategoryKey = trimOrNull(input?.category_key);
+  const legacyServiceType = trimOrNull(input?.service_type);
+  const serviceTypeLooksCanonical = !!legacyServiceType && legacyServiceType.includes(".");
+  const categoryKey = explicitCategoryKey || (serviceTypeLooksCanonical ? legacyServiceType : null);
+  const categoryRoot = categoryKey ? deriveCategoryRoot(categoryKey) : trimOrNull(input?.category_root);
+  return {
+    categoryKey,
+    categoryRoot,
+    serviceType: categoryKey || legacyServiceType,
+  };
 }
 
 function normalizeMilestones(value: unknown): Record<string, unknown> {
@@ -247,7 +264,7 @@ serve(async (req) => {
     const { data: job, error: jobErr } = await admin
       .from("service_requests")
       .select(
-        "id, owner_id, boat_id, provider_id, accepted_provider_id, accepted_price, budget, title, service_name, service_type, description"
+        "id, owner_id, boat_id, provider_id, accepted_provider_id, accepted_price, budget, title, service_name, category_key, service_type, description"
       )
       .eq("id", jobId)
       .single();
@@ -314,6 +331,11 @@ serve(async (req) => {
       jobId,
       callerUserId,
     });
+    const categoryFields = resolveCanonicalCategoryFields({
+      category_key: existingEntry?.category_key ?? job?.category_key,
+      service_type: existingEntry?.service_type ?? job?.service_type,
+      category_root: existingEntry?.category_root,
+    });
 
     let entryId = existingEntry?.id ? String(existingEntry.id) : null;
     let created = false;
@@ -322,9 +344,10 @@ serve(async (req) => {
       const patch: Record<string, unknown> = {
         provider_id: existingEntry.provider_id || callerUserId,
         source_request_id: existingEntry.source_request_id || jobId,
-        category_root: existingEntry.category_root || rootFromServiceType(job.service_type),
-        service_type: existingEntry.service_type || trimOrNull(job.service_type),
-        title: trimOrNull(existingEntry.title) || trimOrNull(job.service_name) || trimOrNull(job.title),
+        category_key: existingEntry.category_key || categoryFields.categoryKey,
+        category_root: existingEntry.category_root || categoryFields.categoryRoot,
+        service_type: existingEntry.service_type || categoryFields.serviceType,
+        title: trimOrNull(existingEntry.title) || trimOrNull(job.title) || trimOrNull(job.service_name),
         description: trimOrNull(existingEntry.description) || trimOrNull(job.description),
         milestones,
         verified_level:
@@ -354,9 +377,10 @@ serve(async (req) => {
         owner_id: job.owner_id,
         provider_id: callerUserId,
         entry_date: new Date().toISOString(),
-        title: trimOrNull(job.service_name) || trimOrNull(job.title) || "Service",
-        category_root: rootFromServiceType(job.service_type),
-        service_type: trimOrNull(job.service_type),
+        title: trimOrNull(job.title) || trimOrNull(job.service_name) || "Service",
+        category_key: categoryFields.categoryKey,
+        category_root: categoryFields.categoryRoot,
+        service_type: categoryFields.serviceType,
         description: trimOrNull(job.description),
         amount_minor: amountMinor,
         currency: "dkk",

@@ -16,31 +16,12 @@ import { useSessionUserId } from "../../../stores/useSessionStore";
 import styles, { COLORS } from "../../../styles/boatowners/requests/ownerJobsStyles";
 
 import { listenOwnerRequestsSafe, getRequestsByOwnerPage } from "../../../services/requestsService";
+import { deriveCategoryRootKey, getCachedCategoryLabel, getCachedCategoryMeta, resolveCanonicalCategoryFields } from "../../../services/categories";
 import OwnerJobTile from "./OwnerJobTile";
 import DinghyAlert from "../../../services/DinghyAlert";
 
 const ACCENT = COLORS.primary;
 const MUTED = COLORS.sub;
-
-/* ---------- Labels (kategorier) ---------- */
-const ROOT_LABELS = {
-  engine: "Motor",
-  hull: "Skrog",
-  electrical: "El",
-  rigging: "Rig & sejl",
-  winter: "Vinteropbevaring",
-  plumbing: "Vand & gas",
-  nav: "Elektronik",
-  cleaning: "Rengøring & klargøring",
-  misc: "Diverse",
-};
-
-function rootIdFromServiceType(serviceType) {
-  const s = String(serviceType || "");
-  if (!s) return "misc";
-  const root = s.split(".")[0];
-  return root || "misc";
-}
 
 /* ---------- Helpers ---------- */
 const ts = (v) => {
@@ -116,11 +97,23 @@ function isReviewed(job) {
 }
 
 function serviceTitle(job) {
+  const payload = job?.payload && typeof job.payload === "object" ? job.payload : null;
+  const categoryFields = resolveCanonicalCategoryFields({
+    category_key: job?.category_key ?? payload?.category_key ?? payload?.categoryKey,
+    service_type: job?.service_type ?? payload?.service_type ?? payload?.serviceType,
+    category_root: job?.category_root ?? payload?.category_root ?? payload?.categoryRoot,
+  });
+  const categoryLabel = categoryFields.categoryKey
+    ? getCachedCategoryLabel(categoryFields.categoryKey)
+    : null;
+
   return (
     job?.title ||
-    job?.payload?.title ||
+    payload?.title ||
     job?.service_name ||
     job?.serviceName ||
+    categoryLabel ||
+    job?.category_key ||
     job?.service_type ||
     "Serviceopgave"
   );
@@ -323,6 +316,8 @@ export default function OwnerJobsScreen() {
         const metaBits = [];
         if (location) metaBits.push(location);
         if (dl) metaBits.push(`Deadline: ${dl}`);
+        const rootId = deriveCategoryRootKey(job?.category_key) || job?.category_root || "misc";
+        const rootMeta = getCachedCategoryMeta(rootId, { rootOnly: true });
 
         return {
           ...job,
@@ -333,7 +328,8 @@ export default function OwnerJobsScreen() {
           __statusSlug: slug,
           __priceLabel: priceLabel,
           __imageUrl: imageUrl,
-          __rootId: rootIdFromServiceType(job?.service_type),
+          __rootId: rootId,
+          __rootLabel: rootMeta.label,
           __locationLabel: location,
           __deadlineLabel: dl,
         };
@@ -353,7 +349,7 @@ export default function OwnerJobsScreen() {
 
     const arr = Array.from(map.entries()).map(([rootId, jobsInGroup]) => ({
       key: rootId,
-      title: ROOT_LABELS[rootId] || "Andre",
+      title: jobsInGroup[0]?.__rootLabel || "Andre",
       rootId,
       jobs: jobsInGroup.slice(0, 20),
     }));

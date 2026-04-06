@@ -317,7 +317,7 @@ async function executeTool(
         let q = db
           .from("service_requests")
           .select(
-            "id,service_name,service_type,status,description,location,accepted_price,budget,deadline_type,deadline_at,bids_count,accepted_at,started_at,completed_at,created_at,updated_at,boat_id"
+            "id,service_name,category_key,service_type,status,description,location,accepted_price,budget,deadline_type,deadline_at,bids_count,accepted_at,started_at,completed_at,created_at,updated_at,boat_id"
           )
           .eq("owner_id", userId)
           .order("updated_at", { ascending: false })
@@ -372,7 +372,7 @@ async function executeTool(
         let q = db
           .from("service_entries")
           .select(
-            "id,boat_id,title,description,service_type,category_root,entry_date,next_due_date,next_due_hours,engine_hours,amount_minor,currency,entry_state,created_at"
+            "id,boat_id,title,description,category_key,service_type,category_root,entry_date,next_due_date,next_due_hours,engine_hours,amount_minor,currency,entry_state,created_at"
           )
           .eq("owner_id", userId)
           .order("entry_date", { ascending: false })
@@ -406,7 +406,7 @@ async function executeTool(
         let q = db
           .from("service_requests")
           .select(
-            "id,service_name,service_type,status,description,location,accepted_price,budget,deadline_type,deadline_at,accepted_at,started_at,completed_at,created_at,updated_at,flow_step,proposed_time,confirmed_time,transport_mode,owner_delivery_distance_km,provider_id,accepted_provider_id"
+            "id,service_name,category_key,service_type,status,description,location,accepted_price,budget,deadline_type,deadline_at,accepted_at,started_at,completed_at,created_at,updated_at,flow_step,proposed_time,confirmed_time,transport_mode,owner_delivery_distance_km,provider_id,accepted_provider_id"
           )
           .or(`provider_id.eq.${userId},accepted_provider_id.eq.${userId}`)
           .order("updated_at", { ascending: false })
@@ -445,16 +445,16 @@ async function executeTool(
         if (requestIds.length > 0) {
           const { data: reqData, error: reqError } = await db
             .from("service_requests")
-            .select("id,title,service_name,service_type")
+            .select("id,title,service_name,category_key,service_type")
             .in("id", requestIds);
 
           if (reqError) {
             console.log("[chat:tool:get_provider_reviews] service request lookup error:", reqError.message);
           } else {
             requestTitleById = new Map(
-              (reqData ?? []).map((row: { id: string; title?: string | null; service_name?: string | null; service_type?: string | null }) => [
+              (reqData ?? []).map((row: { id: string; title?: string | null; service_name?: string | null; category_key?: string | null; service_type?: string | null }) => [
                 String(row.id),
-                String(row.title ?? row.service_name ?? row.service_type ?? "").trim(),
+                String(row.title ?? row.service_name ?? row.category_key ?? row.service_type ?? "").trim(),
               ])
             );
           }

@@ -31,6 +31,10 @@ import { compressImage, compressVideo } from "../../../services/media/compress";
 import DinghyAlert from "../../../services/DinghyAlert";
 import { JobSchema } from "../../../lib/schemas/jobSchema";
 import {
+  CUSTOM_CATEGORY_KEY,
+  resolveCanonicalCategoryFields,
+} from "../../../services/categories";
+import {
   TRANSPORT_MODES,
   getTransportModeDisplayLabel,
   normalizeTransportMode,
@@ -242,11 +246,18 @@ export default function NewRequestScreen({ navigation, route }) {
       setBoatSelectorOpen,
     },
     service: {
+      rootOptions,
+      selectedRootId,
+      setSelectedRootId,
+      onPickRoot,
+      customCategoryText,
+      setCustomCategoryText,
       serviceQuery,
       setServiceQuery,
       serviceSearchFocused,
       setServiceSearchFocused,
       selectedServices,
+      selectedService,
       leaves,
       filteredLeaves,
       selectedServiceIds,
@@ -317,7 +328,13 @@ export default function NewRequestScreen({ navigation, route }) {
   const validateStep = useCallback(
     (idx) => {
       // step 0: Service & titel — requires at least one service
-      if (idx === 0) return selectedServices.length > 0;
+      if (idx === 0) {
+        if (selectedServices.length === 0) return false;
+        if (selectedServices[0]?.id === CUSTOM_CATEGORY_KEY) {
+          return Boolean(customCategoryText.trim());
+        }
+        return true;
+      }
 
       // step 1: Båd — requires a boat selected
       if (idx === 1) return !!boatId;
@@ -344,7 +361,9 @@ export default function NewRequestScreen({ navigation, route }) {
       boatId,
       transportMode,
       deliveryDistanceValue,
+      customCategoryText,
       selectedServices.length,
+      selectedServices,
       selectedOption,
       date,
     ]
@@ -353,7 +372,10 @@ export default function NewRequestScreen({ navigation, route }) {
   const next = () => {
     if (step === 0) {
       if (selectedServices.length === 0) {
-        return DinghyAlert.show("Tjek trin 1", "Vælg mindst én service.", { type: "info" });
+        return DinghyAlert.show("Tjek trin 1", "Vælg en kategori.", { type: "info" });
+      }
+      if (selectedServices[0]?.id === CUSTOM_CATEGORY_KEY && !customCategoryText.trim()) {
+        return DinghyAlert.show("Tjek trin 1", "Beskriv kort hvilken kategori der mangler.", { type: "info" });
       }
     }
 
@@ -403,7 +425,10 @@ export default function NewRequestScreen({ navigation, route }) {
     }
 
     if (!boatId) return DinghyAlert.show("Fejl", "Vælg en båd først.", { type: "danger" });
-    if (selectedServices.length === 0) return DinghyAlert.show("Fejl", "Vælg mindst én service.", { type: "danger" });
+    if (selectedServices.length === 0) return DinghyAlert.show("Fejl", "Vælg en kategori.", { type: "danger" });
+    if (selectedServices[0]?.id === CUSTOM_CATEGORY_KEY && !customCategoryText.trim()) {
+      return DinghyAlert.show("Fejl", "Beskriv kort hvilken kategori der mangler.", { type: "danger" });
+    }
     const pickedLat = toFiniteOrNull(picked?.lat);
     const pickedLng = toFiniteOrNull(picked?.lng);
     if (pickedLat == null || pickedLng == null) {
@@ -436,14 +461,25 @@ export default function NewRequestScreen({ navigation, route }) {
       const deadlineISO =
         selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
       const primaryService = selectedServices[0] || null;
-      const mergedServiceName = selectedServiceNames.join(", ");
+      const categoryFields = resolveCanonicalCategoryFields({
+        categoryKey: primaryService?.id,
+        serviceType: primaryService?.id,
+        categoryRoot: selectedRootId,
+      });
+      const selectedServiceName =
+        primaryService?.id === CUSTOM_CATEGORY_KEY && customCategoryText.trim()
+          ? customCategoryText.trim()
+          : primaryService?.name || null;
+      const requestServiceName = requestTitle.trim() || selectedServiceName || null;
       const ownerDeliversBoat = ownerTransports(transportMode);
       const ownerDeliveryDistanceKm = ownerDeliversBoat ? deliveryDistanceValue : null;
 
       const reqPayload = {
         title: requestTitle.trim() || null,
-        service_type: primaryService?.id || "",
-        service_name: mergedServiceName || null,
+        category_key: categoryFields.categoryKey,
+        category_root: categoryFields.categoryRoot,
+        service_type: categoryFields.serviceType ?? "",
+        service_name: requestServiceName,
         description: description?.trim() || "",
         deadline: deadlineISO,
         deadlineType: selectedOption,
@@ -454,9 +490,12 @@ export default function NewRequestScreen({ navigation, route }) {
         owner_delivery_distance_km: ownerDeliveryDistanceKm,
         payload: {
           title: requestTitle.trim() || null,
-          service_types: selectedServices.map((s) => s.id),
-          service_names: selectedServiceNames,
-          services: selectedServices.map((s) => ({ id: s.id, name: s.name })),
+          category_key: categoryFields.categoryKey,
+          category_root: categoryFields.categoryRoot,
+          service_types: categoryFields.categoryKey ? [categoryFields.categoryKey] : [],
+          service_names: selectedServiceName ? [selectedServiceName] : [],
+          services: primaryService ? [{ id: categoryFields.categoryKey, name: selectedServiceName || primaryService.name }] : [],
+          custom_category_text: primaryService?.id === CUSTOM_CATEGORY_KEY ? customCategoryText.trim() || null : null,
           transport_mode: transportMode,
           owner_delivers_boat: ownerDeliversBoat,
           owner_delivery_distance_km: ownerDeliveryDistanceKm,
@@ -468,7 +507,7 @@ export default function NewRequestScreen({ navigation, route }) {
 
       captureJobCreated({
         transport_mode: transportMode,
-        category: primaryService?.name || primaryService?.id || null,
+        category: categoryFields.categoryKey || null,
       });
 
       // Upload medier
@@ -555,6 +594,11 @@ export default function NewRequestScreen({ navigation, route }) {
         {step === 0 && (
           <ServiceStep
             SectionHeader={SectionHeader}
+            rootOptions={rootOptions}
+            selectedRootId={selectedRootId}
+            onPickRoot={onPickRoot}
+            customCategoryText={customCategoryText}
+            setCustomCategoryText={setCustomCategoryText}
             serviceQuery={serviceQuery}
             setServiceQuery={setServiceQuery}
             serviceSearchFocused={serviceSearchFocused}
@@ -656,7 +700,7 @@ export default function NewRequestScreen({ navigation, route }) {
               <View style={styles.summaryPageRow}>
                 <Ionicons name="construct-outline" size={15} color={styles._iconPrimary.color} />
                 <Text style={styles.summaryPageValue} numberOfLines={2}>
-                  {selectedServiceNames.length ? selectedServiceNames.join(", ") : "-"}
+                  {selectedServiceNames.length ? selectedServiceNames.join(", ") : selectedService?.name || "-"}
                 </Text>
               </View>
               <View style={[styles.summaryPageRow, styles.summaryPageRowBorder]}>

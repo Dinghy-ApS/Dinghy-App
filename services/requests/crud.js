@@ -7,17 +7,33 @@ import { toServiceRequestInsert, normalizeRequestRowForUI } from "./normalize";
 import { isDeadlineExpired } from "./jobs";
 import { notifyOwnerJobDeadlineExpired } from "./notifications";
 
+function isMissingColumnError(error, columnName) {
+  const message = String(error?.message || error?.details || error?.hint || "").toLowerCase();
+  return message.includes(String(columnName || "").toLowerCase()) && message.includes("column");
+}
+
 export async function addRequest(ownerId, boatId, data) {
   if (!ownerId) throw new Error("Mangler ownerId.");
   if (!boatId) throw new Error("Mangler boatId.");
 
   const insertRow = toServiceRequestInsert(ownerId, boatId, data);
 
-  const { data: row, error } = await supabase
+  let { data: row, error } = await supabase
     .from(T.serviceRequests)
     .insert(insertRow)
     .select("id,image_url")
     .single();
+
+  if (error && insertRow?.category_root !== undefined && isMissingColumnError(error, "category_root")) {
+    const fallbackRow = { ...insertRow };
+    delete fallbackRow.category_root;
+
+    ({ data: row, error } = await supabase
+      .from(T.serviceRequests)
+      .insert(fallbackRow)
+      .select("id,image_url")
+      .single());
+  }
 
   throwIfError(error, "Kunne ikke oprette opgaven");
 

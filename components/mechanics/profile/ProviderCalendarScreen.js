@@ -15,6 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "../../../supabase";
 import { getProviderJobs } from "../../../services/providersService";
+import { getCachedCategoryLabel, resolveCanonicalCategoryFields } from "../../../services/categories";
 import styles, { calendarTheme, STATUS_COLORS } from "../../../styles/mechanics/profile/providerCalendarStyles";
 
 /* ---------- Dansk lokalisering til kalender ---------- */
@@ -110,11 +111,21 @@ function pickEventDate(job) {
 // Titel til kalenderen
 function jobTitle(job) {
   const p = job?.payload && typeof job.payload === "object" ? job.payload : null;
+  const categoryFields = resolveCanonicalCategoryFields({
+    category_key: job?.category_key ?? p?.category_key ?? p?.categoryKey,
+    service_type: job?.service_type ?? p?.service_type ?? p?.serviceType,
+  });
+  const categoryLabel = categoryFields.categoryKey
+    ? getCachedCategoryLabel(categoryFields.categoryKey)
+    : null;
   return (
     job?.title ||
     p?.title ||
     job?.service_name ||
     p?.service_name ||
+    categoryLabel ||
+    job?.category_key ||
+    p?.category_key ||
     job?.service_type ||
     p?.service_type ||
     "Serviceopgave"

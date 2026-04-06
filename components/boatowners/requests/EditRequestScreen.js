@@ -25,6 +25,7 @@ import { getAvailableServices } from "../../../services/providersService";
 import { useSessionUserId } from "../../../stores/useSessionStore";
 import { updateServiceRequestAsOwner } from "../../../services/requestsService";
 import { searchAddressSuggestions } from "../../../services/maps/addressAutocomplete";
+import { resolveCanonicalCategoryFields } from "../../../services/categories";
 
 import RequestImage from "../../shared/requests/RequestImage";
 import AppAlert from "../../shared/AppAlert";
@@ -186,6 +187,11 @@ function buildSelectedServicesFromRequest(request, availableLeaves = []) {
   const payload = request?.payload && typeof request.payload === "object" ? request.payload : {};
   const leafNameById = new Map(availableLeaves.map((leaf) => [String(leaf.id), String(leaf.name)]));
   const leafByName = new Map(availableLeaves.map((leaf) => [String(leaf.name).trim().toLowerCase(), leaf]));
+  const canonicalFields = resolveCanonicalCategoryFields({
+    categoryKey: request?.category_key ?? payload?.category_key ?? payload?.categoryKey,
+    serviceType: request?.service_type ?? payload?.service_type ?? payload?.serviceType,
+    categoryRoot: request?.category_root ?? payload?.category_root ?? payload?.categoryRoot,
+  });
 
   const selected = [];
   const seen = new Set();
@@ -218,7 +224,7 @@ function buildSelectedServicesFromRequest(request, availableLeaves = []) {
   }
 
   if (!selected.length) {
-    const singularId = request?.service_type ?? payload.service_type ?? "";
+    const singularId = canonicalFields.categoryKey ?? request?.service_type ?? payload.service_type ?? "";
     const singularName = String(request?.service_name ?? payload.service_name ?? "").trim();
 
     if (singularName.includes(",")) {
@@ -232,7 +238,7 @@ function buildSelectedServicesFromRequest(request, availableLeaves = []) {
     }
   }
 
-  return selected;
+  return selected.slice(0, 1);
 }
 
 function compactAddressLabel(raw) {
@@ -397,13 +403,7 @@ export default function EditRequestScreen({ navigation, route }) {
     const leafName = String(leaf?.name || leafId).trim();
     if (!leafId) return;
 
-    setSelectedServices((prev) => {
-      const exists = prev.some((service) => String(service.id) === leafId);
-      if (exists) {
-        return prev.filter((service) => String(service.id) !== leafId);
-      }
-      return [...prev, { id: leafId, name: leafName }];
-    });
+    setSelectedServices([{ id: leafId, name: leafName }]);
   }, []);
 
   const toggleSection = useCallback((k) => {
@@ -810,7 +810,11 @@ export default function EditRequestScreen({ navigation, route }) {
 
       const deadlineISO = selectedOption === "Fleksibel" ? null : startOfDay(date).toISOString();
       const primaryService = selectedServices[0] || null;
-      const mergedServiceName = selectedServiceNames.join(", ");
+      const categoryFields = resolveCanonicalCategoryFields({
+        categoryKey: primaryService?.id,
+        serviceType: primaryService?.id,
+      });
+      const requestServiceName = String(requestTitle || "").trim() || primaryService?.name || null;
       const currentPayload = job?.payload && typeof job.payload === "object" ? job.payload : {};
       const ownerDeliversBoat = ownerTransports(transportMode);
       const ownerDeliveryDistanceKm = ownerDeliversBoat ? deliveryDistanceValue : null;
@@ -848,8 +852,10 @@ export default function EditRequestScreen({ navigation, route }) {
         patch: {
           boat_id: boatId,
           title: String(requestTitle || "").trim() || null,
-          service_type: primaryService?.id || "",
-          service_name: mergedServiceName || null,
+          category_key: categoryFields.categoryKey,
+          category_root: categoryFields.categoryRoot,
+          service_type: categoryFields.serviceType ?? "",
+          service_name: requestServiceName,
           description: String(description || "").trim(),
           budget: normalizedBudget,
           deadline_type: selectedOption,
@@ -861,12 +867,18 @@ export default function EditRequestScreen({ navigation, route }) {
           image_url: firstImagePath,
           payload: {
             ...currentPayload,
-            service_types: selectedServices.map((service) => service.id),
-            service_names: selectedServiceNames,
-            services: selectedServices.map((service) => ({
-              id: service.id,
-              name: service.name,
-            })),
+            category_key: categoryFields.categoryKey,
+            category_root: categoryFields.categoryRoot,
+            service_types: categoryFields.categoryKey ? [categoryFields.categoryKey] : [],
+            service_names: requestServiceName ? [requestServiceName] : [],
+            services: primaryService
+              ? [
+                  {
+                    id: categoryFields.categoryKey,
+                    name: primaryService.name,
+                  },
+                ]
+              : [],
             transport_mode: transportMode,
             owner_delivers_boat: ownerDeliversBoat,
             owner_delivery_distance_km: ownerDeliveryDistanceKm,

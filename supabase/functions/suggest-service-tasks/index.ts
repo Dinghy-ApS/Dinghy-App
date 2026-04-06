@@ -18,6 +18,26 @@ function json(data: unknown, status = 200) {
   });
 }
 
+async function loadCategoryKeys(admin: ReturnType<typeof createClient>): Promise<string[]> {
+  const { data, error } = await admin
+    .from("service_categories")
+    .select("key,parent_key,level,is_active")
+    .order("sort_order", { ascending: true })
+    .order("key", { ascending: true });
+
+  if (error || !Array.isArray(data)) {
+    console.warn("[suggest-service-tasks] could not load service_categories:", error?.message || error);
+    return ["misc.custom"];
+  }
+
+  const keys = data
+    .filter((row: any) => row?.is_active !== false)
+    .map((row: any) => String(row?.key || "").trim())
+    .filter((key: string) => key.includes("."));
+
+  return keys.length ? Array.from(new Set(keys)) : ["misc.custom"];
+}
+
 /** Optional DMA Skibsregistret lookup — best-effort, never throws */
 async function fetchDMAVesselInfo(
   callSign: string | null | undefined,
@@ -113,6 +133,7 @@ serve(async (req) => {
   if (!boatId) return json({ error: "boat_id er påkrævet" }, 400);
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+  const categoryKeys = await loadCategoryKeys(admin);
 
   const rateLimitResponse = await enforceUserRateLimit({
     admin,
@@ -137,7 +158,7 @@ serve(async (req) => {
   // Recent service history for context
   const { data: history } = await admin
     .from("service_entries")
-    .select("title, category_root, entry_date, next_due_date")
+    .select("title, category_key, category_root, entry_date, next_due_date")
     .eq("boat_id", boatId)
     .order("entry_date", { ascending: false })
     .limit(10);
@@ -171,7 +192,7 @@ serve(async (req) => {
       ? (history ?? [])
           .map(
             (h) =>
-              `- ${h.title} (${String(h.entry_date).slice(0, 10)})${
+              `- ${h.title} [${h.category_key || h.category_root || "ukendt"}] (${String(h.entry_date).slice(0, 10)})${
                 h.next_due_date ? ` → næste: ${h.next_due_date}` : ""
               }`
           )
@@ -198,7 +219,7 @@ Returner et JSON-array med objekter:
 [
   {
     "title": "Kort opgavetitel på dansk",
-    "category_key": "en af: engine.oil_filter | engine.impeller | engine.cooling | engine.battery | engine.fuel_system | engine.anodes | engine.service | engine.troubleshoot | hull.antifoul | hull.polish | hull.repair | hull.propeller | hull.anodes | electrical.battery | electrical.lights | electrical.install | electrical.troubleshoot | nav.plotter | nav.nmea | nav.vhf | rigging.service | rigging.sails | rigging.mast | plumbing.fresh | plumbing.waste | plumbing.bilge | plumbing.gas | winter.layup | winter.commission | winter.storage | cleaning.interior | cleaning.exterior | safety.equipment | safety.survey | safety.fire | misc.transport | misc.repair | misc.custom",
+    "category_key": "en af: ${categoryKeys.join(" | ")}",
     "reason": "Kort begrundelse, maks 1 sætning på dansk",
     "priority": "high | medium | low"
   }

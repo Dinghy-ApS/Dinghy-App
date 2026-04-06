@@ -1,6 +1,7 @@
 // services/requests/normalize.js
 import { toIntOrNull, toIsoOrNull } from "./helpers";
 import { normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
+import { resolveCanonicalCategoryFields } from "../categories/catalog";
 
 function toBool(v) {
   if (typeof v === "boolean") return v;
@@ -16,6 +17,23 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
   const deadlineType = data?.deadlineType ?? data?.deadline_type ?? "Fleksibel";
   const deadlineAt =
     deadlineType === "Fleksibel" ? null : toIsoOrNull(data?.deadline ?? data?.deadline_at);
+  const categoryFields = resolveCanonicalCategoryFields({
+    categoryKey:
+      data?.category_key ??
+      data?.categoryKey ??
+      data?.payload?.category_key ??
+      data?.payload?.categoryKey,
+    serviceType:
+      data?.service_type ??
+      data?.serviceType ??
+      data?.payload?.service_type ??
+      data?.payload?.serviceType,
+    categoryRoot:
+      data?.category_root ??
+      data?.categoryRoot ??
+      data?.payload?.category_root ??
+      data?.payload?.categoryRoot,
+  });
 
   const location = data?.location && typeof data.location === "object" ? data.location : null;
   const imageUrl = data?.image_url ?? data?.imageUrl ?? data?.image ?? null;
@@ -48,8 +66,10 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
     boat_id: boatId || null,
     title: data?.title ?? null,
     description: data?.description ?? "",
-    service_type: data?.service_type ?? data?.serviceType ?? "",
-    service_name: data?.service_name ?? data?.serviceName ?? null,
+    category_key: categoryFields.categoryKey,
+    category_root: categoryFields.categoryRoot,
+    service_type: categoryFields.serviceType ?? "",
+    service_name: data?.service_name ?? data?.serviceName ?? data?.title ?? null,
     budget: toIntOrNull(data?.budget),
     status: data?.status ?? "open",
     deadline_type: deadlineType,
@@ -68,12 +88,23 @@ export function toServiceRequestInsert(ownerId, boatId, data) {
     payload: {
       ...payloadWithoutSpecificTime,
       ...row,
+      category_key: categoryFields.categoryKey,
+      category_root: categoryFields.categoryRoot,
+      service_type: categoryFields.serviceType ?? "",
+      service_name: row.service_name,
     },
   };
 }
 
 export function normalizeRequestRowForUI(r) {
   if (!r) return r;
+
+  const payload = r?.payload && typeof r.payload === "object" ? r.payload : {};
+  const categoryFields = resolveCanonicalCategoryFields({
+    categoryKey: r?.category_key ?? r?.categoryKey ?? payload?.category_key ?? payload?.categoryKey,
+    serviceType: r?.service_type ?? r?.serviceType ?? payload?.service_type ?? payload?.serviceType,
+    categoryRoot: r?.category_root ?? r?.categoryRoot ?? payload?.category_root ?? payload?.categoryRoot,
+  });
 
   const status = String(r.status || "").toLowerCase();
   const hasReview =
@@ -89,6 +120,12 @@ export function normalizeRequestRowForUI(r) {
     deadlineType: r.deadline_type ?? r.deadlineType ?? null,
     deadline: r.deadline_type === "Fleksibel" || !r.deadline_at ? "flexible" : r.deadline_at,
     imageUrl: r.image_url ?? r.imageUrl ?? null,
+    category_key: categoryFields.categoryKey,
+    category_root: categoryFields.categoryRoot,
+    categoryKey: categoryFields.categoryKey,
+    categoryRoot: categoryFields.categoryRoot,
+    service_type: categoryFields.serviceType,
+    serviceType: categoryFields.serviceType,
     transportMode: normalizeTransportMode(
       r.transport_mode ?? r.payload?.transport_mode ?? r.payload?.transportMode
     ),

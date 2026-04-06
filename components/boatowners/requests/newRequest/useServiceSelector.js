@@ -5,6 +5,10 @@ import { supabase } from "../../../../supabase";
 import { getAvailableServices } from "../../../../services/providersService";
 import { toFunctionInvokeError } from "../../../../services/_shared/utils";
 import {
+  CUSTOM_CATEGORY_KEY,
+  deriveCategoryRootKey,
+} from "../../../../services/categories";
+import {
   useDraftStore,
   usePatchNewRequestDraft,
 } from "../../../../stores/useDraftStore";
@@ -14,30 +18,33 @@ function flattenLeaves(nodes, acc = []) {
   for (const n of nodes) {
     if (Array.isArray(n.children) && n.children.length > 0) {
       flattenLeaves(n.children, acc);
-    } else {
-      acc.push(n);
+    } else if (n?.id && n?.name) {
+      acc.push({
+        id: String(n.id),
+        name: String(n.name),
+        label: String(n.label || n.name || n.id),
+        root: String(n.root || deriveCategoryRootKey(n.id) || "misc"),
+        allowFreeText: n.allowFreeText === true || String(n.id) === CUSTOM_CATEGORY_KEY,
+      });
     }
   }
   return acc;
 }
 
-/**
- * Manages service catalog, search, selection and AI suggestions.
- *
- * @param {string} boatId  – triggers AI suggestion fetch when it changes
- * @returns {{
- *   catalog, setCatalog,
- *   serviceQuery, setServiceQuery,
- *   serviceSearchFocused, setServiceSearchFocused,
- *   selectedServices,
- *   leaves, filteredLeaves,
- *   selectedServiceIds, selectedServiceNames,
- *   suggestions, suggestionsLoading,
- *   findLeafForSuggestion,
- *   resetServiceSelector,
- *   onPickService, onPickSuggestion,
- * }}
- */
+function normalizeLeaf(leaf) {
+  if (!leaf) return null;
+  const id = String(leaf.id || "").trim();
+  if (!id) return null;
+  const name = String(leaf.name || leaf.label || id).trim();
+  return {
+    id,
+    name,
+    label: String(leaf.label || name || id).trim() || id,
+    root: String(leaf.root || deriveCategoryRootKey(id) || "misc").trim() || "misc",
+    allowFreeText: leaf.allowFreeText === true || id === CUSTOM_CATEGORY_KEY,
+  };
+}
+
 export default function useServiceSelector(boatId) {
   const [catalog, setCatalog] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
@@ -51,6 +58,8 @@ export default function useServiceSelector(boatId) {
   const selectedServices = useDraftStore(
     (state) => state.newRequest.selectedServices
   );
+  const selectedRootId = useDraftStore((state) => state.newRequest.selectedRootId);
+  const customCategoryText = useDraftStore((state) => state.newRequest.customCategoryText);
   const patchNewRequestDraft = usePatchNewRequestDraft();
 
   const setServiceQuery = useCallback(
@@ -81,14 +90,47 @@ export default function useServiceSelector(boatId) {
     [patchNewRequestDraft]
   );
 
-  // Load catalog once on mount
+  const setSelectedRoot = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({ selectedRootId: String(nextValue || "") });
+    },
+    [patchNewRequestDraft]
+  );
+
+  const setCustomCategory = useCallback(
+    (nextValue) => {
+      patchNewRequestDraft({ customCategoryText: String(nextValue || "") });
+    },
+    [patchNewRequestDraft]
+  );
+
   useEffect(() => {
     let alive = true;
     getAvailableServices()
-      .then((data) => { if (alive) setCatalog(Array.isArray(data) ? data : []); })
-      .catch(() => {});
-    return () => { alive = false; };
+      .then((data) => {
+        if (alive) setCatalog(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (alive) setCatalog([]);
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!catalog.length) return;
+
+    const firstRootId = String(catalog[0]?.id || "").trim();
+    const selectedLeafId = String(selectedServices?.[0]?.id || "").trim();
+    const derivedRootId = deriveCategoryRootKey(selectedLeafId) || firstRootId;
+    const nextRootId = selectedRootId || derivedRootId;
+    const hasRoot = catalog.some((item) => String(item?.id) === nextRootId);
+
+    if (!selectedRootId || !hasRoot) {
+      setSelectedRoot(hasRoot ? nextRootId : firstRootId);
+    }
+  }, [catalog, selectedRootId, selectedServices, setSelectedRoot]);
 
   useEffect(() => {
     setSuggestions([]);
@@ -155,50 +197,99 @@ export default function useServiceSelector(boatId) {
   const canRequestSuggestions =
     Boolean(boatId) && !suggestionsLoading && !suggestionsButtonHidden;
 
+  const rootOptions = useMemo(
+    () =>
+      (catalog || []).map((root) => ({
+        id: String(root.id),
+        name: String(root.name || root.label || root.id),
+        label: String(root.label || root.name || root.id),
+        icon: root.icon || "construct-outline",
+      })),
+    [catalog]
+  );
+
   const leaves = useMemo(() => {
-    const raw = flattenLeaves(catalog);
-    return raw.sort((a, b) => a.name.localeCompare(b.name, "da"));
-  }, [catalog]);
+    const root = (catalog || []).find((item) => String(item?.id) === String(selectedRootId || ""));
+    return flattenLeaves(root?.children || [])
+      .sort((a, b) => a.name.localeCompare(b.name, "da"));
+  }, [catalog, selectedRootId]);
+
+  const allLeaves = useMemo(
+    () => flattenLeaves(catalog).sort((a, b) => a.name.localeCompare(b.name, "da")),
+    [catalog]
+  );
 
   const filteredLeaves = useMemo(() => {
     const q = serviceQuery.trim().toLowerCase();
     if (!q) return leaves;
-    return leaves.filter(
-      (l) => l.name.toLowerCase().includes(q) || l.id.toLowerCase().includes(q)
+    return allLeaves.filter(
+      (leaf) =>
+        leaf.name.toLowerCase().includes(q) ||
+        leaf.label.toLowerCase().includes(q) ||
+        leaf.id.toLowerCase().includes(q)
     );
-  }, [leaves, serviceQuery]);
+  }, [allLeaves, leaves, serviceQuery]);
 
+  const selectedService = selectedServices[0] || null;
   const selectedServiceIds = useMemo(
-    () => new Set(selectedServices.map((s) => String(s.id))),
-    [selectedServices]
+    () => new Set(selectedService ? [String(selectedService.id)] : []),
+    [selectedService]
   );
 
-  const selectedServiceNames = useMemo(
-    () => selectedServices.map((s) => String(s.name || "").trim()).filter(Boolean),
-    [selectedServices]
+  const selectedServiceNames = useMemo(() => {
+    if (selectedService?.id === CUSTOM_CATEGORY_KEY && customCategoryText.trim()) {
+      return [customCategoryText.trim()];
+    }
+
+    return selectedServices.map((s) => String(s.name || "").trim()).filter(Boolean);
+  }, [customCategoryText, selectedService, selectedServices]);
+
+  const onPickRoot = useCallback(
+    (rootId) => {
+      const nextRoot = (catalog || []).find((item) => String(item?.id) === String(rootId || ""));
+      const firstLeaf = normalizeLeaf(nextRoot?.children?.[0]);
+
+      setSelectedRoot(rootId);
+      setServiceQuery("");
+      setServiceSearchFocused(false);
+
+      if (firstLeaf) {
+        setSelectedServices([{ id: firstLeaf.id, name: firstLeaf.name }]);
+      } else {
+        setSelectedServices([]);
+      }
+
+      setCustomCategory("");
+    },
+    [catalog, setCustomCategory, setSelectedRoot, setSelectedServices, setServiceQuery, setServiceSearchFocused]
   );
 
-  const onPickService = useCallback((leaf) => {
-    const id = String(leaf.id);
-    setSelectedServices((prev) => {
-      const exists = prev.some((s) => String(s.id) === id);
-      if (exists) return prev.filter((s) => String(s.id) !== id);
-      return [...prev, { id, name: String(leaf.name || id) }];
-    });
-  }, []);
+  const onPickService = useCallback(
+    (leaf) => {
+      const nextLeaf = normalizeLeaf(leaf);
+      if (!nextLeaf) return;
+
+      setSelectedRoot(nextLeaf.root);
+      setSelectedServices([{ id: nextLeaf.id, name: nextLeaf.name }]);
+      if (nextLeaf.id !== CUSTOM_CATEGORY_KEY) {
+        setCustomCategory("");
+      }
+    },
+    [setCustomCategory, setSelectedRoot, setSelectedServices]
+  );
 
   const findLeafForSuggestion = useCallback(
     (suggestionTitle) => {
       const needle = String(suggestionTitle || "").toLowerCase().trim();
       if (!needle) return null;
-      const exact = leaves.find((l) => l.name.toLowerCase() === needle);
+      const exact = allLeaves.find((l) => l.name.toLowerCase() === needle);
       if (exact) return exact;
-      const partial = leaves.find((l) => needle.includes(l.name.toLowerCase()));
+      const partial = allLeaves.find((l) => needle.includes(l.name.toLowerCase()));
       if (partial) return partial;
       const words = needle.split(/\s+/).filter((w) => w.length > 2);
-      return leaves.find((l) => words.some((w) => l.name.toLowerCase().includes(w))) || null;
+      return allLeaves.find((l) => words.some((w) => l.name.toLowerCase().includes(w))) || null;
     },
-    [leaves]
+    [allLeaves]
   );
 
   const onPickSuggestion = useCallback(
@@ -211,23 +302,31 @@ export default function useServiceSelector(boatId) {
         setServiceSearchFocused(true);
       }
     },
-    [findLeafForSuggestion, onPickService]
+    [findLeafForSuggestion, onPickService, setServiceQuery, setServiceSearchFocused]
   );
 
   const resetServiceSelector = useCallback(() => {
     setServiceQuery("");
     setServiceSearchFocused(false);
     setSelectedServices([]);
-  }, []);
+    setSelectedRoot("");
+    setCustomCategory("");
+  }, [setCustomCategory, setSelectedRoot, setSelectedServices, setServiceQuery, setServiceSearchFocused]);
 
   return {
     catalog,
     setCatalog,
+    rootOptions,
+    selectedRootId,
+    setSelectedRootId: setSelectedRoot,
+    customCategoryText,
+    setCustomCategoryText: setCustomCategory,
     serviceQuery,
     setServiceQuery,
     serviceSearchFocused,
     setServiceSearchFocused,
     selectedServices,
+    selectedService,
     leaves,
     filteredLeaves,
     selectedServiceIds,
@@ -239,6 +338,7 @@ export default function useServiceSelector(boatId) {
     requestSuggestions,
     findLeafForSuggestion,
     resetServiceSelector,
+    onPickRoot,
     onPickService,
     onPickSuggestion,
   };

@@ -34,26 +34,6 @@ import {
 import { supabase } from "../../../supabase";
 import ScreenLoader from "../../shared/ScreenLoader";
 
-/** Kategori labels (root id -> label) */
-const ROOT_LABELS = {
-  engine: "Motor",
-  hull: "Skrog",
-  electrical: "El",
-  rigging: "Rig & sejl",
-  winter: "Vinteropbevaring",
-  plumbing: "Vand & gas",
-  nav: "Elektronik",
-  cleaning: "Rengøring & klargøring",
-  misc: "Diverse",
-};
-
-function rootIdFromServiceType(serviceType) {
-  const s = String(serviceType || "");
-  if (!s) return "misc";
-  const root = s.split(".")[0];
-  return root || "misc";
-}
-
 // ✅ "Mine opgaver" skal kun vise aktive jobs
 const ACTIVE_STATUSES = new Set(["assigned", "accepted", "booked", "in_progress"]);
 
@@ -172,7 +152,8 @@ export default function AssignedJobsScreen({ navigation }) {
           transportHint,
           transportMode,
           desc: j.description || "",
-          rootId: rootIdFromServiceType(j.service_type),
+          rootId: j.rootId || "misc",
+          rootLabel: j.rootLabel || "Diverse",
         };
       });
   }, [jobs, catalogMap]);
@@ -188,7 +169,7 @@ export default function AssignedJobsScreen({ navigation }) {
 
     const arr = Array.from(map.entries()).map(([rootId, jobsInGroup]) => ({
       key: rootId,
-      title: ROOT_LABELS[rootId] || "Andre",
+      title: jobsInGroup[0]?.rootLabel || "Andre",
       rootId,
       jobs: jobsInGroup.slice(0, 20),
     }));

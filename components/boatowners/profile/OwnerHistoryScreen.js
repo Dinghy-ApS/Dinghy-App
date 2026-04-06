@@ -11,6 +11,7 @@ import {
 import { useNavigation } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
+import { getCachedCategoryLabel, resolveCanonicalCategoryFields } from "../../../services/categories";
 import { listenOwnerRequestsSafe } from "../../../services/requestsService";
 import { getReviewEligibilityFromJob } from "../../../lib/reviews/reviewRules";
 import styles from "../../../styles/boatowners/profile/ownerHistoryStyles";
@@ -83,6 +84,28 @@ function isJobReviewed(job) {
     Array.isArray(job?.reviews) ? job.reviews.length > 0 : false;
 
   return !!(direct || joined);
+}
+
+function getJobTitle(job) {
+  const payload = job?.payload && typeof job.payload === "object" ? job.payload : null;
+  const categoryFields = resolveCanonicalCategoryFields({
+    category_key: job?.category_key ?? payload?.category_key ?? payload?.categoryKey,
+    service_type: job?.service_type ?? payload?.service_type ?? payload?.serviceType,
+  });
+  const categoryLabel = categoryFields.categoryKey
+    ? getCachedCategoryLabel(categoryFields.categoryKey)
+    : null;
+
+  return (
+    job?.service_name ||
+    job?.serviceName ||
+    job?.title ||
+    payload?.title ||
+    categoryLabel ||
+    job?.category_key ||
+    job?.service_type ||
+    "Serviceopgave"
+  );
 }
 
 export default function OwnerHistoryScreen() {
@@ -255,7 +278,7 @@ export default function OwnerHistoryScreen() {
         {/* Titel + status-pill */}
         <View style={styles.cardHeader}>
           <Text style={styles.cardTitle}>
-            {job?.service_name || job?.service_type || "Serviceopgave"}
+            {getJobTitle(job)}
           </Text>
           <StatusPill status={pillStatus} />
         </View>

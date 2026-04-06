@@ -5,6 +5,12 @@ import { throwIfError, toIsoOrNull } from "./helpers";
 import { TRANSPORT_MODES, normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
 import { FLOW_STEPS } from "../../constants/flowSteps";
 import { notifyTimeProposal } from "./notifications";
+import { resolveCanonicalCategoryFields } from "../categories/catalog";
+
+function isMissingColumnError(error, columnName) {
+  const message = String(error?.message || error?.details || error?.hint || "").toLowerCase();
+  return message.includes(String(columnName || "").toLowerCase()) && message.includes("column");
+}
 
 /**
  * Normaliser patch keys (camelCase -> snake_case) + rydder undefined.
@@ -40,6 +46,16 @@ function normalizePatchForDb(patch) {
     delete payload.serviceType;
   }
 
+  if (payload.categoryKey !== undefined && payload.category_key === undefined) {
+    payload.category_key = payload.categoryKey;
+    delete payload.categoryKey;
+  }
+
+  if (payload.categoryRoot !== undefined && payload.category_root === undefined) {
+    payload.category_root = payload.categoryRoot;
+    delete payload.categoryRoot;
+  }
+
   if (payload.serviceName !== undefined && payload.service_name === undefined) {
     payload.service_name = payload.serviceName;
     delete payload.serviceName;
@@ -61,6 +77,31 @@ function normalizePatchForDb(patch) {
   // Hvis deadline_type er Fleksibel, så giver deadline_at ikke mening
   if (String(payload.deadline_type || "").toLowerCase() === "fleksibel") {
     payload.deadline_at = null;
+  }
+
+  const categoryFields = resolveCanonicalCategoryFields({
+    categoryKey:
+      payload.category_key ??
+      payload.payload?.category_key ??
+      payload.payload?.categoryKey,
+    serviceType:
+      payload.service_type ??
+      payload.payload?.service_type ??
+      payload.payload?.serviceType,
+    categoryRoot:
+      payload.category_root ??
+      payload.payload?.category_root ??
+      payload.payload?.categoryRoot,
+  });
+
+  if (categoryFields.categoryKey) {
+    payload.category_key = categoryFields.categoryKey;
+  }
+  if (categoryFields.categoryRoot) {
+    payload.category_root = categoryFields.categoryRoot;
+  }
+  if (categoryFields.serviceType) {
+    payload.service_type = categoryFields.serviceType;
   }
 
   return payload;
@@ -121,9 +162,14 @@ export async function updateRequestStatus(requestId, status) {
 export async function updateServiceRequest(id, patch) {
   if (!id) return;
 
-  const payload = normalizePatchForDb(patch);
+  let payload = normalizePatchForDb(patch);
 
-  const { error } = await supabase.from(T.serviceRequests).update(payload).eq("id", id);
+  let { error } = await supabase.from(T.serviceRequests).update(payload).eq("id", id);
+  if (error && payload?.category_root !== undefined && isMissingColumnError(error, "category_root")) {
+    payload = { ...payload };
+    delete payload.category_root;
+    ({ error } = await supabase.from(T.serviceRequests).update(payload).eq("id", id));
+  }
   throwIfError(error, "Kunne ikke opdatere opgaven");
 }
 
@@ -145,6 +191,8 @@ export async function updateServiceRequestAsOwner({ jobId, ownerId, patch }) {
   // Backwards compat payload merge (så alt der læser payload stadig virker)
   const payloadCompat = {
     title: safePatch.title ?? null,
+    category_key: safePatch.category_key ?? null,
+    category_root: safePatch.category_root ?? null,
     service_type: safePatch.service_type ?? null,
     service_name: safePatch.service_name ?? null,
     description: safePatch.description ?? "",
@@ -175,12 +223,34 @@ export async function updateServiceRequestAsOwner({ jobId, ownerId, patch }) {
 
   Object.keys(payloadCompat).forEach((key) => payloadCompat[key] === undefined && delete payloadCompat[key]);
 
+  const categoryFields = resolveCanonicalCategoryFields({
+    categoryKey:
+      safePatch.category_key ??
+      incomingPayload.category_key ??
+      incomingPayload.categoryKey,
+    serviceType:
+      safePatch.service_type ??
+      incomingPayload.service_type ??
+      incomingPayload.serviceType,
+    categoryRoot:
+      safePatch.category_root ??
+      incomingPayload.category_root ??
+      incomingPayload.categoryRoot,
+  });
+
+  safePatch.category_key = categoryFields.categoryKey;
+  safePatch.category_root = categoryFields.categoryRoot;
+  safePatch.service_type = categoryFields.serviceType;
+
   safePatch.payload = {
     ...incomingPayload,
     ...payloadCompat,
+    category_key: categoryFields.categoryKey,
+    category_root: categoryFields.categoryRoot,
+    service_type: categoryFields.serviceType,
   };
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from(T.serviceRequests)
     .update(safePatch)
     .eq("id", jobId)
@@ -193,6 +263,23 @@ export async function updateServiceRequestAsOwner({ jobId, ownerId, patch }) {
     .is("started_at", null)
     .select("id")
     .maybeSingle();
+
+  if (error && safePatch?.category_root !== undefined && isMissingColumnError(error, "category_root")) {
+    const fallbackPatch = { ...safePatch };
+    delete fallbackPatch.category_root;
+
+    ({ data, error } = await supabase
+      .from(T.serviceRequests)
+      .update(fallbackPatch)
+      .eq("id", jobId)
+      .eq("owner_id", ownerId)
+      .in("status", ["open", "åben", "aben", "aaben"])
+      .is("accepted_provider_id", null)
+      .is("provider_id", null)
+      .is("started_at", null)
+      .select("id")
+      .maybeSingle());
+  }
 
   throwIfError(error, "Kunne ikke opdatere opgaven");
 

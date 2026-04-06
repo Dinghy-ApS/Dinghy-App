@@ -15,8 +15,8 @@ import {
 } from "../../../../services/requestsService";
 import {
   finalizeServiceBookEntry,
-  SERVICEBOOK_COMPONENT_OPTIONS,
 } from "../../../../services/serviceBookService";
+import { fetchServiceCategorySnapshot } from "../../../../services/categories";
 
 const STORAGE_BUCKET = "service-media";
 
@@ -138,6 +138,7 @@ export function FinishJobProvider({ jobId, children }) {
   const [uid, setUid] = useState(null);
   const [catalogMap, setCatalogMap] = useState({});
   const [jobRaw, setJobRaw] = useState(null);
+  const [serviceComponentOptions, setServiceComponentOptions] = useState([]);
 
   const [notes, setNotes] = useState("");
   const [engineHours, setEngineHours] = useState(null); // vi gemmer stadig separat, men UX er "i noten"
@@ -158,14 +159,24 @@ export function FinishJobProvider({ jobId, children }) {
 
     setLoading(true);
     try {
-      const [id, map, sr] = await Promise.all([
+      const [id, map, sr, categorySnapshot] = await Promise.all([
         getCurrentUserId(),
         getServiceCatalogMap(),
         getJobDetail(jobId),
+        fetchServiceCategorySnapshot(),
       ]);
       setUid(id || null);
       setCatalogMap(map || {});
       setJobRaw(sr || null);
+      setServiceComponentOptions(
+        (categorySnapshot?.leafOptions || []).map((option) => ({
+          key: option.key,
+          label: option.label,
+          root: option.root,
+          id: option.id,
+          name: option.name,
+        }))
+      );
     } catch (e) {
       console.error("FinishJob load error:", e);
       DinghyAlert.show("Fejl", friendlyError(e, "Kunne ikke hente opgaven — prøv igen."), { type: "danger" });
@@ -222,8 +233,8 @@ export function FinishJobProvider({ jobId, children }) {
 
   const selectedServiceComponents = useMemo(() => {
     const wanted = new Set((serviceComponents || []).map((value) => String(value || "").trim()).filter(Boolean));
-    return SERVICEBOOK_COMPONENT_OPTIONS.filter((option) => wanted.has(option.key));
-  }, [serviceComponents]);
+    return serviceComponentOptions.filter((option) => wanted.has(option.key));
+  }, [serviceComponentOptions, serviceComponents]);
 
   const toggleServiceComponent = useCallback((key) => {
     const nextKey = String(key || "").trim();
@@ -569,6 +580,7 @@ export function FinishJobProvider({ jobId, children }) {
       engineHours,
       setEngineHoursFromText,
       serviceComponents,
+      serviceComponentOptions,
       selectedServiceComponents,
       toggleServiceComponent,
       nextDueDate,
@@ -611,6 +623,7 @@ export function FinishJobProvider({ jobId, children }) {
       engineHours,
       setEngineHoursFromText,
       serviceComponents,
+      serviceComponentOptions,
       selectedServiceComponents,
       toggleServiceComponent,
       nextDueDate,

@@ -5,6 +5,7 @@ import DinghyAlert from "../../../services/DinghyAlert";
 import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
+import { getCachedCategoryLabel, resolveCanonicalCategoryFields } from "../../../services/categories";
 import { listenProviderJobs, setJobPortfolioVisibility } from "../../../services/providersService";
 import ScreenLoader from "../../shared/ScreenLoader";
 
@@ -24,7 +25,24 @@ function statusLabel(raw) {
 }
 
 function pickTitle(obj = {}) {
-  return obj?.service_name || obj?.serviceName || obj?.title || obj?.name || obj?.service_type || null;
+  const categoryFields = resolveCanonicalCategoryFields({
+    category_key: obj?.category_key,
+    service_type: obj?.service_type ?? obj?.serviceType,
+  });
+  const categoryLabel = categoryFields.categoryKey
+    ? getCachedCategoryLabel(categoryFields.categoryKey)
+    : null;
+
+  return (
+    obj?.service_name ||
+    obj?.serviceName ||
+    obj?.title ||
+    obj?.name ||
+    categoryLabel ||
+    obj?.category_key ||
+    obj?.service_type ||
+    null
+  );
 }
 
 function pickGrossPrice(job) {

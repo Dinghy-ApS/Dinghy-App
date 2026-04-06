@@ -1,5 +1,6 @@
 import { supabase } from "../../supabase";
 import { normalizeSupabaseError } from "../_shared/utils";
+import { getCachedCategoryLabel, resolveCanonicalCategoryFields } from "../categories";
 
 function normalizeMedia(raw, imageUrl = null) {
   const out = [];
@@ -29,9 +30,17 @@ function sanitizeLocation(_loc) {
 
 function toPortfolioItem(r) {
   const payload = r?.payload && typeof r.payload === "object" ? r.payload : {};
+  const categoryFields = resolveCanonicalCategoryFields({
+    category_key: r?.category_key ?? payload?.category_key ?? payload?.categoryKey,
+    service_type: r?.service_type ?? payload?.service_type ?? payload?.serviceType,
+  });
+  const categoryLabel = categoryFields.categoryKey
+    ? getCachedCategoryLabel(categoryFields.categoryKey)
+    : null;
   const title = r?.title || r?.service_name || payload?.title || "Serviceopgave";
   const summary = String(r?.public_summary || payload?.public_summary || "").trim();
-  const description = summary || `Afsluttet opgave inden for ${r?.service_name || r?.service_type || "service"}.`;
+  const categoryText = r?.service_name || categoryLabel || r?.category_key || r?.service_type || "service";
+  const description = summary || `Afsluttet opgave inden for ${categoryText}.`;
   const boatType =
     payload?.boat_type || payload?.boatType || payload?.boat_category || payload?.boatCategory || null;
 
@@ -42,7 +51,7 @@ function toPortfolioItem(r) {
   return {
     id: r.id,
     title,
-    category: r?.service_name || r?.service_type || null,
+    category: r?.service_name || categoryLabel || r?.category_key || r?.service_type || null,
     description,
     completed_at: r?.updated_at || r?.created_at || null,
     boat_type: boatType,
@@ -81,7 +90,7 @@ export async function listProviderPublicPortfolio({ providerId, page = 0, pageSi
   const { data, error } = await supabase
     .from("service_requests")
     .select(
-      "id,title,service_name,service_type,public_summary,payload,updated_at,created_at,accepted_price,budget,image_url,media,location"
+      "id,title,service_name,category_key,category_root,service_type,public_summary,payload,updated_at,created_at,accepted_price,budget,image_url,media,location"
     )
     .eq("provider_id", providerId)
     .eq("is_public", true)

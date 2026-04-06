@@ -158,3 +158,14 @@ SET category_key = service_type
 WHERE category_key IS NULL
   AND service_type IS NOT NULL
   AND service_type IN (SELECT key FROM service_categories);
+
+
+-- 4. Re-add FK constraints
+-- ============================================================
+ALTER TABLE service_entries
+  ADD CONSTRAINT service_entries_category_key_fkey
+  FOREIGN KEY (category_key) REFERENCES service_categories (key) ON DELETE SET NULL;
+
+ALTER TABLE service_requests
+  ADD CONSTRAINT service_requests_category_key_fkey
+  FOREIGN KEY (category_key) REFERENCES service_categories (key) ON DELETE SET NULL;

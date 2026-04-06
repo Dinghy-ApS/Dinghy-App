@@ -5,6 +5,7 @@ import { useRoute } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import { supabase } from "../../../supabase";
 import styles, { COLORS } from "../../../styles/mechanics/profile/providerProfileStyles";
+import { getCachedCategoryLabel, resolveCanonicalCategoryFields } from "../../../services/categories";
 import { getProviderReviewFeed, listenProviderReviews } from "../../../services/providersService";
 import ScreenLoader from "../../shared/ScreenLoader";
 
@@ -26,7 +27,24 @@ function normalizeText(r) {
 }
 
 function pickTitle(r) {
-  return r?.service_name || r?.serviceName || r?.job_title || r?.title || r?.service_type || null;
+  const categoryFields = resolveCanonicalCategoryFields({
+    category_key: r?.category_key ?? r?.categoryKey,
+    service_type: r?.service_type ?? r?.serviceType,
+  });
+  const categoryLabel = categoryFields.categoryKey
+    ? getCachedCategoryLabel(categoryFields.categoryKey)
+    : null;
+
+  return (
+    r?.service_name ||
+    r?.serviceName ||
+    r?.job_title ||
+    r?.title ||
+    categoryLabel ||
+    r?.category_key ||
+    r?.service_type ||
+    null
+  );
 }
 
 export default function ProviderReviewsScreen() {

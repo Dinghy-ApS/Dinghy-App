@@ -5,6 +5,13 @@ import { toFiniteOrNull, moneyOrNull } from "./helpers";
 import { normalizeTransportMode, ownerTransports } from "../../constants/transportModes";
 import { normalizeWinterStorageDetails } from "./winterStorage";
 import { cancelConfirmedRequestAsProvider } from "./cancellation";
+import {
+  deriveCategoryRootKey,
+  getCachedCategoryLabel,
+  getCachedCategoryMeta,
+  getServiceCategoryLeafLabelMap,
+  resolveCanonicalCategoryFields,
+} from "../categories";
 export { resolveRequestImageUri } from "./resolveRequestImageUri";
 
 /** ---------- format helpers ---------- */
@@ -395,10 +402,32 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
     payload?.serviceId ??
     null;
 
+  const categoryFields = resolveCanonicalCategoryFields({
+    categoryKey:
+      sr?.category_key ??
+      sr?.categoryKey ??
+      payload?.category_key ??
+      payload?.categoryKey,
+    serviceType,
+    categoryRoot:
+      sr?.category_root ??
+      sr?.categoryRoot ??
+      payload?.category_root ??
+      payload?.categoryRoot,
+  });
+
+  const categoryLabel =
+    (categoryFields.categoryKey ? catalogMap[String(categoryFields.categoryKey)] : null) ||
+    (categoryFields.categoryKey ? getCachedCategoryLabel(categoryFields.categoryKey) : null) ||
+    null;
+
   const serviceName =
     sr.service_name ||
     sr.serviceName ||
     payload.service_name ||
+    payload.serviceName ||
+    sr.title ||
+    categoryLabel ||
     (serviceType ? catalogMap[String(serviceType)] : null) ||
     null;
 
@@ -476,11 +505,20 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
       ? pickDefined(sr, ["time_confirmed_at", "timeConfirmedAt"])
       : pickDefined(payload, ["time_confirmed_at", "timeConfirmedAt"]) ?? null;
 
+  const rootId = categoryFields.categoryRoot || deriveCategoryRootKey(categoryFields.categoryKey) || "misc";
+  const rootMeta = getCachedCategoryMeta(categoryFields.categoryKey || rootId);
+  const normalizedServiceType = categoryFields.serviceType ?? serviceType;
+
   return {
     ...sr,
     payload,
 
-    service_type: serviceType,
+    category_key: categoryFields.categoryKey,
+    category_root: categoryFields.categoryRoot,
+    categoryKey: categoryFields.categoryKey,
+    categoryRoot: categoryFields.categoryRoot,
+    categoryLabel,
+    service_type: normalizedServiceType,
     service_name: serviceName,
 
     image_url: image,
@@ -499,6 +537,9 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
 
     acceptedProviderId,
     acceptedBidId,
+    rootId,
+    rootLabel: rootMeta.label,
+    rootIcon: rootMeta.icon,
     transportMode: transport_mode,
     ownerDeliversBoat: owner_delivers_boat,
     ownerDeliveryDistanceKm: owner_delivery_distance_km,
@@ -518,47 +559,19 @@ export function normalizeServiceRequest(sr, catalogMap = {}) {
 let _catalogMap = null;
 let _catalogPromise = null;
 
-function flattenLeaves(nodes, acc = []) {
-  if (!Array.isArray(nodes)) return acc;
-  for (const n of nodes) {
-    if (!n) continue;
-    if (Array.isArray(n.children) && n.children.length) {
-      flattenLeaves(n.children, acc);
-    } else if (n?.id && n?.name) {
-      acc.push({ id: String(n.id), name: String(n.name) });
-    }
-  }
-  return acc;
-}
-
 export async function getServiceCatalogMap({ force = false } = {}) {
   if (!force && _catalogMap) return _catalogMap;
   if (!force && _catalogPromise) return _catalogPromise;
 
   _catalogPromise = (async () => {
     try {
-      const { data, error } = await supabase
-        .from("app_meta")
-        .select("value")
-        .eq("key", "service_catalog")
-        .maybeSingle();
-
-      if (error) throw error;
-
-      const value = data?.value;
-      const catalog = Array.isArray(value?.catalog)
-        ? value.catalog
-        : Array.isArray(value)
-        ? value
-        : [];
-
-      const leaves = flattenLeaves(catalog);
-
-      const map = {};
-      for (const l of leaves) map[l.id] = l.name;
-
+      const map = await getServiceCategoryLeafLabelMap({ force });
       _catalogMap = map;
       return map;
+    } catch (error) {
+      console.warn("[getServiceCatalogMap] could not load service_categories:", error?.message || error);
+      _catalogMap = {};
+      return _catalogMap;
     } finally {
       _catalogPromise = null;
     }
@@ -568,17 +581,29 @@ export async function getServiceCatalogMap({ force = false } = {}) {
 }
 
 /** ---------- queries ---------- */
-const BASE_SELECT =
-  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at, accepted_price, accepted_at, started_at, completed_at, paid_at, payment, bids_count, marked_complete_at, marked_complete_by, payment_completed_at, documentation_locked, documentation_released_at, payment_reminder_count, last_reminder_sent_at, cancelled_at, cancelled_by, cancellation_actor_role, cancellation_reason, cancellation_stage, cancellation_fee_minor, cancellation_requires_review, cancellation_payment_status, cancellation_penalty_type, cancellation_penalty_minor, cancellation_penalty_status";
+const BASE_SELECT_CANONICAL =
+  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, category_key, category_root, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at, accepted_price, accepted_at, started_at, completed_at, paid_at, payment, bids_count, marked_complete_at, marked_complete_by, payment_completed_at, documentation_locked, documentation_released_at, payment_reminder_count, last_reminder_sent_at, cancelled_at, cancelled_by, cancellation_actor_role, cancellation_reason, cancellation_stage, cancellation_fee_minor, cancellation_requires_review, cancellation_payment_status, cancellation_penalty_type, cancellation_penalty_minor, cancellation_penalty_status";
+const BASE_SELECT_LEGACY =
+  "id, owner_id, provider_id, accepted_provider_id, status, title, description, payload, created_at, updated_at, accepted_bid_id, boat_id, category_key, service_type, service_name, budget, deadline_type, deadline_at, image_url, media, location, owner_delivers_boat, owner_delivery_distance_km, transport_mode, flow_step, proposed_time, proposed_by, confirmed_time, time_confirmed_at, accepted_price, accepted_at, started_at, completed_at, paid_at, payment, bids_count, marked_complete_at, marked_complete_by, payment_completed_at, documentation_locked, documentation_released_at, payment_reminder_count, last_reminder_sent_at, cancelled_at, cancelled_by, cancellation_actor_role, cancellation_reason, cancellation_stage, cancellation_fee_minor, cancellation_requires_review, cancellation_payment_status, cancellation_penalty_type, cancellation_penalty_minor, cancellation_penalty_status";
 
 const BOAT_SELECT = "boat:boats (id, owner_id, name, model, type, year, length, width, draft)";
 
 async function runWithOptionalBoatJoin(buildQuery) {
-  const withBoat = await buildQuery(`${BASE_SELECT}, ${BOAT_SELECT}`);
-  if (!withBoat?.error) return withBoat;
+  const attempts = [
+    `${BASE_SELECT_CANONICAL}, ${BOAT_SELECT}`,
+    BASE_SELECT_CANONICAL,
+    `${BASE_SELECT_LEGACY}, ${BOAT_SELECT}`,
+    BASE_SELECT_LEGACY,
+  ];
 
-  const withoutBoat = await buildQuery(BASE_SELECT);
-  return withoutBoat;
+  let lastResult = null;
+  for (const selectStr of attempts) {
+    const result = await buildQuery(selectStr);
+    if (!result?.error) return result;
+    lastResult = result;
+  }
+
+  return lastResult;
 }
 
 export async function getCurrentUserId() {

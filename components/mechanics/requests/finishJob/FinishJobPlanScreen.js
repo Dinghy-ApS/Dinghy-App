@@ -6,7 +6,6 @@ import { useNavigation } from "@react-navigation/native";
 
 import styles, { finishJobColors } from "../../../../styles/mechanics/requests/finishJobStyles";
 import { useFinishJob } from "./FinishJobContext";
-import { SERVICEBOOK_COMPONENT_OPTIONS } from "../../../../services/serviceBookService";
 
 function normalizeDateInput(value) {
   const raw = String(value || "").trim();
@@ -26,6 +25,7 @@ export default function FinishJobPlanScreen() {
   const {
     selectedServiceComponents,
     serviceComponents,
+    serviceComponentOptions,
     toggleServiceComponent,
     nextDueDate,
     setNextDueDate,
@@ -90,7 +90,7 @@ export default function FinishJobPlanScreen() {
             </Text>
 
             <View style={styles.planChipGrid}>
-              {SERVICEBOOK_COMPONENT_OPTIONS.map((option) => {
+              {serviceComponentOptions.map((option) => {
                 const active = serviceComponents.includes(option.key);
                 return (
                   <TouchableOpacity
@@ -155,4 +155,3 @@ export default function FinishJobPlanScreen() {
     </SafeAreaView>
   );
 }
-

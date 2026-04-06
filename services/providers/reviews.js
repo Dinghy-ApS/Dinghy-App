@@ -2,6 +2,7 @@
 import { supabase } from "../../supabase";
 import { T } from "./tables";
 import { safeArray, normalizeSupabaseError, toNumberOrNull } from "../_shared/utils";
+import { getCachedCategoryLabel, resolveCanonicalCategoryFields } from "../categories";
 import {
   ReviewInputSchema,
   getFirstReviewValidationError,
@@ -9,7 +10,15 @@ import {
 import { getReviewEligibilityFromJob } from "../../lib/reviews/reviewRules";
 
 function pickReviewTitle(job) {
-  return job?.service_name || job?.title || job?.service_type || "Serviceopgave";
+  const categoryFields = resolveCanonicalCategoryFields({
+    category_key: job?.category_key,
+    service_type: job?.service_type,
+  });
+  const categoryLabel = categoryFields.categoryKey
+    ? getCachedCategoryLabel(categoryFields.categoryKey)
+    : null;
+
+  return job?.service_name || job?.title || categoryLabel || job?.category_key || job?.service_type || "Serviceopgave";
 }
 
 function mapReviewRow(row, requestMap) {
@@ -235,7 +244,7 @@ export async function listProviderReviews(profileId, { limit = 20 } = {}) {
   if (requestIds.length) {
     const { data: requests, error: requestError } = await supabase
       .from(T.serviceRequests)
-      .select("id,title,service_name,service_type")
+      .select("id,title,service_name,category_key,category_root,service_type")
       .in("id", requestIds);
 
     if (requestError) {

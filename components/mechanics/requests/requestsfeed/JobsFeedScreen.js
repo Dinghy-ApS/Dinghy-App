@@ -63,26 +63,6 @@ import { connectCreateAccount, connectGetAccountLink, connectGetAccountStatus } 
 import * as WebBrowser from "expo-web-browser";
 import ScreenLoader from "../../../shared/ScreenLoader";
 
-/** Kategori labels (root id -> label) */
-const ROOT_LABELS = {
-  engine: "Motor",
-  hull: "Skrog",
-  electrical: "El",
-  rigging: "Rig & sejl",
-  winter: "Vinteropbevaring",
-  plumbing: "Vand & gas",
-  nav: "Elektronik",
-  cleaning: "Rengøring & klargøring",
-  misc: "Diverse",
-};
-
-function rootIdFromServiceType(serviceType) {
-  const s = String(serviceType || "");
-  if (!s) return "misc";
-  const root = s.split(".")[0];
-  return root || "misc";
-}
-
 function formatYmd(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
   const y = date.getFullYear();
@@ -110,7 +90,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-function applyAllFilters({ items, provider, filters }) {
+function applyAllFilters({ items, provider, filters, rootLabels = {} }) {
   const q = String(filters?.where || "").trim().toLowerCase();
   const dateFilter = parseYmd(filters?.deadlineYmd);
 
@@ -138,17 +118,20 @@ function applyAllFilters({ items, provider, filters }) {
   return (items || []).filter((j) => {
     if (isDeadlineExpired(j)) return false;
 
-    // ✅ mere robust service-type match (hvis schema varierer)
-    const serviceKey =
-      j?.service_type ??
-      j?.serviceType ??
-      j?.service_id ??
-      j?.serviceId ??
-      j?.service ??
-      null;
+    const requestedServiceKeys = [
+      j?.category_key,
+      j?.service_type,
+      j?.serviceType,
+      j?.service_id,
+      j?.serviceId,
+      j?.service,
+    ]
+      .filter(Boolean)
+      .map(String);
 
-    if (providerServices && serviceKey != null) {
-      if (!providerServices.has(String(serviceKey))) return false;
+    if (providerServices && requestedServiceKeys.length) {
+      const intersects = requestedServiceKeys.some((key) => providerServices.has(key));
+      if (!intersects) return false;
     }
 
     if (rootSet) {
@@ -189,7 +172,7 @@ function applyAllFilters({ items, provider, filters }) {
         j?.service_name,
         j?.title,
         j?.deadlineLabel,
-        ROOT_LABELS[j.rootId] || j.rootId,
+        rootLabels[j.rootId] || j.rootLabel || j.rootId,
         j?.boat?.name,
         j?.boat?.model,
       ]
@@ -380,7 +363,12 @@ export default function JobsFeedScreen({ navigation }) {
         const priceLabel = accepted !== null ? DKK(accepted) : null;
 
         const serviceKey =
-          j?.service_type ?? j?.serviceType ?? j?.service_id ?? j?.serviceId ?? null;
+          j?.category_key ??
+          j?.service_type ??
+          j?.serviceType ??
+          j?.service_id ??
+          j?.serviceId ??
+          null;
 
         return {
           ...j,
@@ -392,10 +380,20 @@ export default function JobsFeedScreen({ navigation }) {
           transportHint,
           transportMode,
           desc: j.description || "",
-          rootId: rootIdFromServiceType(serviceKey ?? j.service_type),
+          rootId: j.rootId || "misc",
+          rootLabel: j.rootLabel || "Diverse",
         };
       });
   }, [jobs, catalogMap]);
+
+  const rootLabels = useMemo(() => {
+    const map = {};
+    for (const item of items) {
+      if (!item?.rootId) continue;
+      map[item.rootId] = item.rootLabel || item.rootId;
+    }
+    return map;
+  }, [items]);
 
   const suggestedPlaces = useMemo(() => {
     const counts = new Map();
@@ -411,8 +409,8 @@ export default function JobsFeedScreen({ navigation }) {
   }, [items]);
 
   const filtered = useMemo(() => {
-    return applyAllFilters({ items, provider, filters });
-  }, [items, provider, filters]);
+    return applyAllFilters({ items, provider, filters, rootLabels });
+  }, [items, provider, filters, rootLabels]);
 
   const groups = useMemo(() => {
     const map = new Map();
@@ -424,7 +422,7 @@ export default function JobsFeedScreen({ navigation }) {
 
     const arr = Array.from(map.entries()).map(([rootId, jobsInGroup]) => ({
       key: rootId,
-      title: ROOT_LABELS[rootId] || "Andre",
+      title: jobsInGroup[0]?.rootLabel || "Andre",
       rootId,
       jobs: jobsInGroup.slice(0, 20),
     }));
@@ -984,8 +982,8 @@ export default function JobsFeedScreen({ navigation }) {
           }}
           onClear={clearFilters}
           suggestedPlaces={suggestedPlaces}
-          resultsCountPreview={applyAllFilters({ items, provider, filters }).length}
-          rootLabels={ROOT_LABELS}
+          resultsCountPreview={applyAllFilters({ items, provider, filters, rootLabels }).length}
+          rootLabels={rootLabels}
         />
       </View>
     </SafeAreaView>

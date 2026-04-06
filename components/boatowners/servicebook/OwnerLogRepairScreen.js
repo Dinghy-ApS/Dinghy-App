@@ -1,5 +1,5 @@
 // /components/boatowners/servicebook/OwnerLogRepairScreen.js
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -16,17 +16,14 @@ import { useRoute, useNavigation } from "@react-navigation/native";
 
 import { supabase } from "../../../supabase";
 import { createManualServiceEntry, suggestNextServiceDate } from "../../../services/servicebook";
+import {
+  CUSTOM_CATEGORY_KEY,
+  fetchServiceCategorySnapshot,
+  isCustomCategoryKey,
+  resolveCanonicalCategoryFields,
+} from "../../../services/categories";
 import styles, { colors } from "../../../styles/boatowners/servicebook/serviceBookStyles";
 import DinghyAlert from "../../../services/DinghyAlert";
-import { SERVICE_CATALOG, isCustomCategory } from "../../../constants/serviceCategories";
-
-// Root categories + their children, driven by the shared catalog
-const CATEGORIES = SERVICE_CATALOG.map(({ id, name, icon, children }) => ({
-  id,
-  label: name,
-  icon,
-  children,
-}));
 
 const UNITS = ["stk", "liter", "kg", "m", "set", "par", "ml"];
 
@@ -119,7 +116,7 @@ export default function OwnerLogRepairScreen() {
   const [date,           setDate]           = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [categoryRoot,   setCategoryRoot]   = useState("misc");
-  const [serviceType,    setServiceType]    = useState("misc.custom");
+  const [serviceType,    setServiceType]    = useState(CUSTOM_CATEGORY_KEY);
   const [customLabel,    setCustomLabel]    = useState(""); // free text for misc.custom
   const [notes,          setNotes]          = useState("");
   const [amountStr,      setAmountStr]      = useState("");
@@ -127,17 +124,61 @@ export default function OwnerLogRepairScreen() {
   const [showNextDue,    setShowNextDue]    = useState(false);
   const [nextDueDate,    setNextDueDate]    = useState(null); // Date | null
   const [saving,         setSaving]         = useState(false);
+  const [categories,     setCategories]     = useState([]);
 
-  const selectedRootData = CATEGORIES.find((c) => c.id === categoryRoot);
+  useEffect(() => {
+    let alive = true;
+
+    fetchServiceCategorySnapshot()
+      .then((snapshot) => {
+        if (!alive) return;
+        setCategories(
+          (snapshot?.roots || []).map((root) => ({
+            id: root.id,
+            label: root.label,
+            icon: root.icon,
+            children: (root.children || []).map((child) => ({
+              id: child.id,
+              name: child.name,
+              label: child.label,
+              allowFreeText: child.allowFreeText,
+            })),
+          }))
+        );
+      })
+      .catch(() => {
+        if (alive) setCategories([]);
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!categories.length) return;
+
+    const selectedRoot = categories.find((c) => c.id === categoryRoot) || categories[0];
+    if (!selectedRoot) return;
+
+    const hasSelectedLeaf = selectedRoot.children?.some((child) => child.id === serviceType);
+    if (!hasSelectedLeaf) {
+      const fallbackLeaf = selectedRoot.children?.[0];
+      setCategoryRoot(selectedRoot.id);
+      setServiceType(fallbackLeaf?.id || CUSTOM_CATEGORY_KEY);
+    }
+  }, [categories, categoryRoot, serviceType]);
+
+  const selectedRootData = categories.find((c) => c.id === categoryRoot);
 
   const handleSelectRoot = useCallback((rootId) => {
     setCategoryRoot(rootId);
-    const root = CATEGORIES.find((c) => c.id === rootId);
+    const root = categories.find((c) => c.id === rootId);
     // Auto-select first child so there's always a valid service_type
     const firstChild = root?.children?.[0];
-    setServiceType(firstChild?.id ?? `${rootId}.custom`);
+    setServiceType(firstChild?.id ?? CUSTOM_CATEGORY_KEY);
     setCustomLabel("");
-  }, []);
+  }, [categories]);
 
   const handleDateChange = useCallback((_event, selected) => {
     if (Platform.OS === "android") setShowDatePicker(false);
@@ -177,17 +218,25 @@ export default function OwnerLogRepairScreen() {
       const amountMinor = Number.isFinite(amountNum) && amountNum > 0
         ? Math.round(amountNum * 100)
         : null;
+      const categoryFields = resolveCanonicalCategoryFields({
+        categoryKey: serviceType,
+        serviceType,
+        categoryRoot,
+      });
+      const customCategoryNote =
+        isCustomCategoryKey(categoryFields.categoryKey) && customLabel.trim()
+          ? `Kategori: ${customLabel.trim()}`
+          : null;
+      const mergedWorkNotes = [customCategoryNote, notes.trim() || null].filter(Boolean).join("\n\n") || null;
 
       const entry = await createManualServiceEntry({
         boatId,
         ownerId:      user.id,
         title:        trimmedTitle,
         entryDate:    toYMD(date),
-        categoryRoot,
-        serviceType:  isCustomCategory(serviceType) && customLabel.trim()
-          ? "misc.custom"
-          : serviceType,
-        workNotes:    notes.trim() || null,
+        categoryRoot: categoryFields.categoryRoot,
+        serviceType:  categoryFields.categoryKey,
+        workNotes:    mergedWorkNotes,
         nextDueDate:  nextDueDate ? toYMD(nextDueDate) : null,
         amountMinor,
         materials:    materials.filter((m) => m.product_name.trim()),
@@ -206,7 +255,7 @@ export default function OwnerLogRepairScreen() {
     } finally {
       setSaving(false);
     }
-  }, [boatId, title, date, category, notes, materials, nextDueDate, navigation]);
+  }, [amountStr, boatId, title, date, categoryRoot, serviceType, customLabel, notes, materials, nextDueDate, navigation]);
 
   return (
     <SafeAreaView style={styles.screen} edges={["left", "right", "bottom"]}>
@@ -268,7 +317,7 @@ export default function OwnerLogRepairScreen() {
           <Text style={fieldLabel}>Kategori</Text>
           {/* Level 1: root categories */}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-            {CATEGORIES.map((c) => {
+            {categories.map((c) => {
               const active = categoryRoot === c.id;
               return (
                 <Pressable
@@ -311,7 +360,7 @@ export default function OwnerLogRepairScreen() {
             </View>
           )}
           {/* Free-text input for "Andet — beskriv selv" */}
-          {isCustomCategory(serviceType) && (
+          {isCustomCategoryKey(serviceType) && (
             <TextInput
               value={customLabel}
               onChangeText={setCustomLabel}
